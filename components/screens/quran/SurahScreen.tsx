@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Bookmark, ChevronDown, Eye, EyeOff, Pause, Play, Sparkles } from "lucide-react";
+import { Bookmark, ChevronDown, Eye, EyeOff, Pause, Play, ScrollText, Sparkles } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { FATIHAH, KURSI, MULK_AYAHS } from "@/lib/data";
-import { BackButton } from "@/components/app/kit";
+import { BackButton, EmptyState } from "@/components/app/kit";
 import NoorOrb from "@/components/noor/NoorOrb";
 
 /* ============================================================
@@ -33,8 +33,8 @@ const TAFSIR: Record<number, string> = {
 };
 
 export default function SurahScreen({ n }: { n: number }) {
-  const { toast, saved, toggleSave, setNoorOpen } = useIBAL();
-  const surah = CONTENT[n] ?? CONTENT[1];
+  const { go, toast, saved, toggleSave, setNoorOpen } = useIBAL();
+  const surah = CONTENT[n];
   const [playing, setPlaying] = useState(false);
   const [activeAyah, setActiveAyah] = useState(0);
   const [memorize, setMemorize] = useState(false);
@@ -43,9 +43,9 @@ export default function SurahScreen({ n }: { n: number }) {
   const [showTranslation, setShowTranslation] = useState(true);
   const audioTimer = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  /* audio walks the āyāt like a reciter's breath */
+  /* the guide walks the āyāt like a reciter's breath */
   useEffect(() => {
-    if (playing) {
+    if (playing && surah) {
       audioTimer.current = setInterval(() => {
         setActiveAyah((a) => {
           if (a + 1 >= surah.ayahs.length) { setPlaying(false); return a; }
@@ -56,7 +56,23 @@ export default function SurahScreen({ n }: { n: number }) {
       clearInterval(audioTimer.current);
     }
     return () => { if (audioTimer.current) clearInterval(audioTimer.current); };
-  }, [playing, surah.ayahs.length]);
+  }, [playing, surah]);
+
+  /* 111 of the 114 have not been typeset yet — never serve the wrong book */
+  if (!surah) {
+    return (
+      <div className="flex flex-col gap-8 pt-6">
+        <BackButton to="quran" label="Qurʾān" />
+        <EmptyState
+          icon={ScrollText}
+          title={`Sūrah ${n} is not yet typeset here`}
+          hint="The pages that are ready — al-Fātiḥah, al-Baqarah's Throne Verse and al-Mulk — are recited, veiled and annotated in full. The rest follow, page by page."
+          action="Open the ready sūrahs"
+          onAction={() => go("quran")}
+        />
+      </div>
+    );
+  }
 
   const tapAyah = (i: number) => {
     if (memorize) {
@@ -65,6 +81,18 @@ export default function SurahScreen({ n }: { n: number }) {
     } else {
       setTafsirOpen((t) => ({ ...t, [i]: !t[i] }));
     }
+  };
+
+  const ayahKey = (e: React.KeyboardEvent, i: number) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      tapAyah(i);
+    }
+  };
+
+  const endSession = () => {
+    const worked = Object.values(hidden).filter(Boolean).length;
+    toast(worked ? `Session kept — ${worked} āyāt worked tonight` : "Session kept — the page remembers you came", "noor");
   };
 
   return (
@@ -88,30 +116,36 @@ export default function SurahScreen({ n }: { n: number }) {
       <div className="glass glass--prism flex flex-wrap items-center gap-3 rounded-full px-4 py-3">
         <button
           onClick={() => setPlaying(!playing)}
-          className={`glass glass--veil flex h-10 w-10 items-center justify-center rounded-full transition-all duration-300 ${playing ? "glow-warm" : ""}`}
-          aria-label={playing ? "Pause recitation" : "Play recitation"}
+          className={`glass glass--veil flex h-11 w-11 items-center justify-center rounded-full transition-all duration-300 ${playing ? "glow-warm" : ""}`}
+          aria-label={playing ? "Stop the guide" : "Follow the reciter — the light moves verse to verse"}
+          aria-pressed={playing}
         >
           {playing ? <Pause size={15} color="var(--noor)" /> : <Play size={15} color="var(--l-80)" fill="var(--l-80)" />}
         </button>
         <span className="hairline-v mx-1 h-6" />
+        <span className="mono hidden text-[0.56rem] tracking-[0.14em] text-[var(--l-40)] sm:block">{playing ? "GUIDE MOVING" : "GUIDE THE LIGHT"}</span>
+        <span className="hairline-v mx-1 h-6" />
         <button
           onClick={() => { setShowTranslation(!showTranslation); toast(showTranslation ? "Translation veiled — Arabic only" : "Translation returned", "ok"); }}
-          className="glass glass--veil flex h-10 items-center gap-2.5 rounded-full px-4.5 transition-colors"
+          className="glass glass--veil flex min-h-[44px] items-center gap-2.5 rounded-full px-4.5 transition-colors"
+          aria-pressed={!showTranslation}
         >
           {showTranslation ? <Eye size={13} color="var(--l-60)" /> : <EyeOff size={13} color="var(--noor)" />}
           <span className="mono text-[0.58rem] tracking-[0.14em] text-[var(--l-60)]">{showTranslation ? "HIDE TRANSLATION" : "SHOW"}</span>
         </button>
         <button
           onClick={() => { setMemorize(!memorize); setHidden({}); toast(memorize ? "Memorization mode off" : "Memorization mode — tap an āyah to veil it", "noor"); }}
-          className={`glass glass--veil flex h-10 items-center gap-2.5 rounded-full px-4.5 transition-all duration-300 ${memorize ? "glow-warm" : ""}`}
+          className={`glass glass--veil flex min-h-[44px] items-center gap-2.5 rounded-full px-4.5 transition-all duration-300 ${memorize ? "glow-warm" : ""}`}
+          aria-pressed={memorize}
         >
           <Sparkles size={13} color={memorize ? "var(--noor)" : "var(--l-60)"} />
           <span className="mono text-[0.58rem] tracking-[0.14em]" style={{ color: memorize ? "var(--noor)" : "var(--l-60)" }}>ḤIFẒ MODE</span>
         </button>
         <button
           onClick={() => toggleSave(`surah-${n}`, surah.name)}
-          className={`glass glass--veil ml-auto flex h-10 w-10 items-center justify-center rounded-full transition-all duration-300 ${saved[`surah-${n}`] ? "glow-warm" : ""}`}
-          aria-label="Bookmark sūrah"
+          className={`glass glass--veil ml-auto flex h-11 w-11 items-center justify-center rounded-full transition-all duration-300 ${saved[`surah-${n}`] ? "glow-warm" : ""}`}
+          aria-label={saved[`surah-${n}`] ? "Remove bookmark" : "Bookmark sūrah"}
+          aria-pressed={!!saved[`surah-${n}`]}
         >
           <Bookmark size={14} color={saved[`surah-${n}`] ? "var(--noor)" : "var(--l-60)"} fill={saved[`surah-${n}`] ? "var(--noor)" : "none"} />
         </button>
@@ -128,8 +162,13 @@ export default function SurahScreen({ n }: { n: number }) {
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: Math.min(i * 0.04, 0.4), duration: DUR.glide, ease: EASE.rise }}
+                role="button"
+                tabIndex={0}
+                aria-expanded={memorize ? undefined : !!tafsirOpen[i]}
+                aria-label={memorize ? `Āyah ${a.n} — tap to ${hidden[i] ? "reveal" : "veil"}` : `Āyah ${a.n} — tap for tafsīr`}
                 onClick={() => tapAyah(i)}
-                className={`cursor-pointer rounded-[var(--r-md)] px-6 py-7 transition-all duration-500 ${active ? "bg-[rgba(239,230,209,0.05)]" : "hover:bg-[rgba(255,255,255,0.03)]"}`}
+                onKeyDown={(e) => ayahKey(e, i)}
+                className={`cursor-pointer rounded-[var(--r-md)] px-6 py-7 transition-all duration-500 outline-offset-4 ${active ? "bg-[rgba(239,230,209,0.05)]" : "hover:bg-[rgba(255,255,255,0.03)]"}`}
                 style={active ? { boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.18)" } : undefined}
               >
                 <div className="flex items-start justify-between gap-6">
@@ -162,7 +201,7 @@ export default function SurahScreen({ n }: { n: number }) {
                       <p className="mono flex items-center gap-2.5 text-[0.56rem] tracking-[0.16em] text-[var(--noor-deep)]">
                         <ChevronDown size={11} /> TAFSĪR · CLASSICAL READING
                       </p>
-                      <p className="mt-3 text-[0.9rem] leading-[1.8] text-[var(--l-60)]">{TAFSIR[a.n] ?? "A classical reading of this verse is being prepared — Noor will add it shortly."}</p>
+                      <p className="mt-3 text-[0.9rem] leading-[1.8] text-[var(--l-60)]">{TAFSIR[a.n] ?? `The classical libraries hold several readings of this verse. Noor keeps it close — open the full room and she will gather them, with sources.`}</p>
                       <button onClick={() => setNoorOpen(true)} className="mono mt-3.5 flex items-center gap-2 text-[0.58rem] tracking-[0.14em] text-[var(--noor)]">
                         <Sparkles size={11} /> ASK NOOR TO GO DEEPER
                       </button>
@@ -180,7 +219,7 @@ export default function SurahScreen({ n }: { n: number }) {
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="glass glass--veil flex items-center gap-5 rounded-full px-6 py-4">
           <NoorOrb size={30} state="idle" />
           <p className="flex-1 text-[0.84rem] text-[var(--l-60)]">Noor listens while you recite — she will mark the āyāt you carry without hesitation.</p>
-          <button onClick={() => toast("Session kept — three āyāt steady tonight", "noor")} className="mono shrink-0 rounded-full border border-[rgba(239,230,209,0.3)] px-4.5 py-2 text-[0.58rem] tracking-[0.14em] text-[var(--noor)]">
+          <button onClick={endSession} className="mono min-h-[44px] shrink-0 rounded-full border border-[rgba(239,230,209,0.3)] px-4.5 text-[0.58rem] tracking-[0.14em] text-[var(--noor)]">
             END SESSION
           </button>
         </motion.div>

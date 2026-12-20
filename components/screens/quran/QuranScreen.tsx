@@ -1,19 +1,21 @@
 "use client";
 
+import { useState } from "react";
 import { motion } from "framer-motion";
-import { Play, Repeat } from "lucide-react";
+import { Check, Play, Repeat } from "lucide-react";
 import { DUR, EASE } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { MEMORIZE_PLAN, SURAHS } from "@/lib/data";
-import { SearchBar, SectionTitle } from "@/components/app/kit";
+import { LightBar, SearchBar, SectionTitle } from "@/components/app/kit";
 
-/* ============================================================
-   QURʾĀN — the reading room. The most calm surface in IBAL.
-   Recitation, translation, memorization — all one book.
-   ============================================================ */
+/* the plan rows know their sūrah by number — no ternary chains */
+const PLAN_SURAHS: Record<string, number> = { mp1: 1, mp2: 67, mp3: 2 };
 
 export default function QuranScreen() {
   const { go } = useIBAL();
+  const [filter, setFilter] = useState<"All" | "Ready">("All");
+
+  const list = filter === "Ready" ? SURAHS.filter((s) => s.ready) : SURAHS;
 
   return (
     <div className="flex flex-col gap-11 pt-2">
@@ -38,15 +40,13 @@ export default function QuranScreen() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: i * 0.06, duration: DUR.glide, ease: EASE.rise }}
               whileHover={{ y: -2 }}
-              onClick={() => go(`quran/surah/${m.id === "mp1" ? 1 : m.id === "mp2" ? 67 : 2}`)}
+              onClick={() => go(`quran/surah/${PLAN_SURAHS[m.id] ?? 1}`)}
               className="glass glass--prism grain flex items-center gap-5 rounded-[var(--r-md)] p-5 text-left"
             >
               <span className="ar w-24 shrink-0 text-[1.35rem] text-[var(--noor)]">{m.ar}</span>
               <div className="min-w-0 flex-1">
                 <p className="text-[0.94rem] font-medium text-[var(--l-100)]">{m.label}</p>
-                <div className="mt-2.5 h-[3px] w-full max-w-[260px] rounded-full bg-[var(--l-06)]">
-                  <div className="h-full rounded-full" style={{ width: `${m.pct}%`, background: "linear-gradient(90deg, rgba(239,230,209,0.35), rgba(239,230,209,0.95))", boxShadow: "0 0 12px rgba(239,230,209,0.4)" }} />
-                </div>
+                <div className="mt-2.5 max-w-[260px]"><LightBar value={m.pct} /></div>
               </div>
               <span className="mono shrink-0 rounded-full border px-4 py-1.5 text-[0.58rem] tracking-[0.14em]" style={{ borderColor: m.pct === 100 ? "rgba(157,184,162,0.4)" : "rgba(239,230,209,0.25)", color: m.pct === 100 ? "var(--ok)" : "var(--noor-deep)" }}>
                 {m.state.toUpperCase()}
@@ -57,32 +57,46 @@ export default function QuranScreen() {
         </div>
       </section>
 
-      {/* surah index */}
+      {/* surah index — the whole Book, honestly shelved */}
       <section>
-        <SectionTitle kicker="THE CHAPTERS" title="Read" />
-        <div className="flex flex-col gap-2.5">
-          {SURAHS.map((s, i) => (
+        <SectionTitle
+          kicker="THE CHAPTERS · 114"
+          title="Read"
+          action={filter === "All" ? "Ready only" : "Show all"}
+          onAction={() => setFilter(filter === "All" ? "Ready" : "All")}
+        />
+        <div className="grid gap-2.5 lg:grid-cols-2">
+          {list.map((s, i) => (
             <motion.button
               key={s.n}
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.05, duration: DUR.glide, ease: EASE.rise }}
+              transition={{ delay: Math.min(i * 0.015, 0.3), duration: DUR.glide, ease: EASE.rise }}
               onClick={() => go(`quran/surah/${s.n}`)}
-              className="group flex items-center gap-5 rounded-[var(--r-md)] px-5.5 py-4.5 text-left transition-colors duration-300 hover:bg-[rgba(255,255,255,0.045)]"
+              className="group flex min-h-[64px] items-center gap-4 rounded-[var(--r-md)] px-5 py-4 text-left transition-colors duration-300 hover:bg-[rgba(255,255,255,0.045)] active:scale-[0.995]"
               style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}
             >
-              <span className="mono w-8 shrink-0 text-[0.66rem] text-[var(--l-20)]">{s.n}</span>
+              <span className="mono w-7 shrink-0 text-[0.66rem] text-[var(--l-20)]">{s.n}</span>
               <div className="min-w-0 flex-1">
-                <p className="text-[1rem] font-medium text-[var(--l-100)]">{s.name}</p>
-                <p className="mono mt-1 text-[0.56rem] tracking-[0.16em] text-[var(--l-20)]">{s.en.toUpperCase()} · {s.ayahs} ĀYĀT · JUZʾ {s.juz}</p>
+                <p className="flex items-center gap-2.5 text-[1rem] font-medium text-[var(--l-100)]">
+                  <span className="truncate">{s.name}</span>
+                  {s.ready ? (
+                    <span className="mono flex shrink-0 items-center gap-1.5 rounded-full border border-[rgba(157,184,162,0.4)] px-2.5 py-0.5 text-[0.5rem] tracking-[0.14em] text-[var(--ok)]">
+                      <Check size={9} /> TYPESet
+                    </span>
+                  ) : (
+                    <span className="mono shrink-0 rounded-full border border-[var(--l-10)] px-2.5 py-0.5 text-[0.5rem] tracking-[0.14em] text-[var(--l-20)]">SOON</span>
+                  )}
+                </p>
+                <p className="mono mt-1 truncate text-[0.56rem] tracking-[0.16em] text-[var(--l-40)]">{s.en.toUpperCase()} · {s.ayahs} ĀYĀT · JUZʾ {s.juz}</p>
               </div>
-              <span className="ar shrink-0 text-[1.5rem] text-[var(--l-80)]">{s.ar}</span>
-              <Play size={13} color="var(--l-20)" className="shrink-0 transition-colors group-hover:text-[var(--noor)]" />
+              <span className="ar shrink-0 text-[1.4rem] text-[var(--l-80)]">{s.ar}</span>
+              {s.ready && <Play size={13} color="var(--noor)" className="shrink-0" />}
             </motion.button>
           ))}
         </div>
         <p className="mono mt-5 text-center text-[0.56rem] tracking-[0.18em] text-[var(--l-20)]">
-          RECITATION BY CHOSEN QĀRIʾ · TAFSĪR ON EVERY ĀYAH · NOOR LISTENS TO YOUR HIFZ
+          THREE SURAHS TYPESET IN FULL · RECITATION GUIDE · TAFSĪR ON EVERY ĀYAH · NOOR LISTENS TO YOUR HIFZ
         </p>
       </section>
     </div>

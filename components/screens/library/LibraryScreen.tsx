@@ -16,6 +16,8 @@ import { CoverArt, EmptyState, LightBar, SearchBar, SectionTitle } from "@/compo
 
 const KINDS = ["All", "Book", "Research", "Article", "PDF", "Audio"];
 
+const PLURAL: Record<string, string> = { All: "Everything", Book: "Books", Research: "Papers", Article: "Articles", PDF: "PDFs", Audio: "Audio" };
+
 export default function LibraryScreen() {
   const { go, saved, toggleSave } = useIBAL();
   const [kind, setKind] = useState("All");
@@ -68,7 +70,7 @@ export default function LibraryScreen() {
               onClick={() => setKind(k)}
               className={`rounded-full border px-5 py-2.5 text-[0.82rem] transition-all duration-300 ${kind === k ? "border-[rgba(239,230,209,0.45)] bg-[rgba(239,230,209,0.10)] text-[var(--noor)] shadow-[0_0_26px_-8px_rgba(239,230,209,0.5)]" : "border-[var(--l-10)] text-[var(--l-60)] hover:border-[var(--l-20)] hover:text-[var(--l-100)]"}`}
             >
-              {k === "All" ? "Everything" : `${k}s`}
+              {PLURAL[k] ?? k}
             </button>
           ))}
         </div>
@@ -76,7 +78,7 @@ export default function LibraryScreen() {
         {items.length === 0 ? (
           <EmptyState title="This shelf waits" hint="Nothing of this kind yet — the shelves grow each month." />
         ) : (
-          <div className="mt-7 grid gap-3.5 sm:grid-cols-2">
+          <div className="mt-7 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
             {items.map((l, i) => {
               const Icon = l.kind === "Audio" ? Headphones : l.kind === "PDF" || l.kind === "Research" ? FileText : BookOpen;
               const isSaved = !!saved[l.id];
@@ -87,25 +89,33 @@ export default function LibraryScreen() {
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: i * 0.04, duration: DUR.glide, ease: EASE.rise }}
                 >
-                  <button onClick={() => go(`library/reader/${l.id}`)} className="glass grain group w-full rounded-[var(--r-md)] p-5 text-left transition-colors hover:bg-[rgba(255,255,255,0.045)]">
-                    <div className="flex items-center justify-between">
-                      <span className="glass glass--veil flex h-10 w-10 items-center justify-center rounded-full">
-                        <Icon size={15} color="var(--noor)" />
-                      </span>
-                      <Chip>{l.kind.toUpperCase()}</Chip>
+                  <div className="glass grain group relative w-full rounded-[var(--r-md)] p-5 transition-colors hover:bg-[rgba(255,255,255,0.045)]">
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => go(`library/reader/${l.id}`)}
+                      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(`library/reader/${l.id}`); } }}
+                      className="focus-visible:outline-none"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="glass glass--veil flex h-10 w-10 items-center justify-center rounded-full">
+                          <Icon size={15} color="var(--noor)" />
+                        </span>
+                        <Chip>{l.kind.toUpperCase()}</Chip>
+                      </div>
+                      <h3 className="serif mt-4 line-clamp-2 text-[1.1rem] leading-snug text-[var(--l-100)]">{l.title}</h3>
+                      <p className="mono mt-2 text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">{l.author.toUpperCase()} · {l.meta.toUpperCase()}</p>
+                      <p className="mono mt-4 text-[0.58rem] tracking-[0.14em] text-[var(--noor)]">{l.progress ? "CONTINUE →" : "OPEN →"}</p>
                     </div>
-                    <h3 className="serif mt-4 line-clamp-2 text-[1.1rem] leading-snug text-[var(--l-100)]">{l.title}</h3>
-                    <p className="mono mt-2 text-[0.56rem] tracking-[0.14em] text-[var(--l-20)]">{l.author.toUpperCase()} · {l.meta.toUpperCase()}</p>
-                    <div className="mt-4 flex items-center justify-between">
-                      <span className="mono text-[0.58rem] tracking-[0.14em] text-[var(--noor)]">{l.progress ? "CONTINUE →" : "OPEN →"}</span>
-                      <button
-                        onClick={(e) => { e.stopPropagation(); toggleSave(l.id, l.title); }}
-                        className={`mono rounded-full border px-3.5 py-1.5 text-[0.54rem] tracking-[0.14em] transition-all duration-300 ${isSaved ? "border-[rgba(239,230,209,0.4)] text-[var(--noor)]" : "border-[var(--l-10)] text-[var(--l-40)]"}`}
-                      >
-                        {isSaved ? "SAVED" : "SAVE"}
-                      </button>
-                    </div>
-                  </button>
+                    <button
+                      onClick={(e) => { e.stopPropagation(); toggleSave(l.id, l.title); }}
+                      aria-pressed={isSaved}
+                      aria-label={isSaved ? "Remove from saved" : "Save to shelf"}
+                      className={`mono absolute right-5 top-5 z-10 flex min-h-[40px] items-center rounded-full border px-3.5 text-[0.54rem] tracking-[0.14em] transition-all duration-300 ${isSaved ? "border-[rgba(239,230,209,0.4)] text-[var(--noor)] glow-warm" : "border-[var(--l-10)] text-[var(--l-40)] hover:text-[var(--l-100)]"}`}
+                    >
+                      {isSaved ? "SAVED" : "SAVE"}
+                    </button>
+                  </div>
                 </motion.div>
               );
             })}
