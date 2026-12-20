@@ -35,8 +35,15 @@ export function useModal(open: boolean, onClose: () => void) {
     const t = setTimeout(() => {
       const root = ref.current;
       if (!root) return;
+      /* an explicit data-autofocus always wins; otherwise the first
+         focusable thing in the room receives the light */
+      const auto = root.querySelector<HTMLElement>("[data-autofocus]");
+      if (auto) {
+        auto.focus();
+        return;
+      }
       const el = root.querySelector<HTMLElement>(
-        "[data-autofocus], input:not([type='hidden']), textarea, button, [href], [tabindex]:not([tabindex='-1'])"
+        "input:not([type='hidden']), textarea, button, [href], [tabindex]:not([tabindex='-1'])"
       );
       (el ?? root).focus();
     }, 90);

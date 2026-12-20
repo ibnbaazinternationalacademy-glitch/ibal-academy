@@ -41,14 +41,14 @@ export default function QuranScreen() {
               transition={{ delay: i * 0.06, duration: DUR.glide, ease: EASE.rise }}
               whileHover={{ y: -2 }}
               onClick={() => go(`quran/surah/${PLAN_SURAHS[m.id] ?? 1}`)}
-              className="glass glass--prism grain flex items-center gap-5 rounded-[var(--r-md)] p-5 text-left"
+              className="glass glass--prism grain flex items-center gap-4 rounded-[var(--r-md)] p-5 text-left"
             >
-              <span className="ar w-24 shrink-0 text-[1.35rem] text-[var(--noor)]">{m.ar}</span>
+              <span className="ar w-20 shrink-0 text-[1.25rem] text-[var(--noor)]">{m.ar}</span>
               <div className="min-w-0 flex-1">
-                <p className="text-[0.94rem] font-medium text-[var(--l-100)]">{m.label}</p>
-                <div className="mt-2.5 max-w-[260px]"><LightBar value={m.pct} /></div>
+                <p className="truncate text-[0.94rem] font-medium text-[var(--l-100)]">{m.label}</p>
+                <div className="mt-2.5 max-w-[220px]"><LightBar value={m.pct} /></div>
               </div>
-              <span className="mono shrink-0 rounded-full border px-4 py-1.5 text-[0.58rem] tracking-[0.14em]" style={{ borderColor: m.pct === 100 ? "rgba(157,184,162,0.4)" : "rgba(239,230,209,0.25)", color: m.pct === 100 ? "var(--ok)" : "var(--noor-deep)" }}>
+              <span className="mono shrink-0 rounded-full border px-3.5 py-1.5 text-[0.56rem] tracking-[0.12em]" style={{ borderColor: m.pct === 100 ? "rgba(157,184,162,0.4)" : "rgba(239,230,209,0.25)", color: m.pct === 100 ? "var(--ok)" : "var(--noor-deep)" }}>
                 {m.state.toUpperCase()}
               </span>
               {m.pct !== 100 && <Repeat size={14} color="var(--noor)" className="shrink-0" />}
@@ -78,8 +78,8 @@ export default function QuranScreen() {
             >
               <span className="mono w-7 shrink-0 text-[0.66rem] text-[var(--l-20)]">{s.n}</span>
               <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-2.5 text-[1rem] font-medium text-[var(--l-100)]">
-                  <span className="truncate">{s.name}</span>
+                <p className="flex min-w-0 items-center gap-2.5 text-[1rem] font-medium text-[var(--l-100)]">
+                  <span className="min-w-0 truncate">{s.name}</span>
                   {s.ready ? (
                     <span className="mono flex shrink-0 items-center gap-1.5 rounded-full border border-[rgba(157,184,162,0.4)] px-2.5 py-0.5 text-[0.5rem] tracking-[0.14em] text-[var(--ok)]">
                       <Check size={9} /> TYPESet
