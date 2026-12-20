@@ -1,0 +1,320 @@
+@import "tailwindcss";
+
+/* ============================================================
+   IBAL DESIGN LANGUAGE — "LUMEN" · v1.0
+   Light is the material. Dark is the canvas. Motion is the breath.
+   ============================================================ */
+
+:root {
+  /* ---- STRATA · layered OLED blacks --------------------------------
+     Surfaces do not "have a color". They sit at a depth between
+     the void and the light. Each stratum is nearer to illumination. */
+  --s-void: #000000;      /* true OLED black — the canvas of the product */
+  --s-abyss: #020203;     /* page base */
+  --s-1: #060608;         /* stratum 1 — resting backdrops */
+  --s-2: #0a0a0e;         /* stratum 2 — recessed wells, inputs */
+  --s-3: #101015;         /* stratum 3 — resting surfaces */
+  --s-4: #16161d;         /* stratum 4 — raised surfaces */
+  --s-5: #1e1e27;         /* stratum 5 — highest elevation, hover crest */
+
+  /* ---- LUMEN · the light scale -------------------------------------
+     Text is never "gray". It is white, at a measured opacity.
+     Never below 40% for readable text; below that, light is structure. */
+  --l-100: rgba(255, 255, 255, 0.96);
+  --l-80: rgba(255, 255, 255, 0.80);
+  --l-60: rgba(255, 255, 255, 0.58);
+  --l-40: rgba(255, 255, 255, 0.40);
+  --l-20: rgba(255, 255, 255, 0.20);
+  --l-10: rgba(255, 255, 255, 0.11);
+  --l-06: rgba(255, 255, 255, 0.065);
+  --l-03: rgba(255, 255, 255, 0.032);
+
+  /* ---- CHROMA · restrained accents ---------------------------------
+     One warm light. One spectral range for the AI. Nothing else. */
+  --noor: #efe6d1;          /* warm ivory light — the primary accent */
+  --noor-deep: #d9c69b;     /* champagne — reserved for numerals & rare moments */
+  --noor-glow: rgba(239, 230, 209, 0.14);
+  --aura-ice: #aac3d8;      /* AI spectral — cool end */
+  --aura-violet: #b7a9d8;   /* AI spectral — deep end */
+  --live: #e28a76;          /* live / record — soft ember, never alarm red */
+  --ok: #9db8a2;            /* status micro-dots only */
+  --warn: #d8b878;
+
+  /* ---- RADIi */
+  --r-xs: 8px;
+  --r-sm: 12px;
+  --r-md: 18px;
+  --r-lg: 26px;
+  --r-xl: 34px;
+
+  /* ---- TYPE SCALE (fluid) */
+  --t-display-xl: clamp(4.2rem, 8.6vw, 8.6rem);
+  --t-display: clamp(3rem, 5.4vw, 5.2rem);
+  --t-h1: clamp(2.1rem, 3.4vw, 3.3rem);
+  --t-h2: clamp(1.5rem, 2.3vw, 2.1rem);
+  --t-h3: 1.3rem;
+  --t-body-lg: 1.15rem;
+  --t-body: 0.98rem;
+  --t-sm: 0.86rem;
+  --t-micro: 0.72rem;
+
+  /* ---- MOTION */
+  --ease-glide: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --ease-rise: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-breathe: cubic-bezier(0.45, 0, 0.55, 0.95);
+  --ease-swift: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ============================================================
+   BASE
+   ============================================================ */
+
+html {
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  background: var(--s-abyss);
+  color: var(--l-80);
+  overflow-x: hidden;
+  font-family: var(--font-sans), var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
+}
+
+::selection {
+  background: rgba(239, 230, 209, 0.22);
+  color: var(--l-100);
+}
+
+:focus-visible {
+  outline: 1px solid rgba(239, 230, 209, 0.55);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-track { background: var(--s-abyss); }
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.10);
+  border-radius: 99px;
+  border: 2px solid var(--s-abyss);
+}
+::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.18); }
+
+/* ============================================================
+   TYPE HELPERS
+   ============================================================ */
+
+.serif { font-family: var(--font-serif), var(--font-arabic), Georgia, serif; font-weight: 400; }
+.mono  { font-family: var(--font-mono), ui-monospace, monospace; }
+
+.kicker {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--l-40);
+}
+
+.ar {
+  font-family: var(--font-arabic), var(--font-sans), sans-serif;
+  direction: rtl;
+}
+
+/* ============================================================
+   GLASS SYSTEM — "Veil, Panel, Prism"
+   Surfaces are defined by light entering them, not by borders.
+   The top edge always catches light first.
+   ============================================================ */
+
+.glass {
+  position: relative;
+  border-radius: var(--r-md);
+  background: linear-gradient(180deg, rgba(255,255,255,0.045), rgba(255,255,255,0.016) 55%, rgba(255,255,255,0.028));
+  backdrop-filter: blur(22px) saturate(1.25);
+  -webkit-backdrop-filter: blur(22px) saturate(1.25);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.05) inset,
+    0 -20px 60px -30px rgba(255, 255, 255, 0.04) inset,
+    0 24px 70px -32px rgba(0, 0, 0, 0.85);
+}
+
+/* edge light — a 1px rim, brightest where light would strike the top */
+.glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(180deg, rgba(255,255,255,0.30), rgba(255,255,255,0.07) 34%, rgba(255,255,255,0.03) 70%, rgba(255,255,255,0.10));
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.glass--veil {
+  background: linear-gradient(180deg, rgba(255,255,255,0.028), rgba(255,255,255,0.010));
+  backdrop-filter: blur(14px) saturate(1.15);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+}
+.glass--veil::before {
+  background: linear-gradient(180deg, rgba(255,255,255,0.16), rgba(255,255,255,0.04) 40%, rgba(255,255,255,0.06));
+}
+
+.glass--prism {
+  background: linear-gradient(180deg, rgba(255,255,255,0.07), rgba(255,255,255,0.022) 55%, rgba(255,255,255,0.040));
+  backdrop-filter: blur(34px) saturate(1.35);
+  -webkit-backdrop-filter: blur(34px) saturate(1.35);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.08) inset,
+    0 -24px 70px -28px rgba(239, 230, 209, 0.05) inset,
+    0 30px 90px -30px rgba(0, 0, 0, 0.9);
+}
+.glass--prism::before {
+  background: linear-gradient(180deg, rgba(255,255,255,0.42), rgba(255,255,255,0.10) 36%, rgba(255,255,255,0.04) 68%, rgba(255,255,255,0.14));
+}
+
+/* internal material grain — light needs a surface to rest on */
+.grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0.5;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.05 0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ============================================================
+   LIGHT PRIMITIVES
+   ============================================================ */
+
+/* hairline — a rule that fades at both ends, like light running out */
+.hairline {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.14) 18%, rgba(255,255,255,0.14) 82%, transparent);
+}
+
+.hairline-v {
+  width: 1px;
+  background: linear-gradient(180deg, transparent, rgba(255,255,255,0.12), transparent);
+}
+
+/* ambient field — the environment a component lives in */
+.ambient {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 9999px;
+  filter: blur(90px);
+}
+
+/* warm focus glow — used when something is active / selected */
+.glow-warm {
+  box-shadow:
+    0 0 0 1px rgba(239, 230, 209, 0.28),
+    0 0 34px -6px rgba(239, 230, 209, 0.22),
+    0 0 90px -18px rgba(239, 230, 209, 0.16);
+}
+
+.text-glow {
+  text-shadow: 0 0 26px rgba(239, 230, 209, 0.35);
+}
+
+/* luminous fill — the "light rises" hover response */
+.luminous {
+  position: relative;
+  overflow: hidden;
+}
+.luminous::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.5s var(--ease-glide);
+  background: radial-gradient(120% 130% at 50% -12%, rgba(239, 230, 209, 0.30), rgba(239, 230, 209, 0.05) 55%, transparent 75%);
+  pointer-events: none;
+}
+.luminous:hover::after { opacity: 1; }
+
+/* ============================================================
+   MOTION — ambient keyframes
+   ============================================================ */
+
+@keyframes breathe {
+  0%, 100% { transform: scale(1); opacity: 0.85; }
+  50%      { transform: scale(1.045); opacity: 1; }
+}
+@keyframes drift {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50%      { transform: translate3d(0, -14px, 0); }
+}
+@keyframes spin-slow {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+@keyframes shimmer {
+  0%   { background-position: -220% 0; }
+  100% { background-position: 220% 0; }
+}
+@keyframes pulse-ring {
+  0%   { transform: scale(0.72); opacity: 0.7; }
+  100% { transform: scale(1.9); opacity: 0; }
+}
+@keyframes glow-pulse {
+  0%, 100% { opacity: 0.5; }
+  50%      { opacity: 1; }
+}
+@keyframes caret {
+  0%, 45% { opacity: 1; }
+  50%, 95% { opacity: 0.15; }
+}
+
+.anim-breathe { animation: breathe 5.2s var(--ease-breathe) infinite; }
+.anim-drift { animation: drift 7s var(--ease-breathe) infinite; }
+.anim-spin-slow { animation: spin-slow 26s linear infinite; }
+.anim-glow-pulse { animation: glow-pulse 3.4s var(--ease-breathe) infinite; }
+
+/* shimmering text — a band of light crossing letters (AI speaking) */
+.shimmer-text {
+  background: linear-gradient(100deg, var(--l-60) 38%, var(--l-100) 50%, var(--l-60) 62%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 2.6s linear infinite;
+}
+
+/* ============================================================
+   SCROLL CUE
+   ============================================================ */
+
+.scroll-cue { position: relative; width: 1px; height: 56px; overflow: hidden; }
+.scroll-cue::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent, var(--noor), transparent);
+  animation: cue-drop 2.4s var(--ease-breathe) infinite;
+}
+@keyframes cue-drop {
+  0%   { transform: translateY(-100%); }
+  60%  { transform: translateY(100%); }
+  100% { transform: translateY(100%); }
+}
+
+/* ============================================================
+   REDUCED MOTION — the language stills, meaning remains
+   ============================================================ */
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  html { scroll-behavior: auto; }
+}
