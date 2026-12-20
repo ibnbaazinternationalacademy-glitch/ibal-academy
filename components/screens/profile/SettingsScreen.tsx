@@ -1,0 +1,119 @@
+"use client";
+
+import { useState } from "react";
+import { useIBAL, type Role } from "@/lib/store";
+import { BackButton, Row, SectionTitle, Toggle } from "@/components/app/kit";
+import {
+  Bell, Globe, Landmark, Moon, Palette, ScrollText, ShieldCheck, Sparkles, User, Volume2,
+} from "lucide-react";
+
+/* ============================================================
+   SETTINGS — every switch answers; nothing is buried.
+   The design language itself is one row: Lumen is law.
+   ============================================================ */
+
+export default function SettingsScreen() {
+  const { user, toast, go } = useIBAL();
+  const [toggles, setToggles] = useState<Record<string, boolean>>({
+    quiet: true, notifPush: true, notifLive: true, arabicNumerals: true, reduceMotion: false, audioVoice: true,
+  });
+
+  const flip = (k: string, label: string) => {
+    setToggles((t) => ({ ...t, [k]: !t[k] }));
+    toast(`${label} ${toggles[k] ? "off" : "on"}`, "ok");
+  };
+
+  const setRole = (r: Role) => toast(`IBAL will now greet you as a ${r}`, "noor");
+
+  return (
+    <div className="flex flex-col gap-9 pt-1">
+      <div className="flex items-center justify-between">
+        <BackButton to="profile" />
+        <span className="kicker">SETTINGS</span>
+      </div>
+
+      <section>
+        <SectionTitle kicker="WHO IBAL SERVES" title="Account" />
+        <div className="flex flex-col gap-2.5">
+          <Row icon={User} title={user?.name ?? "—"} meta={`${(user?.role ?? "student").toUpperCase()} · ${user?.arabicLevel.toUpperCase()}`} onClick={() => go("profile")} />
+          <div className="glass glass--veil rounded-[var(--r-md)] px-5.5 py-4.5">
+            <p className="mono mb-3.5 text-[0.6rem] tracking-[0.16em] text-[var(--l-40)]">ROLE</p>
+            <div className="flex flex-wrap gap-2.5">
+              {(["student", "teacher", "creator", "institution"] as Role[]).map((r) => (
+                <button
+                  key={r}
+                  onClick={() => setRole(r)}
+                  className={`mono rounded-full border px-4.5 py-2 text-[0.58rem] tracking-[0.14em] transition-all duration-300 ${user?.role === r ? "border-[rgba(239,230,209,0.45)] bg-[rgba(239,230,209,0.1)] text-[var(--noor)]" : "border-[var(--l-10)] text-[var(--l-40)] hover:text-[var(--l-100)]"}`}
+                >
+                  {r.toUpperCase()}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <SectionTitle kicker="HOW LIGHT BEHAVES" title="Appearance & sound" />
+        <div className="flex flex-col gap-2.5">
+          <SwitchRow icon={Moon} label="Prayer-time quiet mode" note="The interface stills itself at the five hours" on={toggles.quiet} onFlip={() => flip("quiet", "Quiet mode")} />
+          <SwitchRow icon={Palette} label="Ambient intensity" note="How strongly each room holds its hue" on={true} onFlip={() => toast("Ambient breathes gently — always", "noor")} />
+          <SwitchRow icon={ScrollText} label="Arabic numerals in dates" note="٢٠٢٦ rendered alongside 2026" on={toggles.arabicNumerals} onFlip={() => flip("arabicNumerals", "Arabic numerals")} />
+          <SwitchRow icon={Volume2} label="Noor's voice" note="Spoken answers, not just written ones" on={toggles.audioVoice} onFlip={() => flip("audioVoice", "Noor's voice")} />
+        </div>
+      </section>
+
+      <section>
+        <SectionTitle kicker="WHEN IBAL MAY SPEAK" title="Notifications" />
+        <div className="flex flex-col gap-2.5">
+          <SwitchRow icon={Bell} label="Push notifications" note="Only what is worth waking for" on={toggles.notifPush} onFlip={() => flip("notifPush", "Push notifications")} />
+          <SwitchRow icon={Bell} label="Live halaqah reminders" note="Ten minutes before the room opens" on={toggles.notifLive} onFlip={() => flip("notifLive", "Halaqah reminders")} />
+        </div>
+      </section>
+
+      <section>
+        <SectionTitle kicker="STILLNESS BY CHOICE" title="Motion & access" />
+        <div className="flex flex-col gap-2.5">
+          <SwitchRow icon={Globe} label="Interface language" note="English · العربية · 14 more" on={false} onFlip={() => toast("Language follows your Arabic level setting", "noor")} />
+          <SwitchRow icon={Moon} label="Reduce motion" note="The language stills; meaning remains" on={toggles.reduceMotion} onFlip={() => flip("reduceMotion", "Reduced motion")} />
+        </div>
+      </section>
+
+      <section>
+        <SectionTitle kicker="THE FOUNDATION UNDER EVERYTHING" title="Design" />
+        <div className="flex flex-col gap-2.5">
+          <Row icon={Sparkles} title="Design Laboratory — Lumen v1.0" meta="THE LIVING SPECIFICATION · /DESIGN" onClick={() => window.open("/design", "_blank")} />
+          <Row icon={ShieldCheck} title="Privacy" meta="Your notes are yours; Noor reads only when asked" onClick={() => toast("Privacy is a covenant, not a setting", "noor")} />
+          <Row icon={Landmark} title="About IBAL" meta="An ecosystem for learning, community and knowledge" onClick={() => toast("Built on Lumen v1.0 — the design system is the law", "noor")} />
+        </div>
+      </section>
+
+      <p className="mono pb-4 text-center text-[0.56rem] leading-[1.9] tracking-[0.2em] text-[var(--l-20)]">
+        IBAL · LUMEN V1.0<br />NOOR IS ALWAYS WITH YOU
+      </p>
+    </div>
+  );
+}
+
+function SwitchRow({
+  icon: Icon, label, note, on, onFlip,
+}: {
+  icon: React.ComponentType<{ size?: number; strokeWidth?: number; color?: string }>;
+  label: string;
+  note: string;
+  on: boolean;
+  onFlip: () => void;
+}) {
+  return (
+    <div className="glass glass--veil flex items-center gap-4.5 rounded-[var(--r-md)] px-5 py-4">
+      <span className="glass flex h-10 w-10 shrink-0 items-center justify-center rounded-full">
+        <Icon size={15} strokeWidth={1.6} color="var(--l-60)" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-[0.9rem] font-medium text-[var(--l-100)]">{label}</p>
+        <p className="mono mt-1 text-[0.58rem] tracking-[0.12em] text-[var(--l-20)]">{note.toUpperCase()}</p>
+      </div>
+      <Toggle on={on} onChange={onFlip} />
+    </div>
+  );
+}
