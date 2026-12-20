@@ -1,6 +1,7 @@
 "use client";
 
 import { AnimatePresence, MotionConfig } from "framer-motion";
+import { useEffect } from "react";
 import { IBALProvider, useIBAL } from "@/lib/store";
 import Ambient from "./Ambient";
 import Shell from "./Shell";
@@ -75,7 +76,12 @@ function renderScreen(route: string, param: string | undefined) {
 }
 
 function Root() {
-  const { hydrated, onboarded, route } = useIBAL();
+  const { hydrated, onboarded, route, reduceMotion } = useIBAL();
+
+  /* the stillness setting applies itself the moment it flips */
+  useEffect(() => {
+    document.documentElement.classList.toggle("lumen-still", reduceMotion);
+  }, [reduceMotion]);
 
   if (!hydrated) return <BootVeil />;
   if (!onboarded)
@@ -107,11 +113,18 @@ function Root() {
 export default function IBALApp() {
   return (
     <IBALProvider>
-      {/* reducedMotion="user" — every framer transition stills itself
-          when the OS asks for stillness. The language rests; meaning remains. */}
-      <MotionConfig reducedMotion="user">
-        <Root />
-      </MotionConfig>
+      <Stillness />
     </IBALProvider>
+  );
+}
+
+/* the MotionConfig is set from the user's own stillness switch
+   ("always") first, and the OS preference ("user") second. */
+function Stillness() {
+  const { reduceMotion } = useIBAL();
+  return (
+    <MotionConfig reducedMotion={reduceMotion ? "always" : "user"}>
+      <Root />
+    </MotionConfig>
   );
 }

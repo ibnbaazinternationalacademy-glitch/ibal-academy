@@ -332,6 +332,21 @@ body {
    REDUCED MOTION — the language stills, meaning remains
    ============================================================ */
 
+/* ============================================================
+   STILLNESS BY CHOICE — the user's own reduce-motion switch.
+   The language stills; meaning remains.
+   ============================================================ */
+
+.lumen-still *,
+.lumen-still *::before,
+.lumen-still *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+.lumen-still .ambient { animation: none !important; }
+.lumen-still html { scroll-behavior: auto; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

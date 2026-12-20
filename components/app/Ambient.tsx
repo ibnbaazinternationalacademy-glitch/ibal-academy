@@ -1,12 +1,14 @@
 "use client";
 
 import { motion, AnimatePresence } from "framer-motion";
-import { useIBAL, rootOf } from "@/lib/store";
+import { useIBAL } from "@/lib/store";
 
 /* ============================================================
    DYNAMIC AMBIENT — the environment breathes with context.
    Each room of IBAL holds its own light. Nothing else changes;
    the strata stay black; only the atmosphere answers.
+   The gradients are already soft — no filter blur here, so the
+   atmosphere costs almost nothing on a phone GPU.
    ============================================================ */
 
 const HUES: Record<string, string> = {
@@ -28,28 +30,30 @@ function hueFor(route: string): string {
 }
 
 export default function Ambient() {
-  const { route, noorOpen } = useIBAL();
+  const { route, noorOpen, ambientOn } = useIBAL();
   const hue = hueFor(route);
   return (
     <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-[var(--s-abyss)]">
       <AnimatePresence>
-        <motion.div
-          key={hue}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 1.8, ease: "easeInOut" }}
-          className="absolute inset-0"
-        >
-          <div
-            className="ambient anim-drift"
-            style={{ left: "-22%", top: "-24%", width: "58vw", height: "58vw", background: `radial-gradient(circle, ${hue}, transparent 66%)` }}
-          />
-          <div
-            className="ambient"
-            style={{ right: "-26%", bottom: "-30%", width: "52vw", height: "52vw", background: "radial-gradient(circle, rgba(183,169,216,0.06), transparent 66%)", filter: "blur(110px)" }}
-          />
-        </motion.div>
+        {ambientOn && (
+          <motion.div
+            key={hue}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 1.8, ease: "easeInOut" }}
+            className="absolute inset-0"
+          >
+            <div
+              className="ambient anim-drift"
+              style={{ left: "-22%", top: "-24%", width: "58vw", height: "58vw", background: `radial-gradient(circle, ${hue}, transparent 66%)` }}
+            />
+            <div
+              className="ambient"
+              style={{ right: "-26%", bottom: "-30%", width: "52vw", height: "52vw", background: "radial-gradient(circle, rgba(183,169,216,0.06), transparent 66%)" }}
+            />
+          </motion.div>
+        )}
       </AnimatePresence>
       {/* Noor awake — the whole room warms when the AI opens */}
       <motion.div
@@ -66,5 +70,3 @@ export default function Ambient() {
     </div>
   );
 }
-
-export { rootOf };

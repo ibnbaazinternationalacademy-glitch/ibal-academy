@@ -3,6 +3,7 @@
 import {
   createContext, useContext, useEffect, useMemo, useRef, useState, useCallback,
 } from "react";
+import type { Post } from "@/lib/data";
 
 /* ============================================================
    IBAL STORE — state, router and the quiet services of the OS.
@@ -86,11 +87,20 @@ type Ctx = {
   toggleFollow: (id: string, name?: string) => void;
   enrolled: Record<string, boolean>;
   enroll: (id: string, title: string) => void;
+  /* the voice that is yours */
+  myPosts: Post[];
+  addPost: (p: Post) => void;
   notifsRead: boolean;
   markNotifsRead: () => void;
   /* noor */
   noorState: "idle" | "thinking" | "responding";
   setNoorState: (s: "idle" | "thinking" | "responding") => void;
+  /* preferences — every switch tells the truth */
+  reduceMotion: boolean;
+  setReduceMotion: (v: boolean) => void;
+  ambientOn: boolean;
+  setAmbientOn: (v: boolean) => void;
+  updateUser: (patch: Partial<User>) => void;
   /* toasts */
   toasts: Toast[];
   toast: (text: string, tone?: Toast["tone"]) => void;
@@ -128,8 +138,11 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
   const [likes, setLikes] = useState<Record<string, boolean>>({});
   const [follows, setFollows] = useState<Record<string, boolean>>({});
   const [enrolled, setEnrolled] = useState<Record<string, boolean>>({ mulk: true, sarf: true });
+  const [myPosts, setMyPosts] = useState<Post[]>([]);
   const [notifsRead, setNotifsRead] = useState(false);
   const [noorState, setNoorState] = useState<"idle" | "thinking" | "responding">("idle");
+  const [reduceMotion, setReduceMotion] = useState(false);
+  const [ambientOn, setAmbientOn] = useState(true);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastId = useRef(0);
   const dirRef = useRef<NavDir>("root");
@@ -159,6 +172,9 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
         const e = rec(s?.enrolled); if (e) setEnrolled(e);
         const sv = rec(s?.saved); if (sv) setSaved(sv);
         const f = rec(s?.follows); if (f) setFollows(f);
+        if (Array.isArray(s?.myPosts)) setMyPosts(s.myPosts.filter((p: Post) => p && typeof p.id === "string" && typeof p.body === "string"));
+        if (typeof s?.reduceMotion === "boolean") setReduceMotion(s.reduceMotion);
+        if (typeof s?.ambientOn === "boolean") setAmbientOn(s.ambientOn);
       }
     } catch { /* first run */ }
     const h = window.location.hash.replace(/^#\/?/, "");
@@ -172,9 +188,9 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!hydrated) return;
     try {
-      localStorage.setItem(LS_KEY, JSON.stringify({ user, enrolled, saved, follows }));
+      localStorage.setItem(LS_KEY, JSON.stringify({ user, enrolled, saved, follows, myPosts, reduceMotion, ambientOn }));
     } catch { /* private mode */ }
-  }, [hydrated, user, enrolled, saved, follows]);
+  }, [hydrated, user, enrolled, saved, follows, myPosts, reduceMotion, ambientOn]);
 
   /* ---- router: hash is the source of truth ----
      A route ref mirrors state synchronously, so direction is always
@@ -274,6 +290,14 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     [toast]
   );
 
+  const addPost = useCallback((p: Post) => {
+    setMyPosts((m) => [p, ...m]);
+  }, []);
+
+  const updateUser = useCallback((patch: Partial<User>) => {
+    setUser((u) => (u ? { ...u, ...patch } : u));
+  }, []);
+
   const markNotifsRead = useCallback(() => setNotifsRead(true), []);
 
   const value = useMemo<Ctx>(
@@ -288,13 +312,18 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       likes, toggleLike,
       follows, toggleFollow,
       enrolled, enroll,
+      myPosts, addPost,
       notifsRead, markNotifsRead,
       noorState, setNoorState,
+      reduceMotion, setReduceMotion,
+      ambientOn, setAmbientOn,
+      updateUser,
       toasts, toast, dismissToast,
     }),
     [hydrated, user, completeOnboarding, route, dir, go, back, searchOpen, noorOpen,
       saved, toggleSave, likes, toggleLike, follows, toggleFollow, enrolled, enroll,
-      notifsRead, markNotifsRead, noorState, toasts, toast, dismissToast]
+      myPosts, addPost, notifsRead, markNotifsRead, noorState, reduceMotion, ambientOn,
+      updateUser, toasts, toast, dismissToast]
   );
 
   return <IBALCtx.Provider value={value}>{children}</IBALCtx.Provider>;

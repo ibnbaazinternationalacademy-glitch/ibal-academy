@@ -19,13 +19,14 @@ import PostCard from "./PostCard";
 const TAB_ITEMS = ["For you", "Following", "Discover"];
 
 export default function SocialScreen() {
-  const { go, user, follows, toggleFollow } = useIBAL();
+  const { go, user, follows, toggleFollow, addPost } = useIBAL();
   const [tab, setTab] = useState("For you");
   const [composerOpen, setComposerOpen] = useState(false);
   const [mine, setMine] = useState<Post[]>([]);
   const [tagFilter, setTagFilter] = useState<string | null>(null);
 
   const posts = [...mine, ...POSTS];
+  void addPost;
   const followingPosts = posts.filter((p) => follows[p.author]);
   const feed = tagFilter
     ? posts.filter((p) => (p.tag ?? "").toLowerCase() === tagFilter.toLowerCase())
@@ -176,7 +177,7 @@ export default function SocialScreen() {
       <ComposerSheet
         open={composerOpen}
         onClose={() => setComposerOpen(false)}
-        onSubmit={(p) => setMine((m) => [p, ...m])}
+        onSubmit={(p) => { addPost(p); setMine((m) => [p, ...m]); }}
       />
     </div>
   );
