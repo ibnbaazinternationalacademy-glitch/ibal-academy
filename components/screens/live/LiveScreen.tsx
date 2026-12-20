@@ -19,14 +19,18 @@ export default function LiveScreen() {
   const [reminders, setReminders] = useState<Record<string, boolean>>({ lv2: true });
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [netRetry, setNetRetry] = useState(0);
 
-  /* a simulated fragile connection — honest states */
+  /* the schedule gathers itself; the network may still fail —
+     and if it does, the screen says so honestly and offers the hand */
   useEffect(() => {
-    const t = setTimeout(() => setLoading(false), 800);
+    if (failed) return;
+    setLoading(true);
+    const t = setTimeout(() => setLoading(false), 700);
     return () => clearTimeout(t);
-  }, []);
+  }, [failed, netRetry]);
 
-  const live = LIVE.find((l) => l.status === "live")!;
+  const live = LIVE.find((l) => l.status === "live");
   const rest = LIVE.filter((l) => l.status !== "live");
 
   return (
@@ -43,8 +47,12 @@ export default function LiveScreen() {
           <div className="glass glass--veil rounded-[var(--r-lg)] p-6">
             <div className="shimmer-text text-[0.9rem]">Listening for the room…</div>
           </div>
-        ) : failed ? (
-          <ErrorState title="The room did not open" hint="The stream could not reach you — often a network hiccup, rarely the host." onRetry={() => setFailed(false)} />
+        ) : failed || !live ? (
+          <ErrorState
+            title={failed ? "The room did not open" : "No room is open right now"}
+            hint={failed ? "The stream could not reach you — often a network hiccup, rarely the host." : "The next gathering takes its seat soon. Reminders are one tap away below."}
+            onRetry={failed ? () => setNetRetry((n) => n + 1) : undefined}
+          />
         ) : (
           <motion.button
             whileHover={{ y: -3 }}
@@ -75,9 +83,6 @@ export default function LiveScreen() {
             </div>
           </motion.button>
         )}
-        <button onClick={() => setFailed((f) => !f)} className="mono mx-auto mt-4 block text-[0.56rem] tracking-[0.18em] text-[var(--l-20)] transition-colors hover:text-[var(--l-60)]">
-          {failed ? "SIMULATE RECOVERY" : "SIMULATE A DROPPED STREAM"}
-        </button>
       </section>
 
       {/* upcoming */}
@@ -97,8 +102,8 @@ export default function LiveScreen() {
               </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[0.94rem] font-medium text-[var(--l-100)]">{l.title}</p>
-                <p className="mono mt-1.5 text-[0.58rem] tracking-[0.14em] text-[var(--l-20)]">
-                  {l.when.toUpperCase()} · {PEOPLE[l.teacher].name.toUpperCase()} · {l.registered.toUpperCase()}
+                <p className="mono mt-1.5 text-[0.58rem] tracking-[0.14em] text-[var(--l-40)]">
+                  {l.when.toUpperCase()} · {PEOPLE[l.teacher]?.name?.toUpperCase() ?? ""} · {l.registered.toUpperCase()}
                 </p>
               </div>
               <button
@@ -112,10 +117,10 @@ export default function LiveScreen() {
                 {reminders[l.id] ? <Bell size={14} color="var(--noor)" /> : <BellOff size={14} color="var(--l-40)" />}
               </button>
               <button
-                onClick={() => go("live/waiting")}
-                className="mono shrink-0 rounded-full border border-[rgba(239,230,209,0.28)] px-5 py-2.5 text-[0.6rem] tracking-[0.16em] text-[var(--noor)] transition-colors hover:bg-[rgba(239,230,209,0.08)]"
+                onClick={() => (l.status === "soon" ? go("live/waiting") : toast(`${l.when} — the seat is yours`, "noor"))}
+                className="mono min-h-[44px] shrink-0 rounded-full border border-[rgba(239,230,209,0.28)] px-5 text-[0.6rem] tracking-[0.16em] text-[var(--noor)] transition-colors hover:bg-[rgba(239,230,209,0.08)]"
               >
-                {l.status === "soon" ? "WAITING ROOM" : "DETAILS"}
+                {l.status === "soon" ? "WAITING ROOM" : "RESERVE"}
               </button>
             </motion.div>
           ))}
@@ -130,10 +135,10 @@ export default function LiveScreen() {
             { id: "r1", title: "Tafsīr Circle — al-Burūj", meta: "LAST WEEK · 58 MIN · CHAPTERS 6" },
             { id: "r2", title: "Fiqh of Zakāh — Q&A", meta: "TWO WEEKS AGO · 46 MIN · CHAPTERS 4" },
           ].map((r) => (
-            <button key={r.id} onClick={() => go("live/replay")} className="glass grain group rounded-[var(--r-md)] p-5.5 text-left transition-colors hover:bg-[rgba(255,255,255,0.045)]">
+            <button key={r.id} onClick={() => go("live/replay")} className="glass grain group min-h-[120px] rounded-[var(--r-md)] p-5.5 text-left transition-colors hover:bg-[rgba(255,255,255,0.045)] active:scale-[0.99]">
               <div className="flex items-center justify-between">
                 <Chip>REPLAY</Chip>
-                <span className="mono text-[0.56rem] tracking-[0.14em] text-[var(--l-20)]">{r.meta}</span>
+                <span className="mono text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">{r.meta}</span>
               </div>
               <h3 className="serif mt-4 text-[1.2rem] text-[var(--l-100)]">{r.title}</h3>
               <p className="mono mt-3 text-[0.58rem] tracking-[0.14em] text-[var(--noor)]">OPEN REPLAY →</p>

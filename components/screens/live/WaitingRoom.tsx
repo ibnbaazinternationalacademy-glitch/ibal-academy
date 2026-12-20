@@ -21,11 +21,26 @@ export default function WaitingRoom() {
   const [mic, setMic] = useState(true);
   const [cam, setCam] = useState(false);
   const [countdown, setCountdown] = useState(45);
+  const [doorOpen, setDoorOpen] = useState(false);
 
   useEffect(() => {
-    const iv = setInterval(() => setCountdown((c) => (c > 0 ? c - 1 : 0)), 1000);
+    if (countdown <= 0) return;
+    const iv = setInterval(() => setCountdown((c) => Math.max(0, c - 1)), 1000);
     return () => clearInterval(iv);
-  }, []);
+  }, [countdown]);
+
+  /* when the light runs out, the door opens on its own */
+  useEffect(() => {
+    if (countdown === 0 && !doorOpen) {
+      setDoorOpen(true);
+      toast("The door is open — the room awaits", "noor");
+    }
+  }, [countdown, doorOpen, toast]);
+
+  const enter = () => {
+    toast("Entering the room — salaam", "noor");
+    go("live/room");
+  };
 
   return (
     <div className="flex flex-col gap-9 pt-1">
@@ -43,7 +58,7 @@ export default function WaitingRoom() {
             WITH {PEOPLE[session.teacher].name.toUpperCase()} · SEAT HELD FOR 10 MIN
           </p>
           <p className="mono mt-7 rounded-full border border-[var(--l-10)] px-6 py-2.5 text-[0.62rem] tracking-[0.2em] text-[var(--noor-deep)]">
-            {countdown > 0 ? `THE ROOM OPENS IN ${countdown}S` : "THE DOOR IS OPENING —"}
+            {countdown > 0 ? `THE ROOM OPENS IN ${countdown}S` : doorOpen ? "THE DOOR IS OPEN" : "THE DOOR IS OPENING…"}
           </p>
         </div>
       </motion.section>
@@ -55,7 +70,7 @@ export default function WaitingRoom() {
           {[
             { icon: Mic, label: "Microphone", state: mic ? "Ready — your voice will arrive" : "Muted — you will raise your hand to speak", on: mic, set: setMic },
             { icon: Video, label: "Camera", state: cam ? "On — others will see you" : "Off — your presence is still known", on: cam, set: setCam },
-            { icon: Wifi, label: "Connection", state: "Steady — 12 ms to the nearest room", on: true, set: null },
+            { icon: Wifi, label: "Connection", state: "Steady — held gently between you and the room", on: true, set: null },
           ].map((row) => (
             <div key={row.label} className="flex items-center gap-4 rounded-[var(--r-md)] px-4.5 py-3.5" style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}>
               <row.icon size={15} color={row.on ? "var(--ok)" : "var(--l-40)"} />
@@ -70,8 +85,8 @@ export default function WaitingRoom() {
       </section>
 
       <button
-        onClick={() => { toast("Entering the room — salaam", "noor"); go("live/room"); }}
-        className="w-full rounded-full py-4 text-[0.92rem] font-medium text-black transition-all duration-300 hover:scale-[1.01]"
+        onClick={enter}
+        className={doorOpen ? "w-full rounded-full py-4 text-[0.92rem] font-medium text-black transition-all duration-300 hover:scale-[1.01] glow-warm" : "w-full rounded-full py-4 text-[0.92rem] font-medium text-black transition-all duration-300 hover:scale-[1.01]"}
         style={{ background: "var(--l-100)", boxShadow: "0 0 44px -10px rgba(239,230,209,0.65)" }}
       >
         Enter when ready

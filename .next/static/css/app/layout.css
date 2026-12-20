@@ -1248,6 +1248,9 @@
   .min-h-\[100svh\] {
     min-height: 100svh;
   }
+  .min-h-\[120px\] {
+    min-height: 120px;
+  }
   .min-h-\[132px\] {
     min-height: 132px;
   }

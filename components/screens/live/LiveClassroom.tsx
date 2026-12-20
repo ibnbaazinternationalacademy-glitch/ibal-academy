@@ -24,9 +24,12 @@ const TILES = [
 const POLL = { q: "Which register of the water verse lands with you?", options: ["Literal mercy", "The light of revelation", "Both, held together"], votes: [34, 28, 61] as number[] };
 
 export default function LiveClassroom() {
-  const { go, user, toast } = useIBAL();
+  const { go, user, toast, setNoorOpen } = useIBAL();
   const isTeacher = user?.role === "teacher";
   const [mic, setMic] = useState(true);
+  const [cam, setCam] = useState(false);
+  const [share, setShare] = useState(false);
+  const [pollOpen, setPollOpen] = useState(true);
   const [hand, setHand] = useState(false);
   const [chat, setChat] = useState(LIVE_CHAT);
   const [chatDraft, setChatDraft] = useState("");
@@ -79,7 +82,7 @@ export default function LiveClassroom() {
             <div className="relative col-span-2 flex aspect-[16/10] flex-col items-center justify-center rounded-[var(--r-md)] bg-[var(--s-2)]" style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,0.18), 0 0 0 1px rgba(239,230,209,0.22), 0 0 40px -14px rgba(239,230,209,0.28)" }}>
               <Avatar initials="MK" size={56} tone="noor" />
               <div className="absolute bottom-3 left-3.5 flex items-center gap-2.5">
-                <span className="mono rounded-md bg-black/45 px-2.5 py-1 text-[0.56rem] tracking-[0.14em] text-[var(--l-80)] backdrop-blur-sm">MARYAM K. — TEACHING</span>
+                <span className="mono rounded-md bg-black/45 px-2.5 py-1 text-[0.56rem] tracking-[0.14em] text-[var(--l-80)] backdrop-blur-sm">MARYAM K. — TEACHING{share ? " · YOUR SCREEN SHARED" : ""}</span>
               </div>
               <span className="mono absolute right-3.5 top-3 rounded-md bg-black/45 px-2.5 py-1 text-[0.54rem] tracking-[0.14em] text-[var(--live)] backdrop-blur-sm">REC</span>
             </div>
@@ -95,6 +98,19 @@ export default function LiveClassroom() {
                 <span className="absolute bottom-3 right-3">{p.mic ? <Mic size={11} color="var(--ok)" /> : <MicOff size={11} color="var(--l-20)" />}</span>
               </div>
             ))}
+            {/* your seat — camera state is honest light */}
+            <div className={`relative flex aspect-[16/10] items-center justify-center rounded-[var(--r-md)] ${cam ? "bg-[var(--s-2)]" : "border border-dashed border-[var(--l-10)]"}`} style={cam ? { boxShadow: "inset 0 1px 0 rgba(255,255,255,0.14), 0 0 0 1px rgba(239,230,209,0.18)" } : undefined}>
+              {cam ? <Avatar initials={user?.initials ?? "—"} size={40} tone="noor" /> : <Video size={14} color="var(--l-20)" />}
+              <span className="mono absolute bottom-3 left-3 rounded-md bg-black/45 px-2.5 py-1 text-[0.54rem] tracking-[0.14em] text-[var(--l-40)] backdrop-blur-sm">YOU{hand ? " · HAND RAISED" : ""}</span>
+              <span className="absolute bottom-3 right-3">
+                {mic ? <Mic size={11} color="var(--ok)" /> : <MicOff size={11} color="var(--l-20)" />}
+              </span>
+              {hand && cam && (
+                <span className="absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-full" style={{ background: "rgba(216,184,120,0.16)", boxShadow: "0 0 0 1px rgba(216,184,120,0.4)" }}>
+                  <Hand size={12} color="var(--warn)" />
+                </span>
+              )}
+            </div>
             <div className="flex aspect-[16/10] items-center justify-center rounded-[var(--r-md)] border border-dashed border-[var(--l-10)]">
               <span className="mono text-[0.62rem] tracking-[0.18em] text-[var(--l-20)]">+29 GATHERED</span>
             </div>
@@ -125,13 +141,13 @@ export default function LiveClassroom() {
               <span className="mono text-[0.6rem] tracking-[0.14em] text-[var(--l-60)]">{mic ? "YOU" : "MUTED"}</span>
             </button>
             {[
-              { icon: Video, label: "CAMERA" },
-              { icon: Hand, label: "RAISE", act: () => { setHand(!hand); toast(hand ? "Hand lowered" : "Your hand is raised — the teacher sees", "noor"); }, on: hand },
-              { icon: Presentation, label: "SHARE" },
-              { icon: BarChart3, label: "POLL" },
-              { icon: Radio, label: "NOOR" },
+              { icon: Video, label: cam ? "CAMERA ON" : "CAMERA OFF", act: () => { setCam(!cam); toast(cam ? "Camera rests — your seat stays" : "Camera on — the room can see you", "ok"); }, on: cam, pressed: cam },
+              { icon: Hand, label: hand ? "LOWER HAND" : "RAISE HAND", act: () => { setHand(!hand); toast(hand ? "Hand lowered" : "Your hand is raised — the teacher sees", "noor"); }, on: hand, pressed: hand },
+              { icon: Presentation, label: share ? "STOP SHARING" : "SHARE", act: () => { setShare(!share); toast(share ? "Screen sharing ended" : "Your screen is shared with the room", "noor"); }, on: share, pressed: share },
+              { icon: BarChart3, label: "POLL", act: () => setPollOpen(!pollOpen), on: pollOpen, pressed: pollOpen },
+              { icon: Radio, label: "NOOR", act: () => setNoorOpen(true), on: false, pressed: false },
             ].map((b) => (
-              <button key={b.label} onClick={b.act} aria-label={b.label} className={`glass glass--veil relative flex h-11 w-11 items-center justify-center rounded-full transition-all duration-300 hover:scale-105 hover:bg-[rgba(255,255,255,0.07)] ${b.on ? "glow-warm" : ""}`}>
+              <button key={b.label} onClick={b.act} aria-label={b.label} aria-pressed={b.pressed} title={b.label} className={`glass glass--veil relative flex h-11 w-11 items-center justify-center rounded-full transition-all duration-300 hover:scale-105 hover:bg-[rgba(255,255,255,0.07)] active:scale-95 ${b.on ? "glow-warm" : ""}`}>
                 <b.icon size={15} color={b.on ? "var(--warn)" : "var(--l-60)"} strokeWidth={1.6} />
               </button>
             ))}
@@ -164,15 +180,25 @@ export default function LiveClassroom() {
               <input
                 value={chatDraft}
                 onChange={(e) => setChatDraft(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && sendChat()}
+                onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) sendChat(); }}
                 placeholder="Speak into the room…"
-                className="min-w-0 flex-1 bg-transparent text-[0.82rem] text-[var(--l-100)] outline-none placeholder:text-[var(--l-20)]"
+                aria-label="Room chat"
+                className="min-w-0 flex-1 bg-transparent px-1 py-1 text-[1rem] text-[var(--l-100)] outline-none placeholder:text-[var(--l-20)]"
               />
-              <Send size={14} color={chatDraft.trim() ? "var(--noor)" : "var(--l-20)"} onClick={sendChat} className="shrink-0 cursor-pointer" />
+              <button
+                onClick={sendChat}
+                disabled={!chatDraft.trim()}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-all disabled:opacity-30"
+                style={{ background: chatDraft.trim() ? "var(--noor)" : "transparent" }}
+                aria-label="Send to room"
+              >
+                <Send size={14} color={chatDraft.trim() ? "var(--s-2)" : "var(--l-20)"} />
+              </button>
             </div>
           </div>
 
           {/* poll */}
+          {pollOpen && (
           <div className="glass glass--veil grain rounded-[var(--r-md)] p-5">
             <span className="kicker !text-[0.58rem]">POLL · OPEN</span>
             <p className="mt-3 text-[0.9rem] leading-[1.6] text-[var(--l-100)]">{POLL.q}</p>
@@ -199,6 +225,7 @@ export default function LiveClassroom() {
               })}
             </div>
           </div>
+          )}
         </div>
       </div>
     </div>
