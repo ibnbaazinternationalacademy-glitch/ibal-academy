@@ -38,9 +38,21 @@ const LINEAGE: Record<string, string | null> = {
 
 const ROOTS = ["home", "social", "learn", "quran"];
 
+/* parametric routes (learn/course/mulk) resolve to their pattern (learn/course) */
+export function baseRoute(route: string): string {
+  if (LINEAGE[route] !== undefined) return route;
+  const seg = route.split("/");
+  while (seg.length > 1) {
+    seg.pop();
+    const base = seg.join("/");
+    if (LINEAGE[base] !== undefined) return base;
+  }
+  return ROOTS.includes(route) ? route : "home";
+}
+
 function ancestors(route: string): string[] {
   const chain: string[] = [];
-  let cur: string | null = route;
+  let cur: string | null = baseRoute(route);
   while (cur) {
     chain.push(cur);
     cur = LINEAGE[cur] ?? null;
@@ -169,7 +181,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
 
   const back = useCallback(() => {
     setRoute((prev) => {
-      const to = LINEAGE[prev] ?? "home";
+      const to = LINEAGE[baseRoute(prev)] ?? "home";
       if (to !== prev) {
         dirRef.current = "pop";
         setDir("pop");
