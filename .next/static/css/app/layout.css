@@ -555,6 +555,9 @@
   .inset-x-10 {
     inset-inline: calc(var(--spacing) * 10);
   }
+  .inset-x-\[-20px\] {
+    inset-inline: -20px;
+  }
   .inset-x-\[-28px\] {
     inset-inline: -28px;
   }
@@ -660,6 +663,9 @@
   .right-0 {
     right: 0px;
   }
+  .right-2 {
+    right: calc(var(--spacing) * 2);
+  }
   .right-2\.5 {
     right: calc(var(--spacing) * 2.5);
   }
@@ -722,6 +728,9 @@
   }
   .bottom-\[-20px\] {
     bottom: -20px;
+  }
+  .bottom-\[54px\] {
+    bottom: 54px;
   }
   .left-0 {
     left: 0px;
@@ -1224,6 +1233,12 @@
   .min-h-\[56px\] {
     min-height: 56px;
   }
+  .min-h-\[60px\] {
+    min-height: 60px;
+  }
+  .min-h-\[64px\] {
+    min-height: 64px;
+  }
   .min-h-\[68px\] {
     min-height: 68px;
   }
@@ -1397,6 +1412,9 @@
   }
   .w-\[110px\] {
     width: 110px;
+  }
+  .w-\[150px\] {
+    width: 150px;
   }
   .w-\[190px\] {
     width: 190px;
@@ -2252,6 +2270,9 @@
   .pb-1 {
     padding-bottom: var(--spacing);
   }
+  .pb-1\.5 {
+    padding-bottom: calc(var(--spacing) * 1.5);
+  }
   .pb-2 {
     padding-bottom: calc(var(--spacing) * 2);
   }
@@ -2723,6 +2744,9 @@
   .opacity-45 {
     opacity: 45%;
   }
+  .opacity-55 {
+    opacity: 55%;
+  }
   .opacity-60 {
     opacity: 60%;
   }
@@ -3068,6 +3092,9 @@
     }
   }
   @media (width >= 48rem) {
+    .md\:inset-x-\[-32px\] {
+      inset-inline: -32px;
+    }
     .md\:bottom-10 {
       bottom: calc(var(--spacing) * 10);
     }

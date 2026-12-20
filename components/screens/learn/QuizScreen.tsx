@@ -129,7 +129,7 @@ export default function QuizScreen() {
               <button onClick={retry} className="glass glass--veil flex items-center gap-2.5 rounded-full px-6 py-2.5 text-[0.84rem] text-[var(--l-100)]">
                 <RotateCcw size={13} /> Try again
               </button>
-              <button onClick={() => go(`learn/lesson/mulk`)} className="glass glass--veil rounded-full px-6 py-2.5 text-[0.84rem] text-[var(--l-100)]">Back to lesson</button>
+              <button onClick={() => go("learn/lesson/mulk")} className="glass glass--veil flex min-h-[44px] items-center rounded-full px-6 text-[0.84rem] text-[var(--l-100)]">Back to lesson</button>
               <button onClick={() => setNoorOpen(true)} className="flex items-center gap-2.5 rounded-full border border-[rgba(239,230,209,0.3)] px-6 py-2.5 text-[0.84rem] text-[var(--noor)] transition-colors hover:bg-[rgba(239,230,209,0.1)]">
                 <Sparkles size={13} /> Review with Noor
               </button>

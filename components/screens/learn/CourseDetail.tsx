@@ -7,7 +7,7 @@ import { DUR, EASE } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { COURSES, MULK_LESSONS, PEOPLE } from "@/lib/data";
 import { Avatar, Chip } from "@/components/ui/controls";
-import { BackButton, CoverArt, LightBar, StatNum, Tabs } from "@/components/app/kit";
+import { BackButton, CoverArt, EmptyState, LightBar, StatNum, Tabs } from "@/components/app/kit";
 
 /* ============================================================
    COURSE — a place where a season of study lives.
@@ -15,12 +15,27 @@ import { BackButton, CoverArt, LightBar, StatNum, Tabs } from "@/components/app/
    ============================================================ */
 
 export default function CourseDetail({ id }: { id: string }) {
-  const { go, enrolled, enroll, saved, toggleSave } = useIBAL();
-  const course = COURSES.find((c) => c.id === id) ?? COURSES[0];
+  const { go, enrolled, enroll, saved, toggleSave, toast } = useIBAL();
+  const course = COURSES.find((c) => c.id === id);
+  const [tab, setTab] = useState("Overview");
+
+  if (!course) {
+    return (
+      <div className="flex flex-col gap-8 pt-6">
+        <BackButton to="learn" label="Courses" />
+        <EmptyState
+          title="This course is not yet taught"
+          hint="The link arrived ahead of the course itself. Everything being taught now lives in Learn."
+          action="Browse courses"
+          onAction={() => go("learn")}
+        />
+      </div>
+    );
+  }
+
   const teacher = PEOPLE[course.teacher];
   const isEnrolled = !!enrolled[course.id];
   const isSaved = !!saved[course.id];
-  const [tab, setTab] = useState("Overview");
 
   const lessons = course.id === "mulk" ? MULK_LESSONS : MULK_LESSONS.map((l, i) => ({ ...l, id: `${course.id}-l${l.n}`, state: (i < (course.currentLesson ?? 0) ? "done" : i === (course.currentLesson ?? 0) ? "current" : "locked") as "done" | "current" | "locked" }));
 
@@ -47,22 +62,24 @@ export default function CourseDetail({ id }: { id: string }) {
       </motion.div>
 
       {/* teacher + stats */}
-      <div className="flex flex-wrap items-center justify-between gap-6">
-        <button onClick={() => go(`social/profile/${teacher.id}`)} className="flex items-center gap-3.5 text-left">
-          <Avatar initials={teacher.initials} size={44} tone="noor" />
-          <div>
-            <p className="flex items-center gap-2 text-[0.92rem] font-medium text-[var(--l-100)]">
-              {teacher.name} <BadgeCheck size={13} color="var(--noor)" />
-            </p>
-            <p className="mono mt-1 text-[0.58rem] tracking-[0.14em] text-[var(--l-20)]">{teacher.title.toUpperCase()}</p>
+      {teacher && (
+        <div className="flex flex-wrap items-center justify-between gap-6">
+          <button onClick={() => go(`social/profile/${teacher.id}`)} className="flex items-center gap-3.5 text-left">
+            <Avatar initials={teacher.initials} size={44} tone="noor" />
+            <div>
+              <p className="flex items-center gap-2 text-[0.92rem] font-medium text-[var(--l-100)]">
+                {teacher.name} <BadgeCheck size={13} color="var(--noor)" />
+              </p>
+              <p className="mono mt-1 text-[0.58rem] tracking-[0.14em] text-[var(--l-40)]">{teacher.title.toUpperCase()}</p>
+            </div>
+          </button>
+          <div className="flex items-center">
+            <StatNum n={course.rating} l="RATING" border={false} />
+            <StatNum n={course.students} l="STUDENTS" />
+            <StatNum n={`${course.lessonsCount}`} l="LESSONS" />
           </div>
-        </button>
-        <div className="flex items-center">
-          <StatNum n={course.rating} l="RATING" border={false} />
-          <StatNum n={course.students} l="STUDENTS" />
-          <StatNum n={`${course.lessonsCount}`} l="LESSONS" />
         </div>
-      </div>
+      )}
 
       <Tabs id="course" items={["Overview", "Curriculum", "Reviews"]} value={tab} onChange={setTab} />
 
@@ -93,8 +110,9 @@ export default function CourseDetail({ id }: { id: string }) {
             return (
               <button
                 key={l.id}
-                onClick={() => (locked ? undefined : go(`learn/lesson/${course.id}`))}
-                className="group flex items-center gap-4.5 rounded-[var(--r-md)] px-5 py-4 text-left transition-colors duration-300 hover:bg-[rgba(255,255,255,0.045)]"
+                onClick={() => (locked ? toast("Finish the lesson before it to open this one", "ok") : go(`learn/lesson/${course.id}`))}
+                aria-disabled={locked}
+                className={`group flex min-h-[60px] items-center gap-4.5 rounded-[var(--r-md)] px-5 py-4 text-left transition-colors duration-300 ${locked ? "opacity-55" : "hover:bg-[rgba(255,255,255,0.045)] active:scale-[0.995]"}`}
                 style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}
               >
                 <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${l.state === "current" ? "glow-warm" : ""}`} style={{ background: "var(--s-3)" }}>
@@ -102,7 +120,7 @@ export default function CourseDetail({ id }: { id: string }) {
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[0.9rem] font-medium text-[var(--l-100)]">{l.title}</span>
-                  <span className="mono mt-1 block text-[0.56rem] tracking-[0.14em] text-[var(--l-20)]">LESSON {l.n} · {l.min} MIN {l.state === "current" ? "· WHERE YOU RESTED" : ""}</span>
+                  <span className="mono mt-1 block text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">LESSON {l.n} · {l.min} MIN {l.state === "current" ? "· WHERE YOU RESTED" : ""}</span>
                 </span>
                 {l.state === "done" && <span className="mono shrink-0 text-[0.6rem] text-[var(--ok)]">DONE</span>}
               </button>
@@ -136,26 +154,26 @@ export default function CourseDetail({ id }: { id: string }) {
 
       {/* enroll / continue */}
       <div className="sticky bottom-24 z-30 lg:bottom-8">
-        <div className="pointer-events-none absolute inset-x-[-28px] bottom-[-20px] top-[-40px] bg-gradient-to-t from-[rgba(2,2,3,0.92)] via-[rgba(2,2,3,0.55)] to-transparent" aria-hidden />
+        <div className="pointer-events-none absolute inset-x-[-20px] bottom-[-20px] top-[-40px] bg-gradient-to-t from-[rgba(2,2,3,0.92)] via-[rgba(2,2,3,0.55)] to-transparent md:inset-x-[-32px]" aria-hidden />
         {isEnrolled ? (
           <div className="glass glass--prism rounded-[var(--r-lg)] p-5">
             <div className="mb-3 flex items-baseline justify-between">
               <span className="mono text-[0.6rem] tracking-[0.16em] text-[var(--l-40)]">YOUR PROGRESS</span>
-              <span className="serif italic text-[1.1rem] text-[var(--noor-deep)]">{course.progress}%</span>
+              <span className="serif italic text-[1.1rem] text-[var(--noor-deep)]">{course.progress ?? 0}%</span>
             </div>
             <LightBar value={course.progress ?? 0} />
             <button
               onClick={() => go(`learn/lesson/${course.id}`)}
-              className="mt-4.5 w-full rounded-full py-3.5 text-[0.88rem] font-medium text-black transition-all duration-300 hover:scale-[1.01]"
+              className="mt-4.5 min-h-[52px] w-full rounded-full text-[0.88rem] font-medium text-black transition-all duration-300 hover:scale-[1.01] active:scale-[0.99]"
               style={{ background: "var(--l-100)", boxShadow: "0 0 30px -8px rgba(239,230,209,0.55)" }}
             >
-              Continue lesson {course.currentLesson}
+              {course.progress ? `Continue lesson ${course.currentLesson ?? 1}` : "Begin lesson 1"}
             </button>
           </div>
         ) : (
           <button
             onClick={() => enroll(course.id, course.title)}
-            className="w-full rounded-full py-4 text-[0.92rem] font-medium text-black transition-all duration-300 hover:scale-[1.01]"
+            className="min-h-[56px] w-full rounded-full text-[0.92rem] font-medium text-black transition-all duration-300 hover:scale-[1.01] active:scale-[0.99]"
             style={{ background: "var(--l-100)", boxShadow: "0 0 44px -10px rgba(239,230,209,0.65)" }}
           >
             Begin this course — free, forever

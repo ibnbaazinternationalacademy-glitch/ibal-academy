@@ -15,8 +15,9 @@ import { CoverArt, EmptyState, LightBar, SearchBar, SectionTitle } from "@/compo
    ============================================================ */
 
 export default function LearnScreen() {
-  const { go, enrolled } = useIBAL();
+  const { go, enrolled, toast } = useIBAL();
   const [cat, setCat] = useState("All");
+  const [notified, setNotified] = useState<Record<string, boolean>>({});
 
   const list = cat === "All" ? COURSES : COURSES.filter((c) => c.category === cat);
   const myCourses = COURSES.filter((c) => enrolled[c.id]);
@@ -47,8 +48,8 @@ export default function LearnScreen() {
                 <CoverArt seed={c.id} className="h-16 w-24 shrink-0 rounded-[var(--r-sm)]" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[0.94rem] font-medium text-[var(--l-100)]">{c.title}</p>
-                  <p className="mono mt-1 text-[0.58rem] tracking-[0.14em] text-[var(--l-20)]">
-                    LESSON {(c.currentLesson ?? 1) + 1} / {c.lessonsCount} · {PEOPLE[c.teacher].name.toUpperCase()}
+                  <p className="mono mt-1 text-[0.58rem] tracking-[0.14em] text-[var(--l-40)]">
+                    LESSON {(c.currentLesson ?? 1) + 1} / {c.lessonsCount} · {PEOPLE[c.teacher]?.name?.toUpperCase() ?? ""}
                   </p>
                   <div className="mt-2.5 max-w-[240px]"><LightBar value={c.progress ?? 0} /></div>
                 </div>
@@ -89,8 +90,16 @@ export default function LearnScreen() {
           <EmptyState
             title="This room is being lit"
             hint={`No ${cat} courses are open this season — new cohorts arrive monthly.`}
-            action="Notify me"
-            onAction={() => {}}
+            action={notified[cat] ? "You will be told" : "Notify me"}
+            onAction={() => {
+              if (notified[cat]) {
+                setNotified((n) => ({ ...n, [cat]: false }));
+                toast("We will not trouble you about this room", "ok");
+              } else {
+                setNotified((n) => ({ ...n, [cat]: true }));
+                toast(`Noted — when a ${cat} course opens, Noor will find you`, "noor");
+              }
+            }}
           />
         ) : (
           <div className="mt-7 grid gap-4 sm:grid-cols-2">
@@ -113,8 +122,8 @@ export default function LearnScreen() {
                   <div className="mt-4 flex items-center gap-3">
                     <Avatar initials={PEOPLE[c.teacher].initials} size={32} />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[0.8rem] text-[var(--l-80)]">{PEOPLE[c.teacher].name}</p>
-                      <p className="mono mt-0.5 text-[0.54rem] tracking-[0.14em] text-[var(--l-20)]">{c.lessonsCount} LESSONS · {c.lessonMin} MIN · {c.level.toUpperCase()}</p>
+                      <p className="truncate text-[0.8rem] text-[var(--l-80)]">{PEOPLE[c.teacher]?.name}</p>
+                      <p className="mono mt-0.5 text-[0.54rem] tracking-[0.14em] text-[var(--l-40)]">{c.lessonsCount} LESSONS · {c.lessonMin} MIN · {c.level.toUpperCase()}</p>
                     </div>
                     <span className="serif italic shrink-0 text-[1rem] text-[var(--noor-deep)]">{c.rating}</span>
                   </div>
@@ -130,13 +139,13 @@ export default function LearnScreen() {
         <SectionTitle kicker="SEATS STILL OPEN" title="Upcoming halaqahs" action="All live" onAction={() => go("live")} />
         <div className="flex flex-col gap-3">
           {liveSoon.map((l) => (
-            <button key={l.id} onClick={() => go("live")} className="glass glass--veil flex items-center gap-4.5 rounded-[var(--r-md)] px-5 py-4 text-left transition-colors hover:bg-[rgba(255,255,255,0.05)]">
+            <button key={l.id} onClick={() => go("live/waiting")} className="glass glass--veil flex min-h-[64px] items-center gap-4.5 rounded-[var(--r-md)] px-5 py-4 text-left transition-colors hover:bg-[rgba(255,255,255,0.05)] active:scale-[0.995]">
               <Radio size={15} color="var(--live)" />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[0.9rem] font-medium text-[var(--l-100)]">{l.title}</p>
-                <p className="mono mt-1 text-[0.56rem] tracking-[0.14em] text-[var(--l-20)]">{l.when.toUpperCase()} · {l.registered.toUpperCase()}</p>
+                <p className="mono mt-1 text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">{l.when.toUpperCase()} · {l.registered.toUpperCase()}</p>
               </div>
-              <span className="mono shrink-0 text-[0.58rem] tracking-[0.14em] text-[var(--noor)]">REMIND ME</span>
+              <span className="mono shrink-0 text-[0.58rem] tracking-[0.14em] text-[var(--noor)]">TAKE A SEAT</span>
             </button>
           ))}
         </div>
