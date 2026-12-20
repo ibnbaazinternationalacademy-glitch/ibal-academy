@@ -20,6 +20,9 @@ export default function ClassroomScreen() {
   const isTeacher = user?.role === "teacher";
   const [view, setView] = useState(isTeacher ? "Teacher" : "Student");
 
+  /* the school knows its roles: students are not handed the
+     teacher's desk, and the view toggle only appears to those
+     who may hold both */
   return (
     <div className="flex flex-col gap-10 pt-2">
       <div className="flex flex-wrap items-center justify-between gap-5">
@@ -27,7 +30,7 @@ export default function ClassroomScreen() {
           <span className="kicker">THE SCHOOL WITHIN</span>
           <h1 className="serif mt-2 text-[length:var(--t-h2)] text-[var(--l-100)]">Classroom</h1>
         </div>
-        <Tabs id="classroom-view" items={["Teacher", "Student"]} value={view} onChange={setView} />
+        {isTeacher && <Tabs id="classroom-view" items={["Teacher", "Student"]} value={view} onChange={setView} />}
       </div>
 
       {view === "Teacher" ? <TeacherView /> : <StudentView toast={toast} />}
@@ -41,6 +44,32 @@ function TeacherView() {
   const { toast } = useIBAL();
   const [announceOpen, setAnnounceOpen] = useState(false);
   const [draft, setDraft] = useState("");
+  const [audiences, setAudiences] = useState<string[]>(["ALL COURSES"]);
+  const [sent, setSent] = useState<{ id: string; text: string; to: string[] }[]>([]);
+  const [composeOpen, setComposeOpen] = useState(false);
+  const [newTitle, setNewTitle] = useState("");
+  const [courses, setCourses] = useState(TEACHER_COURSES);
+
+  const AUDIENCES = ["ALL COURSES", "MORPHOLOGY — COHORT 7", "WEEKEND FOUNDATIONS"];
+
+  const send = () => {
+    if (!draft.trim()) return;
+    setSent((s) => [{ id: `a-${Date.now()}`, text: draft.trim(), to: audiences }, ...s]);
+    setDraft("");
+    setAnnounceOpen(false);
+    toast(`Announcement sent to ${audiences.length === 1 ? audiences[0].toLowerCase() : `${audiences.length} audiences`}`, "noor");
+  };
+
+  const createCourse = () => {
+    if (!newTitle.trim()) return;
+    setCourses((c) => [
+      ...c,
+      { id: `new-${Date.now()}`, title: newTitle.trim(), students: 0, progress: 0, next: "First lesson awaits its first draft" },
+    ]);
+    setNewTitle("");
+    setComposeOpen(false);
+    toast("A new course vessel — the first lesson is yours to pour", "noor");
+  };
 
   return (
     <div className="flex flex-col gap-11">
@@ -105,7 +134,10 @@ function TeacherView() {
               <p className="mono mt-3 text-[0.58rem] tracking-[0.14em] text-[var(--noor-deep)]">{c.next.toUpperCase()}</p>
             </div>
           ))}
-          <button className="flex items-center justify-center gap-3 rounded-[var(--r-md)] border border-dashed border-[var(--l-10)] py-4 text-[0.86rem] text-[var(--l-40)] transition-colors hover:border-[rgba(239,230,209,0.3)] hover:text-[var(--noor)]">
+          <button
+            onClick={() => setComposeOpen(true)}
+            className="flex min-h-[56px] items-center justify-center gap-3 rounded-[var(--r-md)] border border-dashed border-[var(--l-10)] text-[0.86rem] text-[var(--l-40)] transition-colors hover:border-[rgba(239,230,209,0.3)] hover:text-[var(--noor)]"
+          >
             <Plus size={14} /> Compose a new course
           </button>
         </div>
@@ -135,30 +167,77 @@ function TeacherView() {
       {/* announcements */}
       <section>
         <SectionTitle kicker="SPEAK TO EVERY COHORT AT ONCE" title="Announcements" />
-        <button onClick={() => setAnnounceOpen(true)} className="glass glass--veil flex w-full items-center gap-4 rounded-full px-6 py-4 text-left transition-colors hover:bg-[rgba(255,255,255,0.05)]">
+        <button onClick={() => setAnnounceOpen(true)} className="glass glass--veil flex min-h-[60px] w-full items-center gap-4 rounded-full px-6 text-left transition-colors hover:bg-[rgba(255,255,255,0.05)]">
           <Megaphone size={15} color="var(--noor)" />
           <span className="flex-1 text-[0.88rem] text-[var(--l-40)]">Write an announcement — Noor will carry it to each class</span>
           <span className="mono text-[0.58rem] tracking-[0.16em] text-[var(--noor)]">COMPOSE</span>
         </button>
+        {sent.length > 0 && (
+          <div className="mt-4 flex flex-col gap-2.5">
+            {sent.map((a) => (
+              <motion.div key={a.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: DUR.glide, ease: EASE.rise }} className="glass glass--veil rounded-[var(--r-md)] px-5 py-4">
+                <p className="text-[0.88rem] leading-[1.7] text-[var(--l-80)]">{a.text}</p>
+                <p className="mono mt-2 text-[0.54rem] tracking-[0.14em] text-[var(--l-20)]">SENT · JUST NOW · {a.to.join(" · ")}</p>
+              </motion.div>
+            ))}
+          </div>
+        )}
       </section>
+
+      <Sheet open={composeOpen} onClose={() => setComposeOpen(false)} title="A new course">
+        <input
+          data-autofocus
+          value={newTitle}
+          onChange={(e) => setNewTitle(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) createCourse(); }}
+          placeholder="Give the course its name…"
+          aria-label="Course title"
+          className="w-full rounded-[var(--r-sm)] border border-[var(--l-06)] bg-[var(--s-2)] px-4.5 py-3.5 text-[1rem] text-[var(--l-100)] outline-none transition-colors placeholder:text-[var(--l-20)] focus:border-[rgba(239,230,209,0.3)]"
+        />
+        <p className="mt-4 text-[0.86rem] leading-[1.7] text-[var(--l-40)]">
+          The vessel is created empty on purpose. Lessons, cohorts and Noor notes attach themselves as you teach.
+        </p>
+        <button
+          onClick={createCourse}
+          disabled={!newTitle.trim()}
+          className="mt-6 min-h-[52px] w-full rounded-full text-[0.88rem] font-medium text-black transition-all disabled:opacity-30"
+          style={{ background: "var(--l-100)", boxShadow: "0 0 30px -8px rgba(239,230,209,0.55)" }}
+        >
+          Create the vessel
+        </button>
+      </Sheet>
 
       <Sheet open={announceOpen} onClose={() => setAnnounceOpen(false)} title="Announcement">
         <textarea
+          data-autofocus
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           rows={5}
+          aria-label="Announcement text"
           placeholder="Tonight's halaqah moves to 20:30 — the room holds everyone's seat…"
-          className="w-full resize-none rounded-[var(--r-sm)] border border-[var(--l-06)] bg-[var(--s-2)] px-4.5 py-3.5 text-[0.9rem] leading-[1.7] text-[var(--l-100)] outline-none transition-colors placeholder:text-[var(--l-20)] focus:border-[rgba(239,230,209,0.3)]"
+          className="w-full resize-none rounded-[var(--r-sm)] border border-[var(--l-06)] bg-[var(--s-2)] px-4.5 py-3.5 text-[1rem] leading-[1.7] text-[var(--l-100)] outline-none transition-colors placeholder:text-[var(--l-20)] focus:border-[rgba(239,230,209,0.3)]"
           style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,0.06)" }}
         />
-        <div className="mt-4 flex flex-wrap gap-2.5">
-          {["ALL COURSES", "MORPHOLOGY — COHORT 7", "WEEKEND FOUNDATIONS"].map((a) => (
-            <span key={a} className="mono rounded-full border border-[var(--l-10)] px-3.5 py-1.5 text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">{a}</span>
-          ))}
+        <p className="mono mt-5 mb-2.5 text-[0.56rem] tracking-[0.16em] text-[var(--l-40)]">CARRIED TO</p>
+        <div className="flex flex-wrap gap-2.5">
+          {AUDIENCES.map((a) => {
+            const on = audiences.includes(a);
+            return (
+              <button
+                key={a}
+                onClick={() => setAudiences((cur) => (on ? cur.filter((x) => x !== a) : [...cur.filter((x) => x !== "ALL COURSES"), a]))}
+                aria-pressed={on}
+                className={`mono flex min-h-[40px] items-center rounded-full border px-3.5 text-[0.56rem] tracking-[0.14em] transition-all ${on ? "border-[rgba(239,230,209,0.45)] bg-[rgba(239,230,209,0.1)] text-[var(--noor)] glow-warm" : "border-[var(--l-10)] text-[var(--l-40)] hover:text-[var(--l-100)]"}`}
+              >
+                {a}
+              </button>
+            );
+          })}
         </div>
         <button
-          onClick={() => { setDraft(""); setAnnounceOpen(false); toast("Announcement sent to three cohorts", "noor"); }}
-          className="mt-6 w-full rounded-full py-3.5 text-[0.88rem] font-medium text-black"
+          onClick={send}
+          disabled={!draft.trim() || audiences.length === 0}
+          className="mt-6 min-h-[52px] w-full rounded-full text-[0.88rem] font-medium text-black transition-all disabled:opacity-30"
           style={{ background: "var(--l-100)", boxShadow: "0 0 30px -8px rgba(239,230,209,0.55)" }}
         >
           Send quietly
