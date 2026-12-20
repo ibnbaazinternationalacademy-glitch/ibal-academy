@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { useEffect, useRef, useState, useId } from "react";
+import { motion, AnimatePresence, useDragControls, type PanInfo } from "framer-motion";
 import {
   AlertTriangle, ArrowLeft, ChevronRight, RefreshCw, Search, Sparkles, WifiOff,
 } from "lucide-react";
@@ -12,7 +12,73 @@ import { NoorDot } from "@/components/noor/NoorOrb";
 /* ============================================================
    IBAL APP KIT — the shared furniture of the product.
    Nothing here invents a new style; everything speaks Lumen.
+
+   Z-LADDER: main 10 < chrome 40 < Sheet 70 < Search 80 <
+             Noor 85 < Toaster 90. Never grow past 90.
    ============================================================ */
+
+/* ---- modal discipline — one law for every overlay -------------
+   Escape closes. Focus is trapped and restored. The page behind
+   holds its breath. Every overlay in IBAL inherits this. */
+
+export function useModal(open: boolean, onClose: () => void) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.activeElement as HTMLElement | null;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const t = setTimeout(() => {
+      const root = ref.current;
+      if (!root) return;
+      const el = root.querySelector<HTMLElement>(
+        "[data-autofocus], input:not([type='hidden']), textarea, button, [href], [tabindex]:not([tabindex='-1'])"
+      );
+      (el ?? root).focus();
+    }, 90);
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      if (e.key === "Tab" && ref.current) {
+        const root = ref.current;
+        const items = Array.from(
+          root.querySelectorAll<HTMLElement>(
+            "a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([type='hidden']), select:not([disabled]), [tabindex]:not([tabindex='-1'])"
+          )
+        ).filter((el) => el.offsetWidth > 0 || el.offsetHeight > 0);
+        if (items.length === 0) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        const active = document.activeElement;
+        if (!e.shiftKey && (active === last || !root.contains(active))) {
+          e.preventDefault();
+          first.focus();
+        } else if (e.shiftKey && (active === first || !root.contains(active))) {
+          e.preventDefault();
+          last.focus();
+        }
+      }
+    };
+
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener("keydown", onKey, true);
+      document.body.style.overflow = prevOverflow;
+      prev?.focus?.();
+    };
+  }, [open]);
+
+  return ref;
+}
 
 /* ---- screen frame: the grammar of arriving ------------------- */
 
@@ -39,7 +105,16 @@ const VARIANTS: Record<NavDir, any> = {
   },
 };
 
-export function Screen({ children, pad = "px-5 pb-36 pt-2 md:px-8" }: { children: React.ReactNode; pad?: string }) {
+export function Screen({
+  children,
+  pad = "px-5 pb-36 pt-2 md:px-8 lg:pb-16",
+  wide = false,
+}: {
+  children: React.ReactNode;
+  pad?: string;
+  /* wide — the screen is granted a broader canvas on desktop */
+  wide?: boolean;
+}) {
   const { dir } = useIBAL();
   return (
     <motion.div
@@ -47,7 +122,7 @@ export function Screen({ children, pad = "px-5 pb-36 pt-2 md:px-8" }: { children
       initial="initial"
       animate="animate"
       exit="exit"
-      className={`mx-auto w-full max-w-[720px] ${pad}`}
+      className={`mx-auto w-full ${wide ? "max-w-[720px] lg:max-w-[1120px]" : "max-w-[720px]"} ${pad}`}
     >
       {children}
     </motion.div>
@@ -57,25 +132,16 @@ export function Screen({ children, pad = "px-5 pb-36 pt-2 md:px-8" }: { children
 /* ---- screen header ------------------------------------------- */
 
 export function ScreenHead({
-  kicker, title, ar, back, action,
+  kicker, title, ar, action,
 }: {
   kicker?: string;
   title: string;
   ar?: string;
-  back?: boolean;
   action?: React.ReactNode;
 }) {
-  const { go } = useIBAL();
   return (
     <div className="mb-7 flex items-end justify-between gap-4">
       <div className="min-w-0">
-        {back && (
-          <button
-            onClick={() => go("") /* replaced by parent-provided back */}
-            className="hidden"
-            aria-hidden
-          />
-        )}
         {kicker && <span className="kicker">{kicker}</span>}
         <div className="mt-2 flex items-baseline gap-4">
           <h1 className="serif truncate text-[length:var(--t-h2)] leading-[1.1] text-[var(--l-100)]">{title}</h1>
@@ -92,7 +158,7 @@ export function BackButton({ to, label = "Back" }: { to?: string; label?: string
   return (
     <button
       onClick={() => (to ? go(to) : back())}
-      className="glass glass--veil flex h-10 items-center gap-2 rounded-full px-4 transition-all duration-300 hover:bg-[rgba(255,255,255,0.07)]"
+      className="glass glass--veil flex min-h-[44px] items-center gap-2 rounded-full px-4 transition-all duration-300 hover:bg-[rgba(255,255,255,0.07)] active:scale-[0.98]"
       aria-label={label}
     >
       <ArrowLeft size={14} color="var(--l-60)" />
@@ -120,7 +186,7 @@ export function SectionTitle({
       {action && (
         <button
           onClick={onAction}
-          className="mono shrink-0 text-[0.64rem] tracking-[0.16em] text-[var(--l-40)] transition-colors duration-300 hover:text-[var(--noor)]"
+          className="mono -mr-2 flex min-h-[40px] shrink-0 items-center rounded-full px-3 text-[0.64rem] tracking-[0.16em] text-[var(--l-40)] transition-colors duration-300 hover:text-[var(--noor)] active:scale-[0.98]"
         >
           {action.toUpperCase()}
         </button>
@@ -140,14 +206,21 @@ export function Tabs({
   id: string;
 }) {
   return (
-    <div className="flex items-center gap-1 overflow-x-auto rounded-full border border-[var(--l-06)] bg-[var(--s-2)] p-1.5" style={{ scrollbarWidth: "none" }}>
+    <div
+      role="tablist"
+      aria-label="Sections"
+      className="flex items-center gap-1 overflow-x-auto rounded-full border border-[var(--l-06)] bg-[var(--s-2)] p-1.5"
+      style={{ scrollbarWidth: "none" }}
+    >
       {items.map((it) => {
         const active = it === value;
         return (
           <button
             key={it}
+            role="tab"
+            aria-selected={active}
             onClick={() => onChange(it)}
-            className="relative shrink-0 rounded-full px-4.5 py-2 text-[0.8rem] font-medium transition-colors duration-300"
+            className="relative min-h-[40px] shrink-0 rounded-full px-4.5 py-2 text-[0.8rem] font-medium transition-colors duration-300"
             style={{ color: active ? "var(--l-100)" : "var(--l-40)" }}
           >
             {active && (
@@ -173,7 +246,13 @@ export function Tabs({
 
 export function LightBar({ value, className = "" }: { value: number; className?: string }) {
   return (
-    <div className={`h-[3px] w-full rounded-full bg-[var(--l-06)] ${className}`}>
+    <div
+      role="progressbar"
+      aria-valuenow={Math.round(value)}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      className={`h-[3px] w-full overflow-hidden rounded-full bg-[var(--l-06)] ${className}`}
+    >
       <motion.div
         initial={{ width: 0 }}
         animate={{ width: `${value}%` }}
@@ -189,21 +268,31 @@ export function LightBar({ value, className = "" }: { value: number; className?:
 }
 
 export function Ring({
-  value, size = 84, children,
+  value, size = 84, label = "Progress", children,
 }: {
   value: number;
   size?: number;
+  label?: string;
   children?: React.ReactNode;
 }) {
   const r = size / 2 - 6;
   const c = 2 * Math.PI * r;
+  const gid = `ringGrad-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   return (
-    <div className="relative" style={{ width: size, height: size }}>
-      <svg width={size} height={size} className="-rotate-90">
+    <div
+      role="progressbar"
+      aria-label={label}
+      aria-valuenow={Math.round(value)}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      className="relative"
+      style={{ width: size, height: size }}
+    >
+      <svg width={size} height={size} className="-rotate-90" aria-hidden="true">
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth={4} />
         <motion.circle
           cx={size / 2} cy={size / 2} r={r} fill="none"
-          stroke="url(#ringGrad)" strokeWidth={4} strokeLinecap="round"
+          stroke={`url(#${gid})`} strokeWidth={4} strokeLinecap="round"
           strokeDasharray={c}
           initial={{ strokeDashoffset: c }}
           animate={{ strokeDashoffset: c * (1 - value / 100) }}
@@ -211,7 +300,7 @@ export function Ring({
           style={{ filter: "drop-shadow(0 0 8px rgba(239,230,209,0.55))" }}
         />
         <defs>
-          <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+          <linearGradient id={gid} x1="0" y1="0" x2="1" y2="1">
             <stop offset="0%" stopColor="rgba(239,230,209,0.5)" />
             <stop offset="100%" stopColor="rgba(239,230,209,1)" />
           </linearGradient>
@@ -253,7 +342,7 @@ export function CoverArt({
   const wx = 18 + (h % 34); // warm source x %
   const wy = 16 + ((h >> 3) % 30);
   return (
-    <div className={`relative overflow-hidden ${className}`}>
+    <div aria-hidden="true" className={`relative overflow-hidden ${className}`}>
       <div
         className="absolute inset-0"
         style={{
@@ -292,7 +381,10 @@ export function CoverArt({
   );
 }
 
-/* ---- sheets — panels rise like breath ------------------------- */
+/* ---- sheets — panels rise like breath -------------------------
+   A Sheet is a dialog: Escape closes it, focus is held inside,
+   the page behind stops scrolling, and on a phone it can be
+   pulled down like a physical surface. */
 
 export function Sheet({
   open, onClose, title, children, tone = "prism",
@@ -303,25 +395,51 @@ export function Sheet({
   children: React.ReactNode;
   tone?: "prism" | "veil";
 }) {
+  const ref = useModal(open, onClose);
+  const dragControls = useDragControls();
   return (
     <AnimatePresence>
       {open && (
-        <motion.div className="fixed inset-0 z-[70] flex items-end justify-center md:items-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: DUR.swift }}>
-          <button className="absolute inset-0 bg-black/55 backdrop-blur-sm" onClick={onClose} aria-label="Close" />
+        <motion.div
+          className="fixed inset-0 z-[70] flex items-end justify-center md:items-center"
+          initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+          transition={{ duration: DUR.swift }}
+        >
+          <button className="absolute inset-0 bg-black/55 backdrop-blur-sm" onClick={onClose} aria-label="Close" tabIndex={-1} />
           <motion.div
+            ref={ref}
+            role="dialog"
+            aria-modal="true"
+            aria-label={title}
+            tabIndex={-1}
+            drag="y"
+            dragListener={false}
+            dragControls={dragControls}
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0, bottom: 0.5 }}
+            onDragEnd={(_, info: PanInfo) => {
+              if (info.offset.y > 120 || info.velocity.y > 620) onClose();
+            }}
             initial={{ y: 64, opacity: 0, filter: "blur(10px)" }}
             animate={{ y: 0, opacity: 1, filter: "blur(0px)" }}
             exit={{ y: 44, opacity: 0, filter: "blur(8px)", transition: { duration: 0.24, ease: EASE.swift } }}
             transition={{ duration: DUR.glide, ease: EASE.rise }}
-            className={`glass ${tone === "prism" ? "glass--prism" : "glass--veil"} grain relative max-h-[86vh] w-full max-w-[560px] overflow-hidden rounded-t-[var(--r-xl)] md:rounded-[var(--r-xl)]`}
+            className={`glass ${tone === "prism" ? "glass--prism" : "glass--veil"} grain relative max-h-[86vh] w-full max-w-[560px] overflow-hidden rounded-t-[var(--r-xl)] outline-none md:rounded-[var(--r-xl)]`}
           >
-            <div className="mx-auto mt-3 h-1 w-10 shrink-0 rounded-full bg-[rgba(255,255,255,0.18)] md:hidden" />
-            <div className="flex items-center justify-between px-6 pb-3 pt-4 md:pt-6">
+            <div
+              onPointerDown={(e) => dragControls.start(e)}
+              className="mx-auto mt-3 h-1 w-10 shrink-0 touch-none rounded-full bg-[rgba(255,255,255,0.18)] md:hidden"
+              style={{ cursor: "grab" }}
+            />
+            <div
+              className="flex touch-none items-center justify-between px-6 pb-3 pt-4 md:pt-6"
+              onPointerDown={(e) => dragControls.start(e)}
+            >
               <h3 className="serif text-[1.25rem] text-[var(--l-100)]">{title}</h3>
-              <button onClick={onClose} className="mono text-[0.62rem] tracking-[0.16em] text-[var(--l-40)] transition-colors hover:text-[var(--l-100)]">CLOSE</button>
+              <button onClick={onClose} className="mono -mr-2 flex min-h-[40px] min-w-[56px] items-center justify-end px-2 text-[0.62rem] tracking-[0.16em] text-[var(--l-40)] transition-colors hover:text-[var(--l-100)]">CLOSE</button>
             </div>
             <div className="hairline mx-6" />
-            <div className="max-h-[64vh] overflow-y-auto px-6 pb-10 pt-5">{children}</div>
+            <div className="pb-safe max-h-[64vh] overflow-y-auto overscroll-contain px-6 pb-10 pt-5">{children}</div>
           </motion.div>
         </motion.div>
       )}
@@ -346,7 +464,7 @@ export function Skeleton({ className = "" }: { className?: string }) {
 
 export function LoadingRows({ n = 3 }: { n?: number }) {
   return (
-    <div className="flex flex-col gap-3.5">
+    <div aria-busy="true" aria-live="polite" className="flex flex-col gap-3.5">
       {Array.from({ length: n }).map((_, i) => (
         <div key={i} className="glass glass--veil rounded-[var(--r-md)] p-5">
           <div className="flex items-center gap-4">
@@ -407,7 +525,7 @@ export function ErrorState({
 }) {
   const [retrying, setRetrying] = useState(false);
   return (
-    <div className="glass glass--veil flex flex-col items-center rounded-[var(--r-lg)] px-8 py-12 text-center">
+    <div role="alert" className="glass glass--veil flex flex-col items-center rounded-[var(--r-lg)] px-8 py-12 text-center">
       <span className="flex h-12 w-12 items-center justify-center rounded-full" style={{ background: "rgba(226,138,118,0.10)", boxShadow: "0 0 0 1px rgba(226,138,118,0.3)" }}>
         <WifiOff size={18} strokeWidth={1.5} color="var(--live)" />
       </span>
@@ -415,8 +533,8 @@ export function ErrorState({
       <p className="mt-2 max-w-[42ch] text-[0.86rem] leading-[1.7] text-[var(--l-40)]">{hint}</p>
       {onRetry && (
         <button
-          onClick={() => { setRetrying(true); setTimeout(() => { setRetrying(false); onRetry(); }, 900); }}
-          className="mono mt-6 flex items-center gap-2.5 rounded-full border border-[var(--l-10)] px-5 py-2.5 text-[0.62rem] tracking-[0.16em] text-[var(--l-60)] transition-all duration-300 hover:border-[rgba(239,230,209,0.3)] hover:text-[var(--l-100)]"
+          onClick={() => { setRetrying(true); setTimeout(() => { setRetrying(false); onRetry(); }, 700); }}
+          className="mono mt-6 flex min-h-[44px] items-center gap-2.5 rounded-full border border-[var(--l-10)] px-5 text-[0.62rem] tracking-[0.16em] text-[var(--l-60)] transition-all duration-300 hover:border-[rgba(239,230,209,0.3)] hover:text-[var(--l-100)]"
         >
           <RefreshCw size={12} className={retrying ? "animate-spin" : ""} />
           {retrying ? "RECONNECTING…" : "TRY AGAIN"}
@@ -428,27 +546,34 @@ export function ErrorState({
 
 /* ---- toggles & rows ------------------------------------------- */
 
-export function Toggle({ on, onChange }: { on: boolean; onChange?: (v: boolean) => void }) {
+/* a switch with a honest 44px target — the visual track is 32px,
+   the touch surface is not */
+export function Toggle({ on, onChange, label }: { on: boolean; onChange?: (v: boolean) => void; label?: string }) {
   return (
     <button
       onClick={() => onChange?.(!on)}
-      className="relative h-7 w-12 shrink-0 rounded-full transition-all duration-300"
-      style={{
-        background: on ? "rgba(239,230,209,0.22)" : "rgba(255,255,255,0.08)",
-        boxShadow: on ? "0 0 0 1px rgba(239,230,209,0.4), 0 0 20px -6px rgba(239,230,209,0.5)" : "0 0 0 1px rgba(255,255,255,0.1)",
-      }}
-      aria-pressed={on}
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      className="-mx-2 flex h-11 shrink-0 items-center px-2"
     >
-      <motion.span
-        layout
-        transition={{ duration: DUR.swift, ease: EASE.swift }}
-        className="absolute top-1 h-5 w-5 rounded-full"
+      <span
+        className="relative flex h-8 w-[52px] items-center rounded-full transition-all duration-300"
         style={{
-          left: on ? 26 : 4,
-          background: on ? "var(--noor)" : "rgba(255,255,255,0.35)",
-          boxShadow: on ? "0 0 12px rgba(239,230,209,0.6)" : "none",
+          background: on ? "rgba(239,230,209,0.22)" : "rgba(255,255,255,0.08)",
+          boxShadow: on ? "0 0 0 1px rgba(239,230,209,0.4), 0 0 20px -6px rgba(239,230,209,0.5)" : "0 0 0 1px rgba(255,255,255,0.1)",
         }}
-      />
+      >
+        <motion.span
+          animate={{ x: on ? 20 : 0 }}
+          transition={{ duration: DUR.swift, ease: EASE.swift }}
+          className="absolute left-1 h-6 w-6 rounded-full"
+          style={{
+            background: on ? "var(--noor)" : "rgba(255,255,255,0.35)",
+            boxShadow: on ? "0 0 12px rgba(239,230,209,0.6)" : "none",
+          }}
+        />
+      </span>
     </button>
   );
 }
@@ -463,12 +588,8 @@ export function Row({
   right?: React.ReactNode;
   seed?: string;
 }) {
-  return (
-    <button
-      onClick={onClick}
-      className="group flex w-full items-center gap-4 rounded-[var(--r-md)] px-4.5 py-3.5 text-left transition-all duration-300 hover:bg-[rgba(255,255,255,0.045)]"
-      style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}
-    >
+  const inner = (
+    <>
       {Icon && (
         <span className="glass glass--veil flex h-10 w-10 shrink-0 items-center justify-center rounded-full">
           <Icon size={15} strokeWidth={1.6} color="var(--l-60)" />
@@ -476,32 +597,65 @@ export function Row({
       )}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[0.9rem] font-medium text-[var(--l-100)]">{title}</span>
-        {meta && <span className="mono mt-1 block truncate text-[0.58rem] tracking-[0.14em] text-[var(--l-20)]">{meta}</span>}
+        {meta && <span className="mono mt-1 block truncate text-[0.58rem] tracking-[0.14em] text-[var(--l-40)]">{meta}</span>}
       </span>
       {right ?? <ChevronRight size={14} color="var(--l-20)" className="shrink-0 transition-colors group-hover:text-[var(--noor)]" />}
+    </>
+  );
+  /* a Row without a destination is a label, not a control */
+  if (!onClick) {
+    return (
+      <div className="group flex w-full items-center gap-4 rounded-[var(--r-md)] px-4.5 py-3.5 text-left" style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}>
+        {inner}
+      </div>
+    );
+  }
+  return (
+    <button
+      onClick={onClick}
+      className="group flex w-full min-h-[56px] items-center gap-4 rounded-[var(--r-md)] px-4.5 py-3.5 text-left transition-all duration-300 hover:bg-[rgba(255,255,255,0.045)] active:scale-[0.995]"
+      style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}
+    >
+      {inner}
     </button>
   );
 }
 
-/* ---- toast — a word of light, briefly ------------------------- */
+/* ---- toast — a word of light, briefly -------------------------
+   Tone is meaning: ok rests calm, noor glows warm, live burns.
+   A toast may be tapped away. */
+
+const TONE_COLOR: Record<"ok" | "noor" | "live", string> = {
+  ok: "var(--ok)",
+  noor: "var(--noor)",
+  live: "var(--live)",
+};
 
 export function Toaster() {
-  const { toasts } = useIBAL();
+  const { toasts, dismissToast } = useIBAL();
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-28 z-[90] flex flex-col items-center gap-2.5 md:bottom-10">
+    <div
+      role="status"
+      aria-live="polite"
+      className="pb-safe pointer-events-none fixed inset-x-0 bottom-28 z-[90] flex flex-col items-center gap-2.5 md:bottom-10"
+    >
       <AnimatePresence>
         {toasts.map((t) => (
-          <motion.div
+          <motion.button
             key={t.id}
+            onClick={() => dismissToast(t.id)}
             initial={{ opacity: 0, y: 18, scale: 0.96, filter: "blur(6px)" }}
             animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
             exit={{ opacity: 0, y: 10, scale: 0.97, filter: "blur(4px)", transition: { duration: 0.24, ease: EASE.swift } }}
             transition={{ duration: DUR.glide, ease: EASE.rise }}
-            className="glass glass--prism flex items-center gap-3 rounded-full px-5 py-3"
+            className="glass glass--prism pointer-events-auto flex min-h-[44px] max-w-[88vw] items-center gap-3 rounded-full px-5 py-3 text-left"
           >
-            <NoorDot size={7} />
+            <span
+              className="h-1.5 w-1.5 shrink-0 rounded-full"
+              style={{ background: TONE_COLOR[t.tone], boxShadow: `0 0 10px ${TONE_COLOR[t.tone]}` }}
+            />
             <span className="text-[0.82rem] text-[var(--l-100)]">{t.text}</span>
-          </motion.div>
+          </motion.button>
         ))}
       </AnimatePresence>
     </div>
@@ -535,7 +689,7 @@ export function SearchBar({ placeholder, onOpen }: { placeholder: string; onOpen
   return (
     <button
       onClick={onOpen ?? (() => setSearchOpen(true))}
-      className="glass glass--veil flex w-full items-center gap-3.5 rounded-full px-5 py-3.5 text-left transition-all duration-300 hover:bg-[rgba(255,255,255,0.05)]"
+      className="glass glass--veil flex w-full min-h-[48px] items-center gap-3.5 rounded-full px-5 text-left transition-all duration-300 hover:bg-[rgba(255,255,255,0.05)] active:scale-[0.99]"
     >
       <Search size={15} strokeWidth={1.6} color="var(--l-40)" />
       <span className="flex-1 text-[0.88rem] text-[var(--l-40)]">{placeholder}</span>

@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence } from "framer-motion";
+import { AnimatePresence, MotionConfig } from "framer-motion";
 import { IBALProvider, useIBAL } from "@/lib/store";
 import Ambient from "./Ambient";
 import Shell from "./Shell";
@@ -107,7 +107,11 @@ function Root() {
 export default function IBALApp() {
   return (
     <IBALProvider>
-      <Root />
+      {/* reducedMotion="user" — every framer transition stills itself
+          when the OS asks for stillness. The language rests; meaning remains. */}
+      <MotionConfig reducedMotion="user">
+        <Root />
+      </MotionConfig>
     </IBALProvider>
   );
 }

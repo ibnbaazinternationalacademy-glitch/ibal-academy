@@ -6,6 +6,8 @@
    ============================================================ */
 
 :root {
+  color-scheme: dark;
+
   /* ---- STRATA · layered OLED blacks --------------------------------
      Surfaces do not "have a color". They sit at a depth between
      the void and the light. Each stratum is nearer to illumination. */
@@ -63,6 +65,11 @@
   --ease-rise: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-breathe: cubic-bezier(0.45, 0, 0.55, 0.95);
   --ease-swift: cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-instant: 0.12s;
+  --dur-swift: 0.22s;
+  --dur-glide: 0.34s;
+  --dur-rise: 0.55s;
+  --dur-cinematic: 0.85s;
 }
 
 /* ============================================================
@@ -80,6 +87,7 @@ body {
   color: var(--l-80);
   overflow-x: hidden;
   font-family: var(--font-sans), var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
 }
 
 ::selection {
@@ -87,10 +95,10 @@ body {
   color: var(--l-100);
 }
 
+/* focus — a measured ring of light, shaped to the element it rests on */
 :focus-visible {
-  outline: 1px solid rgba(239, 230, 209, 0.55);
-  outline-offset: 3px;
-  border-radius: 4px;
+  outline: 2px solid rgba(239, 230, 209, 0.6);
+  outline-offset: 2px;
 }
 
 ::-webkit-scrollbar { width: 9px; height: 9px; }
@@ -101,6 +109,13 @@ body {
   border: 2px solid var(--s-abyss);
 }
 ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.18); }
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+  }
+}
 
 /* ============================================================
    TYPE HELPERS
@@ -305,6 +320,13 @@ body {
   60%  { transform: translateY(100%); }
   100% { transform: translateY(100%); }
 }
+
+/* ============================================================
+   SAFE AREA — the home indicator is part of the canvas
+   ============================================================ */
+
+.pb-safe { padding-bottom: max(0px, env(safe-area-inset-bottom)); }
+.pt-safe { padding-top: max(0px, env(safe-area-inset-top)); }
 
 /* ============================================================
    REDUCED MOTION — the language stills, meaning remains

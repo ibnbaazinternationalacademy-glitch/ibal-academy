@@ -94,6 +94,7 @@ type Ctx = {
   /* toasts */
   toasts: Toast[];
   toast: (text: string, tone?: Toast["tone"]) => void;
+  dismissToast: (id: number) => void;
 };
 
 const IBALCtx = createContext<Ctx | null>(null);
@@ -132,6 +133,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastId = useRef(0);
   const dirRef = useRef<NavDir>("root");
+  const routeRef = useRef("home");
 
   /* ---- hydrate ---- */
   useEffect(() => {
@@ -139,14 +141,31 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       const raw = localStorage.getItem(LS_KEY);
       if (raw) {
         const s = JSON.parse(raw);
-        if (s.user) setUser(s.user);
-        if (s.enrolled) setEnrolled(s.enrolled);
-        if (s.saved) setSaved(s.saved);
-        if (s.follows) setFollows(s.follows);
+        /* shape guard — a corrupted or partial write must never crash the app */
+        const u = s?.user;
+        if (u && typeof u === "object" && typeof u.name === "string" && u.name.trim()) {
+          setUser({
+            name: String(u.name),
+            initials: typeof u.initials === "string" && u.initials ? u.initials.slice(0, 2).toUpperCase() : "IB",
+            ar: typeof u.ar === "string" ? u.ar : "",
+            role: ["student", "teacher", "creator", "institution"].includes(u.role) ? u.role : "student",
+            interests: Array.isArray(u.interests) ? u.interests.filter((x: unknown) => typeof x === "string") : [],
+            arabicLevel: typeof u.arabicLevel === "string" ? u.arabicLevel : "reading",
+            goalMinutes: typeof u.goalMinutes === "number" && u.goalMinutes > 0 ? u.goalMinutes : 30,
+          });
+        }
+        const rec = (v: unknown) =>
+          v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, boolean>) : null;
+        const e = rec(s?.enrolled); if (e) setEnrolled(e);
+        const sv = rec(s?.saved); if (sv) setSaved(sv);
+        const f = rec(s?.follows); if (f) setFollows(f);
       }
     } catch { /* first run */ }
     const h = window.location.hash.replace(/^#\/?/, "");
-    if (h) setRoute(h);
+    if (h) {
+      routeRef.current = h;
+      setRoute(h);
+    }
     setHydrated(true);
   }, []);
 
@@ -157,76 +176,69 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     } catch { /* private mode */ }
   }, [hydrated, user, enrolled, saved, follows]);
 
-  /* ---- router: hash is the source of truth ---- */
-  const go = useCallback(
-    (to: string) => {
-      setRoute((prev) => {
-        if (prev === to) return prev;
-        const fromAnc = ancestors(prev);
-        const toAnc = ancestors(to);
-        let d: NavDir = "push";
-        if (toAnc.includes(prev)) d = "push";
-        else if (fromAnc.includes(to)) d = "pop";
-        else if (ROOTS.includes(to) && ROOTS.includes(prev)) d = "tab";
-        else if (ROOTS.includes(to)) d = "pop";
-        dirRef.current = d;
-        setDir(d);
-        return to;
-      });
-      const target = `#/${to}`;
-      if (window.location.hash !== target) window.history.pushState(null, "", target);
-    },
-    []
-  );
+  /* ---- router: hash is the source of truth ----
+     A route ref mirrors state synchronously, so direction is always
+     computed from the real previous route — never inside an updater,
+     which React may invoke twice. */
+  const navigate = useCallback((to: string, opts?: { replace?: boolean }) => {
+    const prev = routeRef.current;
+    if (prev !== to) {
+      const fromAnc = ancestors(prev);
+      const toAnc = ancestors(to);
+      let d: NavDir = "push";
+      if (toAnc.includes(prev)) d = "push";
+      else if (fromAnc.includes(to)) d = "pop";
+      else if (ROOTS.includes(to) && ROOTS.includes(prev)) d = "tab";
+      else if (!ROOTS.includes(to)) d = "push";
+      else d = "pop";
+      dirRef.current = d;
+      setDir(d);
+      routeRef.current = to;
+      setRoute(to);
+    }
+    const target = `#/${to}`;
+    if (window.location.hash !== target) {
+      if (opts?.replace) window.history.replaceState(null, "", target);
+      else window.history.pushState(null, "", target);
+    }
+  }, []);
+
+  const go = useCallback((to: string) => navigate(to), [navigate]);
 
   const back = useCallback(() => {
-    setRoute((prev) => {
-      const to = LINEAGE[baseRoute(prev)] ?? "home";
-      if (to !== prev) {
-        dirRef.current = "pop";
-        setDir("pop");
-        const target = `#/${to}`;
-        if (window.location.hash !== target) window.history.pushState(null, "", target);
-        return to;
-      }
-      return prev;
-    });
-  }, []);
+    const prev = routeRef.current;
+    navigate(LINEAGE[baseRoute(prev)] ?? "home");
+  }, [navigate]);
 
   /* back gesture / browser back */
   useEffect(() => {
     const onPop = () => {
       const h = window.location.hash.replace(/^#\/?/, "");
-      const to = h || "home";
-      setRoute((prev) => {
-        const fromAnc = ancestors(prev);
-        const toAnc = ancestors(to);
-        let d: NavDir = "push";
-        if (toAnc.includes(prev)) d = "push";
-        else if (fromAnc.includes(to)) d = "pop";
-        else if (ROOTS.includes(to) && ROOTS.includes(prev)) d = "tab";
-        dirRef.current = d;
-        setDir(d);
-        return to;
-      });
+      navigate(h || "home");
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, []);
+  }, [navigate]);
 
-  /* scroll resets on navigation */
+  /* scroll resets on navigation — plain coords, safe on every engine */
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+    window.scrollTo(0, 0);
   }, [route]);
 
   const toast = useCallback((text: string, tone: Toast["tone"] = "ok") => {
     const id = ++toastId.current;
     setToasts((t) => [...t.slice(-2), { id, text, tone }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 2600);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3200);
+    return id;
+  }, []);
+
+  const dismissToast = useCallback((id: number) => {
+    setToasts((t) => t.filter((x) => x.id !== id));
   }, []);
 
   const completeOnboarding = useCallback((u: User) => {
     setUser(u);
+    routeRef.current = "home";
     setRoute("home");
     setDir("root");
     window.history.replaceState(null, "", "#/home");
@@ -234,13 +246,11 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
 
   const toggleSave = useCallback(
     (id: string, label?: string) => {
-      setSaved((s) => {
-        const next = { ...s, [id]: !s[id] };
-        if (next[id]) toast(label ? `Saved — ${label}` : "Saved to your library", "noor");
-        return next;
-      });
+      const next = !saved[id];
+      setSaved((s) => ({ ...s, [id]: next }));
+      if (next) toast(label ? `Saved — ${label}` : "Saved to your library", "noor");
     },
-    [toast]
+    [saved, toast]
   );
 
   const toggleLike = useCallback((id: string) => {
@@ -249,13 +259,11 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
 
   const toggleFollow = useCallback(
     (id: string, name?: string) => {
-      setFollows((s) => {
-        const next = { ...s, [id]: !s[id] };
-        if (next[id]) toast(`Following ${name ?? id}`, "noor");
-        return next;
-      });
+      const next = !follows[id];
+      setFollows((s) => ({ ...s, [id]: next }));
+      if (next) toast(`Following ${name ?? id}`, "noor");
     },
-    [toast]
+    [follows, toast]
   );
 
   const enroll = useCallback(
@@ -282,11 +290,11 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       enrolled, enroll,
       notifsRead, markNotifsRead,
       noorState, setNoorState,
-      toasts, toast,
+      toasts, toast, dismissToast,
     }),
     [hydrated, user, completeOnboarding, route, dir, go, back, searchOpen, noorOpen,
       saved, toggleSave, likes, toggleLike, follows, toggleFollow, enrolled, enroll,
-      notifsRead, markNotifsRead, noorState, toasts, toast]
+      notifsRead, markNotifsRead, noorState, toasts, toast, dismissToast]
   );
 
   return <IBALCtx.Provider value={value}>{children}</IBALCtx.Provider>;

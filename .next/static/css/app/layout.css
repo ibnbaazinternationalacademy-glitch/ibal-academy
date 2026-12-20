@@ -504,6 +504,9 @@
   }
 }
 @layer utilities {
+  .pointer-events-auto {
+    pointer-events: auto;
+  }
   .pointer-events-none {
     pointer-events: none;
   }
@@ -717,6 +720,9 @@
   .left-0 {
     left: 0px;
   }
+  .left-1 {
+    left: var(--spacing);
+  }
   .left-1\/2 {
     left: calc(1 / 2 * 100%);
   }
@@ -809,6 +815,9 @@
     @media (width >= 96rem) {
       max-width: 96rem;
     }
+  }
+  .-mx-2 {
+    margin-inline: calc(var(--spacing) * -2);
   }
   .mx-0\.5 {
     margin-inline: calc(var(--spacing) * 0.5);
@@ -908,6 +917,9 @@
   }
   .mt-auto {
     margin-top: auto;
+  }
+  .-mr-2 {
+    margin-right: calc(var(--spacing) * -2);
   }
   .mr-2 {
     margin-right: calc(var(--spacing) * 2);
@@ -1185,6 +1197,18 @@
   .min-h-0 {
     min-height: 0px;
   }
+  .min-h-\[40px\] {
+    min-height: 40px;
+  }
+  .min-h-\[44px\] {
+    min-height: 44px;
+  }
+  .min-h-\[48px\] {
+    min-height: 48px;
+  }
+  .min-h-\[56px\] {
+    min-height: 56px;
+  }
   .min-h-\[70vh\] {
     min-height: 70vh;
   }
@@ -1440,6 +1464,9 @@
   .max-w-\[78\%\] {
     max-width: 78%;
   }
+  .max-w-\[88vw\] {
+    max-width: 88vw;
+  }
   .max-w-\[92\%\] {
     max-width: 92%;
   }
@@ -1484,6 +1511,9 @@
   }
   .min-w-0 {
     min-width: 0px;
+  }
+  .min-w-\[56px\] {
+    min-width: 56px;
   }
   .flex-1 {
     flex: 1;
@@ -1531,6 +1561,9 @@
   }
   .cursor-text {
     cursor: text;
+  }
+  .touch-none {
+    touch-action: none;
   }
   .resize-none {
     resize: none;
@@ -1701,6 +1734,9 @@
   }
   .overflow-y-auto {
     overflow-y: auto;
+  }
+  .overscroll-contain {
+    overscroll-behavior: contain;
   }
   .\!rounded-full {
     border-radius: calc(infinity * 1px) !important;
@@ -2817,6 +2853,9 @@
     :is(:where(.group):hover .group-hover\:text-\[var\(--l-60\)\]) {
       color: var(--l-60);
     }
+    :is(:where(.group):hover .group-hover\:text-\[var\(--l-100\)\]) {
+      color: var(--l-100);
+    }
     :is(:where(.group):hover .group-hover\:text-\[var\(--noor\)\]) {
       color: var(--noor);
     }
@@ -2975,6 +3014,9 @@
   .active\:scale-\[0\.99\]:active {
     scale: 0.99;
   }
+  .active\:scale-\[0\.995\]:active {
+    scale: 0.995;
+  }
   .disabled\:opacity-30:disabled {
     opacity: 30%;
   }
@@ -3122,6 +3164,12 @@
     .lg\:flex {
       display: flex;
     }
+    .lg\:hidden {
+      display: none;
+    }
+    .lg\:max-w-\[1120px\] {
+      max-width: 1120px;
+    }
     .lg\:grid-cols-2 {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -3142,6 +3190,9 @@
     }
     .lg\:grid-cols-\[1fr_300px\] {
       grid-template-columns: 1fr 300px;
+    }
+    .lg\:pb-16 {
+      padding-bottom: calc(var(--spacing) * 16);
     }
     .lg\:pl-\[220px\] {
       padding-left: 220px;
@@ -3173,6 +3224,7 @@
   }
 }
 :root {
+  color-scheme: dark;
   --s-void: #000000;
   --s-abyss: #020203;
   --s-1: #060608;
@@ -3214,6 +3266,11 @@
   --ease-rise: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-breathe: cubic-bezier(0.45, 0, 0.55, 0.95);
   --ease-swift: cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-instant: 0.12s;
+  --dur-swift: 0.22s;
+  --dur-glide: 0.34s;
+  --dur-rise: 0.55s;
+  --dur-cinematic: 0.85s;
 }
 html {
   scroll-behavior: smooth;
@@ -3225,15 +3282,15 @@ body {
   color: var(--l-80);
   overflow-x: hidden;
   font-family: var(--font-sans), var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
 }
 ::selection {
   background: rgba(239, 230, 209, 0.22);
   color: var(--l-100);
 }
 :focus-visible {
-  outline: 1px solid rgba(239, 230, 209, 0.55);
-  outline-offset: 3px;
-  border-radius: 4px;
+  outline: 2px solid rgba(239, 230, 209, 0.6);
+  outline-offset: 2px;
 }
 ::-webkit-scrollbar {
   width: 9px;
@@ -3249,6 +3306,12 @@ body {
 }
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.18);
+}
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+  }
 }
 .serif {
   font-family: var(--font-serif), var(--font-arabic), Georgia, serif;
@@ -3461,6 +3524,12 @@ body {
   100% {
     transform: translateY(100%);
   }
+}
+.pb-safe {
+  padding-bottom: max(0px, env(safe-area-inset-bottom));
+}
+.pt-safe {
+  padding-top: max(0px, env(safe-area-inset-top));
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
