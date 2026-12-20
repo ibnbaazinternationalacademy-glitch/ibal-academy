@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { BadgeCheck, BookOpen, MessageCircle } from "lucide-react";
+import { BadgeCheck, BookOpen, MessageCircle, ScrollText, UserX } from "lucide-react";
 import { DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { Avatar } from "@/components/ui/controls";
-import { BackButton, StatNum, Tabs } from "@/components/app/kit";
+import { BackButton, EmptyState, StatNum, Tabs } from "@/components/app/kit";
 import { COURSES, PEOPLE, POSTS } from "@/lib/data";
 import PostCard from "./PostCard";
 
@@ -16,12 +16,37 @@ import PostCard from "./PostCard";
    ============================================================ */
 
 export default function CreatorProfile({ id }: { id: string }) {
-  const { go, follows, toggleFollow, setNoorOpen } = useIBAL();
+  const { go, follows, toggleFollow, setNoorOpen, toast } = useIBAL();
   const [tab, setTab] = useState("Posts");
-  const person = PEOPLE[id] ?? PEOPLE.mk;
+  const person = PEOPLE[id];
+
+  /* an unknown profile is a wall, not a wrong person */
+  if (!person) {
+    return (
+      <div className="flex flex-col gap-8 pt-6">
+        <BackButton />
+        <EmptyState
+          icon={UserX}
+          title="No one answers to that name"
+          hint="The profile you followed has either moved or never stood here. The Circle's voices are waiting in Discover."
+          action="Back to the Circle"
+          onAction={() => go("social")}
+        />
+      </div>
+    );
+  }
+
   const isFollowing = !!follows[person.id];
   const courses = COURSES.filter((c) => c.teacher === person.id);
   const posts = POSTS.filter((p) => p.author === person.id);
+  const rating = courses.length
+    ? (courses.reduce((sum, c) => sum + Number(c.rating), 0) / courses.length).toFixed(1)
+    : "—";
+
+  const message = () => {
+    toast(`A line to ${person.name.split(" ")[0]} opens with Noor`, "noor");
+    setNoorOpen(true);
+  };
 
   return (
     <div className="flex flex-col gap-9">
@@ -29,10 +54,10 @@ export default function CreatorProfile({ id }: { id: string }) {
         <BackButton />
         <button
           onClick={() => setNoorOpen(true)}
-          className="glass glass--veil flex h-10 w-10 items-center justify-center rounded-full transition-all duration-300 hover:bg-[rgba(255,255,255,0.07)]"
+          className="glass glass--veil flex h-11 w-11 items-center justify-center rounded-full transition-all duration-300 hover:bg-[rgba(255,255,255,0.07)]"
           aria-label="Ask Noor about this teacher"
         >
-          <span className="anim-breathe h-2 w-2 rounded-full" style={{ background: "radial-gradient(circle at 35% 30%, #fff, #efe6d1 60%, rgba(217,198,155,0.6))", boxShadow: "0 0 10px rgba(239,230,209,0.6)" }} />
+          <NoorMark />
         </button>
       </div>
 
@@ -51,18 +76,21 @@ export default function CreatorProfile({ id }: { id: string }) {
           </p>
           <div className="mt-7 flex items-center justify-center">
             <StatNum n={person.students} l="STUDENTS" border={false} />
-            <StatNum n={String(courses.length || 8)} l="COURSES" />
-            <StatNum n="4.9" l="RATING" />
+            <StatNum n={courses.length ? String(courses.length) : "—"} l={courses.length ? "COURSES" : "TEACHING SOON"} />
+            <StatNum n={rating} l="RATING" />
           </div>
-          <div className="mt-8 flex items-center justify-center gap-3.5">
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">
             <button
               onClick={() => toggleFollow(person.id, person.name)}
-              className={`rounded-full px-7 py-2.5 text-[0.86rem] font-medium transition-all duration-300 active:scale-[0.98] ${isFollowing ? "glass glass--veil text-[var(--l-100)]" : "text-black hover:scale-[1.025]"}`}
+              className={`min-h-[44px] rounded-full px-7 text-[0.86rem] font-medium transition-all duration-300 active:scale-[0.98] ${isFollowing ? "glass glass--veil text-[var(--l-100)]" : "text-black hover:scale-[1.025]"}`}
               style={!isFollowing ? { background: "var(--l-100)", boxShadow: "0 0 30px -6px rgba(239,230,209,0.55)" } : undefined}
             >
               {isFollowing ? "Following" : "Follow"}
             </button>
-            <button className="flex items-center gap-2.5 rounded-full border border-[rgba(239,230,209,0.30)] px-6 py-2.5 text-[0.86rem] font-medium text-[var(--noor)] transition-all duration-300 hover:bg-[rgba(239,230,209,0.10)]">
+            <button
+              onClick={message}
+              className="flex min-h-[44px] items-center gap-2.5 rounded-full border border-[rgba(239,230,209,0.30)] px-6 text-[0.86rem] font-medium text-[var(--noor)] transition-all duration-300 hover:bg-[rgba(239,230,209,0.10)] active:scale-[0.98]"
+            >
               <MessageCircle size={14} /> Message
             </button>
           </div>
@@ -74,29 +102,39 @@ export default function CreatorProfile({ id }: { id: string }) {
       {tab === "Posts" && (
         <div className="flex flex-col gap-5">
           {posts.length > 0 ? posts.map((p) => <PostCard key={p.id} post={p} />) : (
-            <EmptyQuiet />
+            <EmptyState
+              icon={ScrollText}
+              title="Quiet here — for now"
+              hint="The first post usually follows the first halaqah. Light gathers before it speaks."
+            />
           )}
         </div>
       )}
 
       {tab === "Lessons" && (
         <div className="flex flex-col gap-4">
-          {(courses.length ? courses : COURSES.slice(0, 3)).map((c) => (
+          {courses.length > 0 ? courses.map((c) => (
             <button
               key={c.id}
               onClick={() => go(`learn/course/${c.id}`)}
-              className="glass glass--veil group flex items-center gap-4.5 rounded-[var(--r-md)] px-5 py-4.5 text-left transition-colors hover:bg-[rgba(255,255,255,0.05)]"
+              className="glass glass--veil group flex min-h-[68px] items-center gap-4.5 rounded-[var(--r-md)] px-5 py-4.5 text-left transition-colors hover:bg-[rgba(255,255,255,0.05)] active:scale-[0.99]"
             >
               <span className="glass flex h-11 w-11 shrink-0 items-center justify-center rounded-full">
                 <BookOpen size={15} color="var(--noor)" />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[0.94rem] font-medium text-[var(--l-100)]">{c.title}</span>
-                <span className="mono mt-1 block text-[0.58rem] tracking-[0.14em] text-[var(--l-20)]">{c.lessonsCount} LESSONS · {c.rating} RATING · {c.students} STUDENTS</span>
+                <span className="mono mt-1 block text-[0.58rem] tracking-[0.14em] text-[var(--l-40)]">{c.lessonsCount} LESSONS · {c.rating} RATING · {c.students} STUDENTS</span>
               </span>
               <span className="shrink-0 text-[var(--l-20)] transition-colors group-hover:text-[var(--noor)]">→</span>
             </button>
-          ))}
+          )) : (
+            <EmptyState
+              icon={BookOpen}
+              title="No lessons gathered yet"
+              hint={`${person.name.split(" ")[0]} teaches in gatherings, not courses — for now. Follow to hear when the first one opens.`}
+            />
+          )}
         </div>
       )}
 
@@ -108,7 +146,7 @@ export default function CreatorProfile({ id }: { id: string }) {
               : "A teacher in the classical tradition and the modern classroom — evidence first, difference second, practice always. Office hours weekly; recordings kept with care."}
           </p>
           <div className="hairline my-6" />
-          <div className="mono flex flex-wrap gap-x-8 gap-y-3 text-[0.6rem] tracking-[0.14em] text-[var(--l-20)]">
+          <div className="mono flex flex-wrap gap-x-8 gap-y-3 text-[0.6rem] tracking-[0.14em] text-[var(--l-40)]">
             <span>LANGUAGES · ARABIC, ENGLISH</span>
             <span>SINCE · 2015</span>
             <span>RESPONSES · WITHIN A DAY</span>
@@ -119,13 +157,15 @@ export default function CreatorProfile({ id }: { id: string }) {
   );
 }
 
-function EmptyQuiet() {
+/* the single noor mark — one definition, reused */
+export function NoorMark() {
   return (
-    <div className="glass glass--veil rounded-[var(--r-lg)] py-14 text-center">
-      <p className="serif text-[1.2rem] text-[var(--l-80)]">Quiet here — for now</p>
-      <p className="mx-auto mt-2.5 max-w-[38ch] text-[0.86rem] leading-[1.7] text-[var(--l-40)]">
-        The first post usually follows the first halaqah. Light gathers before it speaks.
-      </p>
-    </div>
+    <span
+      className="anim-breathe inline-block h-2 w-2 rounded-full"
+      style={{
+        background: "radial-gradient(circle at 35% 30%, #ffffff, var(--noor) 55%, rgba(217,198,155,0.6) 100%)",
+        boxShadow: "0 0 10px rgba(239,230,209,0.6)",
+      }}
+    />
   );
 }

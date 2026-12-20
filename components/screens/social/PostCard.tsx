@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { BadgeCheck, Bookmark, Check, Heart, MessageCircle, MoreHorizontal, Music2, Send, Share2 } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
@@ -12,16 +12,35 @@ import { COMMENTS, PEOPLE, type Post } from "@/lib/data";
 /* ============================================================
    POST CARD — a voice at rest. Media is generated light,
    never an imported image. Actions answer with motion.
+   Every control does what it says: the lesson opens, the
+   link copies, the reply joins the thread.
    ============================================================ */
 
 export default function PostCard({ post, onProfile }: { post: Post; onProfile?: (id: string) => void }) {
-  const { likes, toggleLike, saved, toggleSave } = useIBAL();
+  const { likes, toggleLike, saved, toggleSave, go, toast, user } = useIBAL();
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [shared, setShared] = useState(false);
-  const person = PEOPLE[post.author];
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const isMe = post.author === "me";
+  const person = isMe
+    ? { name: user?.name ?? "You", initials: user?.initials ?? "—", verified: false }
+    : PEOPLE[post.author] ?? { name: post.author, initials: post.author.slice(0, 2).toUpperCase(), verified: false };
+
   const liked = !!likes[post.id];
   const isSaved = !!saved[post.id];
   const likeCount = post.likes + (liked ? 1 : 0);
+
+  const share = async () => {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/#/social`);
+      setShared(true);
+      toast("Link copied — the light travels with you", "ok");
+      setTimeout(() => setShared(false), 1600);
+    } catch {
+      toast("Sharing is held back by the browser", "live");
+    }
+  };
 
   return (
     <>
@@ -34,14 +53,35 @@ export default function PostCard({ post, onProfile }: { post: Post; onProfile?: 
                 {person.name}
                 {person.verified && <BadgeCheck size={14} color="var(--noor)" />}
               </p>
-              <p className="mono mt-1 text-[0.58rem] tracking-[0.14em] text-[var(--l-20)]">
-                {post.time} AGO {post.tag ? `· #${post.tag.toUpperCase()}` : ""}
+              <p className="mono mt-1 text-[0.58rem] tracking-[0.14em] text-[var(--l-40)]">
+                {post.time === "NOW" ? "JUST NOW" : `${post.time} AGO`} {post.tag ? `· #${post.tag.toUpperCase()}` : ""}
               </p>
             </div>
           </button>
-          <button className="rounded-full p-2 text-[var(--l-20)] transition-colors hover:text-[var(--l-60)]" aria-label="More">
-            <MoreHorizontal size={16} />
-          </button>
+          <div className="relative">
+            <button
+              onClick={() => setMenuOpen(!menuOpen)}
+              className="flex h-10 w-10 items-center justify-center rounded-full text-[var(--l-20)] transition-colors hover:bg-[rgba(255,255,255,0.05)] hover:text-[var(--l-60)]"
+              aria-label="More options"
+              aria-expanded={menuOpen}
+            >
+              <MoreHorizontal size={16} />
+            </button>
+            {menuOpen && (
+              <motion.div
+                initial={{ opacity: 0, y: -6, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                transition={{ duration: DUR.instant, ease: EASE.swift }}
+                className="glass glass--prism absolute right-0 top-11 z-10 w-[190px] overflow-hidden rounded-[var(--r-sm)] py-1.5"
+                role="menu"
+              >
+                <MenuItem label="Copy link" onClick={() => { setMenuOpen(false); share(); }} />
+                <MenuItem label={isSaved ? "Remove from saved" : "Save post"} onClick={() => { setMenuOpen(false); toggleSave(post.id, "your collection"); }} />
+                <MenuItem label="Not interested" onClick={() => { setMenuOpen(false); toast("Noted — the Circle will quiet this thread", "ok"); }} />
+              </motion.div>
+            )}
+          </div>
         </header>
 
         <p className="mt-4 max-w-[62ch] text-[0.94rem] leading-[1.8] text-[var(--l-80)]">{post.body}</p>
@@ -64,7 +104,10 @@ export default function PostCard({ post, onProfile }: { post: Post; onProfile?: 
           </div>
         )}
         {post.lessonRef && (
-          <button className="glass glass--veil mt-4 flex w-full items-center gap-3.5 rounded-[var(--r-sm)] px-4.5 py-3.5 text-left transition-colors hover:bg-[rgba(255,255,255,0.05)]">
+          <button
+            onClick={() => go(`learn/lesson/${post.lessonRef}`)}
+            className="glass glass--veil mt-4 flex min-h-[48px] w-full items-center gap-3.5 rounded-[var(--r-sm)] px-4.5 py-3.5 text-left transition-colors hover:bg-[rgba(255,255,255,0.05)]"
+          >
             <span className="flex h-8 w-8 items-center justify-center rounded-full" style={{ background: "var(--s-4)" }}>
               <MessageCircle size={13} color="var(--noor)" />
             </span>
@@ -76,8 +119,9 @@ export default function PostCard({ post, onProfile }: { post: Post; onProfile?: 
         <footer className="mt-5 flex items-center gap-2.5">
           <button
             onClick={() => toggleLike(post.id)}
-            className={`glass glass--veil flex items-center gap-2.5 rounded-full px-4 py-2 transition-all duration-300 hover:bg-[rgba(255,255,255,0.06)] ${liked ? "glow-warm" : ""}`}
-            aria-label="Like"
+            className={`glass glass--veil flex min-h-[40px] items-center gap-2.5 rounded-full px-4 transition-all duration-300 hover:bg-[rgba(255,255,255,0.06)] active:scale-95 ${liked ? "glow-warm" : ""}`}
+            aria-label={liked ? "Unlike" : "Like"}
+            aria-pressed={liked}
           >
             <motion.span animate={liked ? { scale: [1, 1.35, 1] } : { scale: 1 }} transition={{ duration: 0.4, ease: EASE.breathe }}>
               <Heart size={14} color={liked ? "var(--noor)" : "var(--l-60)"} fill={liked ? "var(--noor)" : "none"} />
@@ -86,7 +130,7 @@ export default function PostCard({ post, onProfile }: { post: Post; onProfile?: 
           </button>
           <button
             onClick={() => setCommentsOpen(true)}
-            className="glass glass--veil flex items-center gap-2.5 rounded-full px-4 py-2 transition-colors hover:bg-[rgba(255,255,255,0.06)]"
+            className="glass glass--veil flex min-h-[40px] items-center gap-2.5 rounded-full px-4 transition-colors hover:bg-[rgba(255,255,255,0.06)] active:scale-95"
             aria-label="Comments"
           >
             <MessageCircle size={14} color="var(--l-60)" />
@@ -94,15 +138,16 @@ export default function PostCard({ post, onProfile }: { post: Post; onProfile?: 
           </button>
           <button
             onClick={() => toggleSave(post.id, "your collection")}
-            className={`glass glass--veil flex items-center rounded-full px-4 py-2 transition-colors hover:bg-[rgba(255,255,255,0.06)] ${isSaved ? "glow-warm" : ""}`}
-            aria-label="Save"
+            className={`glass glass--veil flex min-h-[40px] w-[44px] items-center justify-center rounded-full transition-colors hover:bg-[rgba(255,255,255,0.06)] active:scale-95 ${isSaved ? "glow-warm" : ""}`}
+            aria-label={isSaved ? "Remove from saved" : "Save"}
+            aria-pressed={isSaved}
           >
             <Bookmark size={14} color={isSaved ? "var(--noor)" : "var(--l-60)"} fill={isSaved ? "var(--noor)" : "none"} />
           </button>
           <button
-            onClick={() => { setShared(true); setTimeout(() => setShared(false), 1600); }}
-            className="glass glass--veil flex items-center rounded-full px-4 py-2 transition-colors hover:bg-[rgba(255,255,255,0.06)]"
-            aria-label="Share"
+            onClick={share}
+            className="glass glass--veil flex min-h-[40px] w-[44px] items-center justify-center rounded-full transition-colors hover:bg-[rgba(255,255,255,0.06)] active:scale-95"
+            aria-label="Copy link"
           >
             {shared ? <Check size={14} color="var(--ok)" /> : <Share2 size={14} color="var(--l-60)" />}
           </button>
@@ -115,11 +160,24 @@ export default function PostCard({ post, onProfile }: { post: Post; onProfile?: 
   );
 }
 
+function MenuItem({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      role="menuitem"
+      onClick={onClick}
+      className="flex min-h-[40px] w-full items-center px-4 text-left text-[0.82rem] text-[var(--l-60)] transition-colors hover:bg-[rgba(255,255,255,0.05)] hover:text-[var(--l-100)]"
+    >
+      {label}
+    </button>
+  );
+}
+
 /* ---- generated post art ---------------------------------------- */
 
 function PostArt({ seed }: { seed: string }) {
   return (
     <div
+      aria-hidden="true"
       className="absolute inset-0"
       style={{
         background:
@@ -144,11 +202,12 @@ function AudioAttachment() {
     <div className="mt-4 flex items-center gap-4 rounded-[var(--r-sm)] bg-[var(--s-2)] px-4.5 py-3.5" style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,0.07)" }}>
       <button
         onClick={() => setPlaying(!playing)}
-        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-transform duration-300 hover:scale-105"
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-transform duration-300 hover:scale-105 active:scale-95"
         style={{ background: "var(--l-100)", boxShadow: "0 0 18px -4px rgba(239,230,209,0.5)" }}
-        aria-label="Play reflection"
+        aria-label={playing ? "Pause reflection" : "Play reflection"}
+        aria-pressed={playing}
       >
-        <Music2 size={13} color="#000" />
+        <Music2 size={13} color="var(--s-2)" />
       </button>
       <div className="flex h-8 flex-1 items-center gap-[3px]">
         {bars.map((h, i) => (
@@ -165,79 +224,143 @@ function AudioAttachment() {
           />
         ))}
       </div>
-      <span className="mono text-[0.62rem] text-[var(--l-20)]">0:48</span>
+      <span className="mono text-[0.62rem] text-[var(--l-40)]">0:48</span>
     </div>
   );
 }
 
-/* ---- comments sheet --------------------------------------------- */
+/* ---- comments sheet ---------------------------------------------
+   The thread belongs to the post: a deterministic slice of the
+   hall's voices, plus everything you add. */
+
+type LiveComment = { id: string; author: string; time: string; body: string; likes: number };
+
+function threadFor(postId: string, mine: LiveComment[]): LiveComment[] {
+  let h = 0;
+  for (let i = 0; i < postId.length; i++) h = (h * 31 + postId.charCodeAt(i)) >>> 0;
+  const start = h % COMMENTS.length;
+  const count = 2 + (h % 2); // two or three voices per thread
+  const picked: LiveComment[] = Array.from({ length: count }, (_, i) => COMMENTS[(start + i) % COMMENTS.length]);
+  return [...mine, ...picked];
+}
 
 function CommentsSheet({ open, onClose, post }: { open: boolean; onClose: () => void; post: Post }) {
   const { user, toast, setNoorOpen } = useIBAL();
   const [text, setText] = useState("");
-  const [drafting, setDrafting] = useState(false);
+  const [mine, setMine] = useState<LiveComment[]>([]);
+  const [likedComments, setLikedComments] = useState<Record<string, boolean>>({});
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const thread = useMemo(() => threadFor(post.id, mine), [post.id, mine]);
 
   const submit = () => {
     if (!text.trim()) return;
+    setMine((m) => [
+      { id: `me-${Date.now()}`, author: "me", time: "now", body: text.trim(), likes: 0 },
+      ...m,
+    ]);
     setText("");
     toast("Your reply joined the conversation", "noor");
+  };
+
+  const draftWithNoor = () => {
+    const seeds = post.tag
+      ? [
+          `Jazākum Allāhu khayran — this reached me at the right hour. Saving it beside my notes on ${post.tag}.`,
+          "I have read this three times and each pass uncovered a layer. The second point especially — I had never heard it put that way.",
+          "Sharing this with my study circle tonight. May it find whoever needs it.",
+        ]
+      : [
+          "This stayed with me all day. Saving it for the next time the path feels dim.",
+          "A small light, perfectly timed. Thank you for writing it out.",
+        ];
+    const pick = seeds[Math.floor(Math.random() * seeds.length)];
+    setText(pick);
+    inputRef.current?.focus();
   };
 
   return (
     <Sheet open={open} onClose={onClose} title="Conversation">
       <div className="flex flex-col gap-6">
-        {COMMENTS.map((c, i) => (
-          <motion.div
-            key={c.id}
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: i * 0.06, duration: DUR.glide, ease: EASE.rise }}
-            className="flex gap-4"
-          >
-            <Avatar initials={PEOPLE[c.author].initials} size={36} />
-            <div className="min-w-0 flex-1">
-              <p className="flex flex-wrap items-baseline gap-x-3">
-                <span className="text-[0.86rem] font-medium text-[var(--l-100)]">{PEOPLE[c.author].name}</span>
-                <span className="mono text-[0.56rem] tracking-[0.16em] text-[var(--l-20)]">{c.time}</span>
-              </p>
-              <p className="mt-1.5 max-w-[60ch] text-[0.86rem] leading-[1.7] text-[var(--l-60)]">{c.body}</p>
-              <div className="mt-2.5 flex items-center gap-5">
-                <button className="mono flex items-center gap-2 text-[0.62rem] tracking-[0.12em] text-[var(--l-20)] transition-colors hover:text-[var(--noor)]">
-                  <Heart size={12} /> {c.likes}
-                </button>
-                <button className="mono text-[0.62rem] tracking-[0.12em] text-[var(--l-20)] transition-colors hover:text-[var(--l-100)]">REPLY</button>
+        {thread.map((c, i) => {
+          const isMine = c.author === "me";
+          const person = isMine
+            ? { name: user?.name ?? "You", initials: user?.initials ?? "—" }
+            : PEOPLE[c.author] ?? { name: c.author, initials: c.author.slice(0, 2).toUpperCase() };
+          const cLiked = !!likedComments[c.id];
+          return (
+            <motion.div
+              key={c.id}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: i < mine.length ? 0 : i * 0.06, duration: DUR.glide, ease: EASE.rise }}
+              className="flex gap-4"
+            >
+              <Avatar initials={person.initials} size={36} />
+              <div className="min-w-0 flex-1">
+                <p className="flex flex-wrap items-baseline gap-x-3">
+                  <span className="text-[0.86rem] font-medium text-[var(--l-100)]">{person.name}</span>
+                  <span className="mono text-[0.56rem] tracking-[0.16em] text-[var(--l-20)]">{c.time === "now" ? "JUST NOW" : c.time.toUpperCase()}</span>
+                </p>
+                <p className="mt-1.5 max-w-[60ch] text-[0.86rem] leading-[1.7] text-[var(--l-60)]">{c.body}</p>
+                <div className="mt-2.5 flex items-center gap-5">
+                  <button
+                    onClick={() => setLikedComments((s) => ({ ...s, [c.id]: !s[c.id] }))}
+                    className={`mono flex min-h-[36px] items-center gap-2 text-[0.62rem] tracking-[0.12em] transition-colors ${cLiked ? "text-[var(--noor)]" : "text-[var(--l-20)] hover:text-[var(--noor)]"}`}
+                    aria-label={cLiked ? "Unlike comment" : "Like comment"}
+                    aria-pressed={cLiked}
+                  >
+                    <Heart size={12} fill={cLiked ? "var(--noor)" : "none"} /> {c.likes + (cLiked ? 1 : 0)}
+                  </button>
+                  <button
+                    onClick={() => { setText((t) => `@${person.name.split(" ")[0]} ${t}`); inputRef.current?.focus(); }}
+                    className="mono min-h-[36px] text-[0.62rem] tracking-[0.12em] text-[var(--l-20)] transition-colors hover:text-[var(--l-100)]"
+                  >
+                    REPLY
+                  </button>
+                </div>
               </div>
-            </div>
-          </motion.div>
-        ))}
+            </motion.div>
+          );
+        })}
 
         <div className="hairline" />
         <div className="flex items-center gap-3">
           <Chip tone="noor">NOOR</Chip>
           <button
-            onClick={() => { setDrafting(true); setTimeout(() => setDrafting(false), 1400); }}
-            className="mono text-[0.6rem] tracking-[0.14em] text-[var(--l-40)] transition-colors hover:text-[var(--noor)]"
+            onClick={draftWithNoor}
+            className="mono min-h-[40px] text-[0.6rem] tracking-[0.14em] text-[var(--l-40)] transition-colors hover:text-[var(--noor)]"
           >
-            {drafting ? "DRAFTING…" : "DRAFT A REPLY WITH NOOR"}
+            DRAFT A REPLY WITH NOOR
           </button>
         </div>
 
         <div className="flex items-center gap-4">
           <Avatar initials={user?.initials ?? "—"} size={36} />
-          <div className="flex flex-1 items-center gap-3 rounded-full border border-[var(--l-06)] bg-[var(--s-2)] px-5 py-3 transition-colors duration-300 focus-within:border-[rgba(239,230,209,0.3)]" style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,0.06)" }}>
+          <div className="flex flex-1 items-center gap-2 rounded-full border border-[var(--l-06)] bg-[var(--s-2)] px-3.5 py-2 transition-colors duration-300 focus-within:border-[rgba(239,230,209,0.3)]" style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,0.06)" }}>
             <input
+              ref={inputRef}
               value={text}
               onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && submit()}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) submit(); }}
               placeholder="Write with light…"
-              className="min-w-0 flex-1 bg-transparent text-[0.86rem] text-[var(--l-100)] outline-none placeholder:text-[var(--l-20)]"
+              aria-label="Write a reply"
+              className="min-w-0 flex-1 bg-transparent px-1.5 py-1.5 text-[1rem] text-[var(--l-100)] outline-none placeholder:text-[var(--l-20)]"
             />
-            <Send size={14} color={text.trim() ? "var(--noor)" : "var(--l-20)"} onClick={submit} className="shrink-0 cursor-pointer" />
+            <button
+              onClick={submit}
+              disabled={!text.trim()}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-all duration-300 disabled:opacity-30"
+              style={{ background: text.trim() ? "var(--noor)" : "transparent", boxShadow: text.trim() ? "0 0 18px -4px rgba(239,230,209,0.5)" : "none" }}
+              aria-label="Send reply"
+            >
+              <Send size={14} color={text.trim() ? "var(--s-2)" : "var(--l-20)"} />
+            </button>
           </div>
         </div>
         <button
           onClick={() => { onClose(); setNoorOpen(true); }}
-          className="mono w-full text-center text-[0.6rem] tracking-[0.16em] text-[var(--l-20)] transition-colors hover:text-[var(--noor)]"
+          className="mono flex min-h-[40px] w-full items-center justify-center text-center text-[0.6rem] tracking-[0.16em] text-[var(--l-20)] transition-colors hover:text-[var(--noor)]"
         >
           OPEN THE FULL NOOR ROOM
         </button>
