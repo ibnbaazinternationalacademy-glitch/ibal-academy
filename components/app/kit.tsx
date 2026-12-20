@@ -527,3 +527,19 @@ export function NoorHint({ text, onClick }: { text: string; onClick?: () => void
     </button>
   );
 }
+
+/* ---- search pill — a tap opens the global search --------------- */
+
+export function SearchBar({ placeholder, onOpen }: { placeholder: string; onOpen?: () => void }) {
+  const { setSearchOpen } = useIBAL();
+  return (
+    <button
+      onClick={onOpen ?? (() => setSearchOpen(true))}
+      className="glass glass--veil flex w-full items-center gap-3.5 rounded-full px-5 py-3.5 text-left transition-all duration-300 hover:bg-[rgba(255,255,255,0.05)]"
+    >
+      <Search size={15} strokeWidth={1.6} color="var(--l-40)" />
+      <span className="flex-1 text-[0.88rem] text-[var(--l-40)]">{placeholder}</span>
+      <span className="mono hidden shrink-0 rounded-md border border-[var(--l-10)] px-2 py-1 text-[0.56rem] text-[var(--l-40)] sm:block">⌘K</span>
+    </button>
+  );
+}
