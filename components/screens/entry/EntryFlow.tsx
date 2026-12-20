@@ -44,25 +44,27 @@ export default function EntryFlow() {
     return () => clearTimeout(t);
   }, [step]);
 
-  const finish = () => {
+  const finish = (asGuest = false) => {
     setStep("composing");
     setTimeout(() => {
+      const finalName = name.trim() || "Idris Karim";
       const u: User = {
-        name: name.trim() || "Idris Karim",
-        initials: (name.trim() || "Idris Karim").split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase(),
-        ar: "إدريس كريم",
+        name: finalName,
+        initials: finalName.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase(),
+        ar: name.trim() ? "" : "إدريس كريم",
         role, interests: interests.length ? interests : ["Tafsīr", "Arabic"],
         arabicLevel: level, goalMinutes: goal,
       };
       completeOnboarding(u);
+      if (asGuest) setTimeout(() => window.dispatchEvent(new CustomEvent("ibal:guest")), 600);
     }, 2200);
   };
 
   return (
     <main className="relative min-h-screen overflow-hidden bg-[var(--s-abyss)]">
       <AnimatePresence mode="wait">
-        {step === "splash" && <Splash key="splash" />}
-        {step === "intro" && <Intro key="intro" />}
+        {step === "splash" && <Splash key="splash" onSkip={() => setStep("welcome")} />}
+        {step === "intro" && <Intro key="intro" onSkip={() => setStep("welcome")} />}
         {step === "welcome" && (
           <Shell2 key="welcome" kicker="PEACE BE UPON YOU">
             <div className="text-center">
@@ -83,7 +85,7 @@ export default function EntryFlow() {
                   Sign in
                 </Button>
                 <button
-                  onClick={finish}
+                  onClick={() => finish(true)}
                   className="mono mt-3 text-[0.62rem] tracking-[0.18em] text-[var(--l-20)] transition-colors hover:text-[var(--l-60)]"
                 >
                   EXPLORE WITHOUT AN ACCOUNT →
@@ -111,7 +113,9 @@ export default function EntryFlow() {
                   variant="primary"
                   className="mt-3 w-full"
                   onClick={() => {
-                    if (!email.trim() || pass.length < 6) { setAuthError("An email and six characters — that is all we ask."); return; }
+                    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setAuthError("A real email and six characters — that is all we ask."); return; }
+                    if (pass.length < 6) { setAuthError("Six quiet characters for the password."); return; }
+                    if (authMode === "signup" && name.trim().length < 2) { setAuthError("Your name — even one word — opens the account."); return; }
                     setAuthError("");
                     setStep("role");
                   }}
@@ -125,8 +129,11 @@ export default function EntryFlow() {
                   {authMode === "signin" ? "NEW HERE? CREATE AN ACCOUNT" : "ALREADY STUDYING HERE? SIGN IN"}
                 </button>
                 <div className="hairline my-1" />
-                <button className="glass glass--veil w-full rounded-full py-3 text-[0.82rem] text-[var(--l-60)] transition-all duration-300 hover:text-[var(--l-100)]">
-                  Continue with a passkey
+                <button
+                  onClick={() => { finish(true); }}
+                  className="glass glass--veil flex min-h-[48px] w-full items-center justify-center rounded-full text-[0.82rem] text-[var(--l-60)] transition-all duration-300 hover:text-[var(--l-100)]"
+                >
+                  Continue with a passkey — arriving with accounts
                 </button>
               </div>
             </div>
@@ -293,9 +300,15 @@ function Shell2({
 
 /* ---- splash — darkness, then a point of light ------------------ */
 
-function Splash() {
+function Splash({ onSkip }: { onSkip: () => void }) {
   return (
-    <motion.div className="flex min-h-screen flex-col items-center justify-center" exit={{ opacity: 0, scale: 1.04, filter: "blur(10px)", transition: { duration: 0.7, ease: EASE.rise } }}>
+    <motion.div
+      onClick={onSkip}
+      role="button"
+      aria-label="Skip introduction"
+      className="relative flex min-h-screen cursor-pointer flex-col items-center justify-center"
+      exit={{ opacity: 0, scale: 1.04, filter: "blur(10px)", transition: { duration: 0.7, ease: EASE.rise } }}
+    >
       <motion.div
         initial={{ opacity: 0, scale: 0.4 }}
         animate={{ opacity: 1, scale: 1 }}
@@ -326,16 +339,20 @@ function Splash() {
         className="mt-14 h-px w-40 origin-center"
         style={{ background: "linear-gradient(90deg, transparent, rgba(239,230,209,0.7), transparent)" }}
       />
+      <p className="mono absolute bottom-10 text-[0.54rem] tracking-[0.24em] text-[var(--l-20)]">TAP ANYWHERE TO CONTINUE</p>
     </motion.div>
   );
 }
 
 /* ---- Noor introduction — the companion arrives ----------------- */
 
-function Intro() {
+function Intro({ onSkip }: { onSkip: () => void }) {
   return (
     <motion.div
-      className="flex min-h-screen flex-col items-center justify-center px-8 text-center"
+      onClick={onSkip}
+      role="button"
+      aria-label="Skip introduction"
+      className="flex min-h-screen cursor-pointer flex-col items-center justify-center px-8 text-center"
       exit={{ opacity: 0, y: -20, filter: "blur(10px)", transition: { duration: 0.6, ease: EASE.rise } }}
     >
       <motion.div initial={{ opacity: 0, scale: 0.5 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 1.5, ease: EASE.rise }}>
@@ -366,7 +383,7 @@ function Intro() {
         className="mono mt-10 text-[0.6rem] tracking-[0.22em] text-[var(--l-20)]"
       >
         <Sparkles size={11} color="var(--noor)" className="mr-2.5 inline" />
-        IBAL INTELLIGENCE
+        IBAL INTELLIGENCE · TAP TO CONTINUE
       </motion.p>
     </motion.div>
   );

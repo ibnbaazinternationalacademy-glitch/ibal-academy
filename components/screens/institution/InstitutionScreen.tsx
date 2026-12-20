@@ -16,9 +16,12 @@ import { BackButton, LightBar, StatNum, Tabs } from "@/components/app/kit";
    ============================================================ */
 
 export default function InstitutionScreen() {
-  const { toast, go } = useIBAL();
+  const { toast, go, user } = useIBAL();
+  const isAdmin = user?.role === "institution" || user?.role === "teacher";
   const [tab, setTab] = useState("Overview");
-  const inst = INSTITUTION;
+  const [requests, setRequests] = useState(INSTITUTION.admin.requests);
+  const [admitted, setAdmitted] = useState<string[]>([]);
+  const inst = { ...INSTITUTION, admin: { ...INSTITUTION.admin, pending: INSTITUTION.admin.requests.filter((r) => !admitted.includes(r.id)).length } };
 
   return (
     <div className="flex flex-col gap-9 pt-1">
@@ -52,7 +55,7 @@ export default function InstitutionScreen() {
         </div>
       </motion.section>
 
-      <Tabs id="inst" items={["Overview", "Courses", "Teachers", "Events", "Administration"]} value={tab} onChange={setTab} />
+      <Tabs id="inst" items={isAdmin ? ["Overview", "Courses", "Teachers", "Events", "Administration"] : ["Overview", "Courses", "Teachers", "Events"]} value={tab} onChange={setTab} />
 
       {tab === "Overview" && (
         <div className="flex flex-col gap-6">
@@ -86,7 +89,7 @@ export default function InstitutionScreen() {
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[0.94rem] font-medium text-[var(--l-100)]">{c.title}</span>
-                  <span className="mono mt-1 block text-[0.58rem] tracking-[0.14em] text-[var(--l-20)]">{c.lessonsCount} LESSONS · {c.students} STUDENTS · {PEOPLE[c.teacher].name.toUpperCase()}</span>
+                  <span className="mono mt-1 block text-[0.58rem] tracking-[0.14em] text-[var(--l-40)]">{c.lessonsCount} LESSONS · {c.students} STUDENTS · {PEOPLE[c.teacher]?.name?.toUpperCase() ?? ""}</span>
                 </span>
                 <span className="shrink-0 text-[var(--l-20)] transition-colors group-hover:text-[var(--noor)]">→</span>
               </button>
@@ -104,7 +107,7 @@ export default function InstitutionScreen() {
                 <Avatar initials={p.initials} size={46} tone="noor" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[0.92rem] font-medium text-[var(--l-100)]">{p.name}</p>
-                  <p className="mono mt-1 truncate text-[0.56rem] tracking-[0.14em] text-[var(--l-20)]">{p.title.toUpperCase()} · {p.students} STUDENTS</p>
+                  <p className="mono mt-1 truncate text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">{p.title.toUpperCase()} · {p.students} STUDENTS</p>
                 </div>
               </button>
             );
@@ -129,8 +132,8 @@ export default function InstitutionScreen() {
         </div>
       )}
 
-      {tab === "Administration" && (
-        <div className="flex flex-col gap-6">
+      {tab === "Administration" && isAdmin && (
+        <div className="grid gap-6 lg:grid-cols-2">
           <div className="glass grain rounded-[var(--r-lg)] p-6.5">
             <div className="flex items-center justify-between">
               <span className="kicker !text-[0.6rem]">THE INSTITUTE'S PULSE</span>
@@ -138,7 +141,7 @@ export default function InstitutionScreen() {
                 <ShieldCheck size={12} /> ADMIN VIEW
               </span>
             </div>
-            <div className="mt-5 grid gap-5 sm:grid-cols-3">
+            <div className="mt-5 grid gap-5">
               {[
                 { label: "PENDING REQUESTS", value: String(inst.admin.pending), note: "APPLICATIONS & VERIFICATIONS" },
                 { label: "NEW STUDENTS · MONTH", value: String(inst.admin.newStudents), note: "38 JOINED COHORTS" },
@@ -155,19 +158,35 @@ export default function InstitutionScreen() {
 
           <div className="glass glass--veil rounded-[var(--r-lg)] p-6.5">
             <span className="kicker !text-[0.6rem]">AWAITING A DECISION</span>
-            <div className="mt-4 flex flex-col gap-2.5">
-              {inst.admin.requests.map((r) => (
-                <div key={r.id} className="flex items-center gap-4 rounded-[var(--r-md)] px-4.5 py-3.5" style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}>
-                  <Users size={14} color="var(--l-40)" />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[0.88rem] text-[var(--l-100)]">{r.who}</p>
-                    <p className="mono mt-1 text-[0.56rem] tracking-[0.12em] text-[var(--l-20)]">{r.what.toUpperCase()}</p>
+            {requests.filter((r) => !admitted.includes(r.id)).length === 0 ? (
+              <p className="mt-4 text-[0.88rem] leading-[1.7] text-[var(--l-40)]">
+                The desk is clear — every request has been answered. New applications gather here as they arrive.
+              </p>
+            ) : (
+              <div className="mt-4 flex flex-col gap-2.5">
+                {requests.filter((r) => !admitted.includes(r.id)).map((r) => (
+                  <div key={r.id} className="flex items-center gap-4 rounded-[var(--r-md)] px-4.5 py-3.5" style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}>
+                    <Users size={14} color="var(--l-40)" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[0.88rem] text-[var(--l-100)]">{r.who}</p>
+                      <p className="mono mt-1 text-[0.56rem] tracking-[0.12em] text-[var(--l-40)]">{r.what.toUpperCase()}</p>
+                    </div>
+                    <button
+                      onClick={() => { setAdmitted((a) => [...a, r.id]); toast(`${r.who} admitted — welcome message sent`, "noor"); }}
+                      className="mono min-h-[44px] shrink-0 rounded-full border border-[rgba(239,230,209,0.3)] px-4 text-[0.56rem] tracking-[0.14em] text-[var(--noor)] transition-colors hover:bg-[rgba(239,230,209,0.08)]"
+                    >
+                      ADMIT
+                    </button>
+                    <button
+                      onClick={() => { setRequests((rs) => rs.filter((x) => x.id !== r.id)); toast("Request gently declined", "ok"); }}
+                      className="mono min-h-[44px] shrink-0 rounded-full border border-[var(--l-10)] px-4 text-[0.56rem] tracking-[0.14em] text-[var(--l-40)] transition-colors hover:text-[var(--l-100)]"
+                    >
+                      DECLINE
+                    </button>
                   </div>
-                  <button onClick={() => toast(`${r.who} admitted — welcome message sent`, "noor")} className="mono shrink-0 rounded-full border border-[rgba(239,230,209,0.3)] px-4 py-2 text-[0.56rem] tracking-[0.14em] text-[var(--noor)]">ADMIT</button>
-                  <button onClick={() => toast("Request gently declined", "ok")} className="mono shrink-0 rounded-full border border-[var(--l-10)] px-4 py-2 text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">DECLINE</button>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="glass glass--veil rounded-[var(--r-lg)] p-6.5">

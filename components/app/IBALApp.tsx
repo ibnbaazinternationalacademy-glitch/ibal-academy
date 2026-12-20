@@ -76,12 +76,19 @@ function renderScreen(route: string, param: string | undefined) {
 }
 
 function Root() {
-  const { hydrated, onboarded, route, reduceMotion } = useIBAL();
+  const { hydrated, onboarded, route, reduceMotion, toast } = useIBAL();
 
   /* the stillness setting applies itself the moment it flips */
   useEffect(() => {
     document.documentElement.classList.toggle("lumen-still", reduceMotion);
   }, [reduceMotion]);
+
+  /* a guest arrives on a borrowed lamp — say so once, kindly */
+  useEffect(() => {
+    const onGuest = () => toast("Exploring as Idris Karim — a borrowed lamp; make it yours in Settings", "noor");
+    window.addEventListener("ibal:guest", onGuest);
+    return () => window.removeEventListener("ibal:guest", onGuest);
+  }, [toast]);
 
   if (!hydrated) return <BootVeil />;
   if (!onboarded)

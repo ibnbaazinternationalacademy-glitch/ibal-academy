@@ -717,6 +717,9 @@
   .bottom-9 {
     bottom: calc(var(--spacing) * 9);
   }
+  .bottom-10 {
+    bottom: calc(var(--spacing) * 10);
+  }
   .bottom-24 {
     bottom: calc(var(--spacing) * 24);
   }
@@ -1244,6 +1247,9 @@
   }
   .min-h-\[70vh\] {
     min-height: 70vh;
+  }
+  .min-h-\[72px\] {
+    min-height: 72px;
   }
   .min-h-\[100svh\] {
     min-height: 100svh;
@@ -3079,8 +3085,14 @@
     .sm\:block {
       display: block;
     }
+    .sm\:grid {
+      display: grid;
+    }
     .sm\:hidden {
       display: none;
+    }
+    .sm\:w-auto {
+      width: auto;
     }
     .sm\:grid-cols-2 {
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3090,6 +3102,9 @@
     }
     .sm\:grid-cols-6 {
       grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+    .sm\:overflow-visible {
+      overflow: visible;
     }
   }
   @media (width >= 48rem) {

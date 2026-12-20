@@ -42,7 +42,7 @@ export default function HomeScreen() {
   const lesson = MULK_LESSONS.find((l) => l.state === "current") ?? MULK_LESSONS[0];
   const minutesDone = 18;
   const goalPct = Math.round((minutesDone / (user?.goalMinutes ?? 30)) * 100);
-  const liveNow = LIVE.find((l) => l.status === "live")!;
+  const liveNow = LIVE.find((l) => l.status === "live");
   const highlight = POSTS[0];
 
   if (loading) {
@@ -100,27 +100,28 @@ export default function HomeScreen() {
           <div className="mt-5"><LightBar value={course.progress ?? 0} /></div>
           <div className="mt-5 flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <Avatar initials={PEOPLE[course.teacher].initials} size={36} />
+              <Avatar initials={PEOPLE[course.teacher]?.initials ?? "IB"} size={36} />
               <div>
-                <p className="text-[0.84rem] font-medium text-[var(--l-100)]">{PEOPLE[course.teacher].name}</p>
-                <p className="mono mt-0.5 text-[0.56rem] tracking-[0.14em] text-[var(--l-20)]">{course.lang} · WITH NOOR NOTES</p>
+                <p className="text-[0.84rem] font-medium text-[var(--l-100)]">{PEOPLE[course.teacher]?.name ?? "Your teacher"}</p>
+                <p className="mono mt-0.5 text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">{course.lang} · WITH NOOR NOTES</p>
               </div>
             </div>
             <span className="flex h-11 w-11 items-center justify-center rounded-full transition-transform duration-300 group-hover:scale-105" style={{ background: "var(--l-100)", boxShadow: "0 0 24px -4px rgba(239,230,209,0.55)" }}>
-              <Play size={16} color="#000" fill="#000" className="ml-0.5" />
+              <Play size={16} color="var(--s-2)" fill="var(--s-2)" className="ml-0.5" />
             </span>
           </div>
         </motion.button>
       </section>
 
       {/* live now */}
+      {liveNow && (
       <section>
         <SectionTitle kicker="THE ROOM IS OPEN" title="Live now" action="All sessions" onAction={() => go("live")} />
         <motion.button
           whileHover={{ y: -3 }}
           transition={{ duration: DUR.swift, ease: EASE.glide }}
           onClick={() => go("live/waiting")}
-          className="glass glass--veil grain flex w-full items-center gap-5 rounded-[var(--r-lg)] p-5.5 text-left"
+          className="glass glass--veil grain flex min-h-[72px] w-full items-center gap-5 rounded-[var(--r-lg)] p-5.5 text-left"
         >
           <span className="relative flex h-2.5 w-2.5 shrink-0">
             <span className="absolute inline-flex h-full w-full rounded-full opacity-60" style={{ background: "var(--live)", animation: "pulse-ring 1.6s ease-out infinite" }} />
@@ -129,12 +130,13 @@ export default function HomeScreen() {
           <div className="min-w-0 flex-1">
             <p className="serif truncate text-[1.15rem] text-[var(--l-100)]">{liveNow.title}</p>
             <p className="mono mt-1.5 text-[0.6rem] tracking-[0.14em] text-[var(--l-40)]">
-              {PEOPLE[liveNow.teacher].name.toUpperCase()} · {liveNow.room.toUpperCase()} · {liveNow.registered.toUpperCase()}
+              {PEOPLE[liveNow.teacher]?.name?.toUpperCase() ?? ""} · {liveNow.room.toUpperCase()} · {liveNow.registered.toUpperCase()}
             </p>
           </div>
           <span className="mono shrink-0 rounded-full border border-[rgba(226,138,118,0.4)] px-4 py-2 text-[0.58rem] tracking-[0.16em] text-[var(--live)]">JOIN</span>
         </motion.button>
       </section>
+      )}
 
       {/* noor suggestion */}
       <section>
@@ -182,7 +184,7 @@ export default function HomeScreen() {
             <p className="mt-2.5 max-w-[52ch] text-[0.88rem] leading-[1.7] text-[var(--l-40)]">
               A short essay on restraint in exegesis — the most-saved piece on IBAL this week.
             </p>
-            <div className="mono mt-4 flex items-center gap-2 text-[0.6rem] tracking-[0.14em] text-[var(--l-20)]">
+            <div className="mono mt-4 flex items-center gap-2 text-[0.6rem] tracking-[0.14em] text-[var(--l-40)]">
               <TrendingUp size={12} /> 1,204 SAVES · 6 MIN READ
             </div>
           </div>
@@ -202,7 +204,7 @@ export default function HomeScreen() {
             <Avatar initials={PEOPLE[highlight.author].initials} size={40} tone="noor" />
             <div>
               <p className="text-[0.9rem] font-medium text-[var(--l-100)]">{PEOPLE[highlight.author].name}</p>
-              <p className="mono mt-0.5 text-[0.56rem] tracking-[0.14em] text-[var(--l-20)]">{highlight.time} AGO · #{highlight.tag?.toUpperCase()}</p>
+              <p className="mono mt-0.5 text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">{highlight.time === "NOW" ? "JUST NOW" : `${highlight.time} AGO`} · #{highlight.tag?.toUpperCase()}</p>
             </div>
           </div>
           <p className="mt-4 line-clamp-3 max-w-[62ch] text-[0.9rem] leading-[1.75] text-[var(--l-60)]">{highlight.body}</p>
@@ -212,21 +214,21 @@ export default function HomeScreen() {
       {/* recommended */}
       <section>
         <SectionTitle kicker="SET BESIDE YOUR PATH" title="Recommended next" action="Discover" onAction={() => go("learn")} />
-        <div className="flex snap-x gap-4 overflow-x-auto pb-2" style={{ scrollbarWidth: "none" }}>
+        <div className="flex snap-x gap-4 overflow-x-auto pb-2 sm:grid sm:grid-cols-2 sm:overflow-visible lg:grid-cols-4" style={{ scrollbarWidth: "none" }}>
           {COURSES.filter((c) => !enrolled[c.id]).slice(0, 4).map((c) => (
             <motion.button
               key={c.id}
               whileHover={{ y: -3 }}
               transition={{ duration: DUR.swift, ease: EASE.glide }}
               onClick={() => go(`learn/course/${c.id}`)}
-              className="glass grain w-[250px] shrink-0 snap-start overflow-hidden rounded-[var(--r-md)] text-left"
+              className="glass grain w-[250px] shrink-0 snap-start overflow-hidden rounded-[var(--r-md)] text-left sm:w-auto"
             >
               <CoverArt seed={c.id} className="h-28 w-full" />
               <div className="p-5">
                 <span className="mono text-[0.56rem] tracking-[0.16em] text-[var(--noor-deep)]">{c.category.toUpperCase()}</span>
                 <h3 className="serif mt-2 line-clamp-2 text-[1.05rem] leading-snug text-[var(--l-100)]">{c.title}</h3>
-                <p className="mono mt-2.5 text-[0.56rem] tracking-[0.14em] text-[var(--l-20)]">
-                  {PEOPLE[c.teacher].name.toUpperCase()} · {c.rating} RATING
+                <p className="mono mt-2.5 text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">
+                  {PEOPLE[c.teacher]?.name?.toUpperCase() ?? ""} · {c.rating} RATING
                 </p>
               </div>
             </motion.button>
@@ -237,7 +239,7 @@ export default function HomeScreen() {
       {/* open noor */}
       <button
         onClick={() => setNoorOpen(true)}
-        className="glass glass--veil flex w-full items-center gap-4 rounded-full px-6 py-4 text-left transition-all duration-300 hover:bg-[rgba(255,255,255,0.05)]"
+        className="glass glass--veil flex min-h-[60px] w-full items-center gap-4 rounded-full px-6 text-left transition-all duration-300 hover:bg-[rgba(255,255,255,0.05)] active:scale-[0.99]"
         style={{ boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.18)" }}
       >
         <Sparkles size={16} color="var(--noor)" />
