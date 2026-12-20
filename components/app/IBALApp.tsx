@@ -2,7 +2,7 @@
 
 import { AnimatePresence, MotionConfig } from "framer-motion";
 import { useEffect } from "react";
-import { IBALProvider, useIBAL } from "@/lib/store";
+import { IBALProvider, useIBAL, baseRoute } from "@/lib/store";
 import Ambient from "./Ambient";
 import Shell from "./Shell";
 import NoorOverlay from "./NoorOverlay";
@@ -75,6 +75,11 @@ function renderScreen(route: string, param: string | undefined) {
   }
 }
 
+/* routes granted the wide canvas on desktop — where grids, not
+   prose, fill the screen. Prose surfaces (home, social) keep the
+   720 reading column on purpose. */
+const WIDE_ROUTES = new Set(["learn", "library", "quran", "groups", "classroom", "institution", "live"]);
+
 function Root() {
   const { hydrated, onboarded, route, reduceMotion, toast } = useIBAL();
 
@@ -108,7 +113,7 @@ function Root() {
       <Shell />
       <main className="relative z-10 pt-16 lg:pl-[220px]">
         <AnimatePresence mode="popLayout" initial={false}>
-          <Screen key={route}>{renderScreen(route, param)}</Screen>
+          <Screen key={route} wide={WIDE_ROUTES.has(baseRoute(route))}>{renderScreen(route, param)}</Screen>
         </AnimatePresence>
       </main>
       <NoorOverlay />
