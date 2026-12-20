@@ -39,9 +39,9 @@ const mono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "IBAL Design Language — Lumen v1.0",
+  title: "IBAL — Learning in the Light",
   description:
-    "The official design language of IBAL. Light is the material, dark is the canvas, motion is the breath. The foundation for every IBAL surface, component and interaction.",
+    "The AI-native global ecosystem for Islamic learning, community and knowledge. Noor is always with you.",
 };
 
 export const viewport: Viewport = {
