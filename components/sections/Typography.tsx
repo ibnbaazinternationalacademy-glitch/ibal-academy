@@ -50,7 +50,7 @@ const FAMILIES = [
   },
 ];
 
-const SCALE = [
+const SCALE: [string, string, string, number, string][] = [
   ["Display", "96 / 0.98", "serif", 1, "The one moment per screen allowed to be enormous."],
   ["Headline", "52 / 1.08", "serif", 0.72, "Section openings."],
   ["Title", "28 / 1.15", "sans", 0.5, "Component titles, card headers."],

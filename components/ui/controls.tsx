@@ -51,7 +51,7 @@ export function IconButton({
   active = false,
   tone = "default",
 }: {
-  icon: React.ComponentType<{ size?: number | string; strokeWidth?: number }>;
+  icon: React.ComponentType<{ size?: number | string; strokeWidth?: number; color?: string }>;
   label: string;
   active?: boolean;
   tone?: "default" | "noor" | "live";
