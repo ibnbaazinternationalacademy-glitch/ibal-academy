@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import {
-  ArrowUp, BookOpen, Calendar, FileText, Languages, ListChecks, Mic, Search, X,
+  ArrowUp, BookOpen, Calendar, FileText, Languages, ListChecks, Mic, MicOff, Search, X,
 } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
+import { useModal } from "./kit";
 import NoorOrb, { NoorDot } from "@/components/noor/NoorOrb";
 import { NOOR_ANSWERS, NOOR_TOOLS } from "@/lib/data";
 
@@ -14,6 +15,8 @@ import { NOOR_ANSWERS, NOOR_TOOLS } from "@/lib/data";
    NOOR — the AI of IBAL. Not a chatbot page: a room where
    light answers. Reached from the centre of the dock, from
    search, from hints — from everywhere. Same luminous identity.
+   A dialog in the full sense: Escape releases it, focus lives
+   inside it, the page behind holds its breath.
    ============================================================ */
 
 type Msg = { who: "you" | "noor"; text: string; sources?: string[] };
@@ -22,6 +25,22 @@ const ICONS: Record<string, React.ComponentType<{ size?: number; strokeWidth?: n
   book: BookOpen, calendar: Calendar, list: ListChecks, file: FileText, search: Search, lang: Languages,
 };
 
+/* free text is not thrown to a canned default — Noor listens for intent */
+const INTENT: [RegExp, string][] = [
+  [/(quiz|test me|questions?\b|examine)/i, "quiz"],
+  [/(plan|schedule|routine|timetable|my week|my day)/i, "plan"],
+  [/(summar|recap|tl;?dr|overview)/i, "summarize"],
+  [/(document|pdf|file|upload|scan)/i, "doc"],
+  [/(research|thesis|paper|sources|citation)/i, "research"],
+  [/(ayah|verse|ayat|qur|surah|sūrah|سورة|آية|tafsīr|tafsir)/i, "ayah"],
+  [/(arabic|grammar|sarf|nahw|verb| morphology|علوم)/i, "plan"],
+];
+
+function intentKey(q: string): string | undefined {
+  for (const [re, k] of INTENT) if (re.test(q)) return k;
+  return undefined;
+}
+
 export default function NoorOverlay() {
   const { noorOpen, setNoorOpen, user, noorState, setNoorState } = useIBAL();
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -29,6 +48,7 @@ export default function NoorOverlay() {
   const [voice, setVoice] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const modalRef = useModal(noorOpen, close);
 
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
@@ -38,23 +58,27 @@ export default function NoorOverlay() {
 
   const ask = (q: string, key?: string) => {
     if (!q.trim()) return;
+    setVoice(false);
     setMsgs((m) => [...m, { who: "you", text: q }]);
     setInput("");
     setNoorState("thinking");
-    const answer = NOOR_ANSWERS[key ?? "default"] ?? NOOR_ANSWERS.default;
+    const answer = NOOR_ANSWERS[key ?? intentKey(q) ?? "default"] ?? NOOR_ANSWERS.default;
     timers.current.push(
       setTimeout(() => {
         setNoorState("responding");
         setMsgs((m) => [...m, { who: "noor", text: answer.text, sources: answer.sources }]);
         timers.current.push(setTimeout(() => setNoorState("idle"), 1800));
-      }, 1600 + Math.random() * 800)
+      }, 1400 + Math.random() * 700)
     );
   };
 
-  const close = () => {
+  function close() {
     setNoorOpen(false);
     setVoice(false);
-  };
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
+    setNoorState("idle");
+  }
 
   return (
     <AnimatePresence>
@@ -66,13 +90,18 @@ export default function NoorOverlay() {
           transition={{ duration: 0.4 }}
           className="fixed inset-0 z-[85] overflow-hidden"
         >
-          <button className="absolute inset-0 bg-black/70 backdrop-blur-2xl" onClick={close} aria-label="Close Noor" />
+          <button className="absolute inset-0 bg-black/70 backdrop-blur-2xl" onClick={close} aria-label="Close Noor" tabIndex={-1} />
           <motion.div
+            ref={modalRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Noor — IBAL intelligence"
+            tabIndex={-1}
             initial={{ y: 40, scale: 0.985, opacity: 0, filter: "blur(14px)" }}
             animate={{ y: 0, scale: 1, opacity: 1, filter: "blur(0px)" }}
             exit={{ y: 30, scale: 0.99, opacity: 0, filter: "blur(8px)", transition: { duration: 0.26, ease: EASE.swift } }}
             transition={{ duration: DUR.cinematic, ease: EASE.rise }}
-            className="absolute inset-x-0 bottom-0 top-0 mx-auto flex w-full max-w-[720px] flex-col px-4 pb-4 pt-4 md:px-6 md:pt-8"
+            className="pb-safe absolute inset-x-0 bottom-0 top-0 mx-auto flex w-full max-w-[720px] flex-col px-4 pb-4 pt-4 outline-none md:px-6 md:pt-8"
           >
             <div className="glass glass--prism grain flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--r-xl)]">
               {/* header — the presence */}
@@ -92,25 +121,27 @@ export default function NoorOverlay() {
                 <div className="flex items-center gap-2.5">
                   <button
                     onClick={() => setVoice(!voice)}
-                    className="glass glass--veil flex h-10 w-10 items-center justify-center rounded-full transition-all duration-300 hover:bg-[rgba(255,255,255,0.07)]"
-                    aria-label="Voice mode"
+                    className="glass glass--veil flex h-11 w-11 items-center justify-center rounded-full transition-all duration-300 hover:bg-[rgba(255,255,255,0.07)]"
+                    aria-label={voice ? "Leave voice mode" : "Voice mode"}
+                    aria-pressed={voice}
                     style={voice ? { boxShadow: "0 0 0 1px rgba(239,230,209,0.35), 0 0 30px -8px rgba(239,230,209,0.4)" } : undefined}
                   >
                     <Mic size={15} color={voice ? "var(--noor)" : "var(--l-60)"} />
                   </button>
-                  <button onClick={close} className="glass glass--veil flex h-10 w-10 items-center justify-center rounded-full transition-all duration-300 hover:bg-[rgba(255,255,255,0.07)]" aria-label="Close">
+                  <button onClick={close} className="glass glass--veil flex h-11 w-11 items-center justify-center rounded-full transition-all duration-300 hover:bg-[rgba(255,255,255,0.07)]" aria-label="Close Noor">
                     <X size={15} color="var(--l-60)" />
                   </button>
                 </div>
               </div>
               <div className="hairline mx-6" />
 
-              {/* conversation field */}
-              <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
+              {/* conversation field — every word is announced */}
+              <div aria-live="polite" aria-atomic="false" ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
+                {voice && msgs.length === 0 && <VoiceMode onTranscript={(t) => ask(t)} onExit={() => setVoice(false)} />}
                 {msgs.length === 0 && !voice && <NoorHome onAsk={ask} name={user?.name.split(" ")[0] ?? "friend"} />}
-                {msgs.length === 0 && voice && <VoiceMode />}
                 {msgs.length > 0 && (
                   <div className="flex flex-col gap-6">
+                    {voice && <VoiceMode onTranscript={(t) => ask(t)} onExit={() => setVoice(false)} inline />}
                     {msgs.map((m, i) => (
                       <motion.div
                         key={i}
@@ -161,30 +192,32 @@ export default function NoorOverlay() {
                     <button
                       key={s}
                       onClick={() => ask(s, ["summarize", "quiz", "ayah"][i])}
-                      className="glass glass--veil rounded-full px-4 py-2 text-[0.74rem] text-[var(--l-60)] transition-all duration-300 hover:text-[var(--l-100)]"
+                      className="glass glass--veil flex min-h-[40px] items-center rounded-full px-4 text-[0.74rem] text-[var(--l-60)] transition-all duration-300 hover:text-[var(--l-100)] active:scale-[0.98]"
                     >
                       {s}
                     </button>
                   ))}
                 </div>
                 <div
-                  className="flex items-center gap-3.5 rounded-full border border-[var(--l-06)] bg-[var(--s-2)] px-5 py-3 transition-all duration-300 focus-within:border-[rgba(239,230,209,0.3)] focus-within:shadow-[0_0_36px_-12px_rgba(239,230,209,0.4)]"
+                  className="flex items-center gap-3.5 rounded-full border border-[var(--l-06)] bg-[var(--s-2)] px-5 py-2.5 transition-all duration-300 focus-within:border-[rgba(239,230,209,0.3)] focus-within:shadow-[0_0_36px_-12px_rgba(239,230,209,0.4)]"
                   style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,0.06)" }}
                 >
                   <input
+                    data-autofocus
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && ask(input)}
+                    onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) ask(input); }}
                     placeholder="Ask Noor anything — I answer with sources…"
-                    className="min-w-0 flex-1 bg-transparent text-[0.9rem] text-[var(--l-100)] outline-none placeholder:text-[var(--l-20)]"
+                    aria-label="Ask Noor"
+                    className="min-w-0 flex-1 bg-transparent text-[1rem] text-[var(--l-100)] outline-none placeholder:text-[var(--l-20)]"
                   />
                   <button
                     onClick={() => ask(input)}
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-transform duration-300 hover:scale-105"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-transform duration-300 hover:scale-105 active:scale-95"
                     style={{ background: "var(--noor)", boxShadow: "0 0 22px -4px rgba(239,230,209,0.55)" }}
                     aria-label="Ask Noor"
                   >
-                    <ArrowUp size={15} color="#0a0a0e" strokeWidth={2.2} />
+                    <ArrowUp size={15} color="var(--s-2)" strokeWidth={2.2} />
                   </button>
                 </div>
               </div>
@@ -222,7 +255,7 @@ function NoorHome({ onAsk, name }: { onAsk: (q: string, key?: string) => void; n
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.15 + i * 0.05, duration: DUR.glide, ease: EASE.rise }}
               onClick={() => { setFade(true); setTimeout(() => onAsk(t.label, t.id), 260); }}
-              className="glass glass--veil group flex items-center gap-3 rounded-[var(--r-md)] px-4 py-4 text-left transition-all duration-300 hover:bg-[rgba(255,255,255,0.07)]"
+              className="glass glass--veil group flex min-h-[56px] items-center gap-3 rounded-[var(--r-md)] px-4 py-4 text-left transition-all duration-300 hover:bg-[rgba(255,255,255,0.07)] active:scale-[0.99]"
             >
               <Icon size={15} strokeWidth={1.6} color="var(--noor)" />
               <span className="text-[0.8rem] leading-snug text-[var(--l-80)]">{t.label}</span>
@@ -234,28 +267,131 @@ function NoorHome({ onAsk, name }: { onAsk: (q: string, key?: string) => void; n
   );
 }
 
-/* ---- voice mode — listening rendered as light ----------------- */
+/* ---- voice mode — real listening, rendered as light ------------
+   When the browser carries a microphone to Noor, speech becomes
+   text and text becomes a question. When it does not, Noor says
+   so honestly instead of pretending. */
 
-function VoiceMode() {
+function VoiceMode({ onTranscript, onExit, inline = false }: { onTranscript: (t: string) => void; onExit: () => void; inline?: boolean }) {
+  const reduce = useReducedMotion();
+  const [supported, setSupported] = useState<boolean | null>(null); // null = unknown yet
+  const [listening, setListening] = useState(false);
+  const [heard, setHeard] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const recRef = useRef<{ stop: () => void; start: () => void } | null>(null);
+  const transcriptRef = useRef(onTranscript);
+  transcriptRef.current = onTranscript;
+
+  useEffect(() => {
+    const SR = (window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown }).SpeechRecognition
+      ?? (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition;
+    if (!SR) { setSupported(false); return; }
+    type SRRec = {
+      lang: string; interimResults: boolean; continuous: boolean; maxAlternatives: number;
+      onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
+      onend: (() => void) | null;
+      onerror: ((e: { error: string }) => void) | null;
+      start: () => void; stop: () => void;
+    };
+    const rec = new (SR as new () => SRRec)();
+    rec.lang = "en-US";
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.maxAlternatives = 1;
+    rec.onresult = (e) => {
+      let text = "";
+      let final = false;
+      for (let i = 0; i < e.results.length; i++) {
+        text += e.results[i][0]?.transcript ?? "";
+        if (e.results[i].isFinal) final = true;
+      }
+      setHeard(text);
+      if (final && text.trim()) {
+        setTimeout(() => transcriptRef.current(text.trim()), 450);
+      }
+    };
+    rec.onend = () => setListening(false);
+    rec.onerror = (e) => {
+      setListening(false);
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") setError("The microphone is held back by the browser — release it, and Noor listens.");
+      else if (e.error === "no-speech") setError(null);
+      else setError("The room was too quiet to hear. Try once more.");
+    };
+    recRef.current = rec;
+    setSupported(true);
+    return () => { try { rec.stop(); } catch { /* already stopped */ } };
+  }, []);
+
+  const toggle = () => {
+    setError(null);
+    if (!recRef.current) return;
+    if (listening) { try { recRef.current.stop(); } catch { /* noop */ } setListening(false); }
+    else {
+      setHeard("");
+      try { recRef.current.start(); setListening(true); } catch { /* started twice */ }
+    }
+  };
+
   const bars = [5, 9, 14, 20, 26, 22, 30, 24, 18, 26, 32, 24, 16, 22, 28, 18, 12, 18, 10, 7];
+
   return (
-    <div className="flex h-full flex-col items-center justify-center pb-10">
-      <motion.div animate={{ scale: [1, 1.03, 1] }} transition={{ duration: 3.2, repeat: Infinity, ease: "easeInOut" }}>
-        <NoorOrb size={190} state="responding" />
+    <div className={`flex flex-col items-center ${inline ? "mb-2" : "h-full justify-center pb-10"}`}>
+      <motion.div animate={reduce ? undefined : { scale: [1, 1.03, 1] }} transition={{ duration: 3.2, repeat: Infinity, ease: "easeInOut" }}>
+        <NoorOrb size={inline ? 120 : 190} state={listening ? "thinking" : "responding"} />
       </motion.div>
-      <p className="shimmer-text mt-8 text-[1.05rem]">Listening — speak when ready</p>
-      <div className="mt-8 flex h-16 items-end gap-[4px]">
-        {bars.map((h, i) => (
-          <motion.span
-            key={i}
-            animate={{ height: [h, h * 1.7, h] }}
-            transition={{ duration: 1.1 + (i % 5) * 0.14, repeat: Infinity, ease: "easeInOut", delay: i * 0.04 }}
-            className="w-[4px] rounded-full"
-            style={{ background: "linear-gradient(180deg, rgba(239,230,209,0.9), rgba(239,230,209,0.25))", boxShadow: "0 0 8px rgba(239,230,209,0.3)" }}
-          />
-        ))}
-      </div>
-      <p className="mono mt-8 text-[0.58rem] tracking-[0.18em] text-[var(--l-20)]">ARABIC & ENGLISH · 14 LANGUAGES</p>
+
+      {supported === false ? (
+        <>
+          <p className="serif mt-8 text-center text-[1.15rem] text-[var(--l-100)]">This browser keeps no microphone for Noor.</p>
+          <p className="mt-3 max-w-[42ch] text-center text-[0.86rem] leading-[1.7] text-[var(--l-40)]">
+            Voice wakes fully in Chrome, Edge and Safari. Until then, Noor hears you in writing — everything else works as always.
+          </p>
+          <button
+            onClick={onExit}
+            className="mono mt-7 flex min-h-[44px] items-center gap-2.5 rounded-full border border-[var(--l-10)] px-5 text-[0.62rem] tracking-[0.16em] text-[var(--l-60)] transition-all duration-300 hover:border-[rgba(239,230,209,0.3)] hover:text-[var(--l-100)]"
+          >
+            <MicOff size={12} /> RETURN TO WRITING
+          </button>
+        </>
+      ) : (
+        <>
+          <p className="shimmer-text mt-8 text-[1.05rem]">
+            {listening ? (heard ? "Hearing you…" : "Listening — speak when ready") : "The room is still — tap to speak"}
+          </p>
+          {heard && (
+            <p className="mt-3 max-w-[52ch] text-center text-[0.9rem] leading-[1.7] text-[var(--l-80)]">“{heard}”</p>
+          )}
+          {error && <p className="mt-3 max-w-[42ch] text-center text-[0.82rem] leading-[1.7]" style={{ color: "var(--warn)" }}>{error}</p>}
+          <button
+            onClick={toggle}
+            aria-label={listening ? "Stop listening" : "Start listening"}
+            aria-pressed={listening}
+            className="mt-8 flex h-14 w-14 items-center justify-center rounded-full transition-all duration-300 hover:scale-105 active:scale-95"
+            style={{
+              background: listening ? "rgba(239,230,209,0.14)" : "var(--noor)",
+              boxShadow: listening ? "0 0 0 1px rgba(239,230,209,0.4), 0 0 40px -8px rgba(239,230,209,0.4)" : "0 0 22px -4px rgba(239,230,209,0.55)",
+            }}
+          >
+            <Mic size={18} color={listening ? "var(--noor)" : "var(--s-2)"} strokeWidth={1.8} />
+          </button>
+          {!inline && (
+            <>
+              <div aria-hidden="true" className="mt-8 flex h-16 items-end gap-[4px]">
+                {bars.map((h, i) => (
+                  <motion.span
+                    key={i}
+                    animate={reduce ? { height: h } : { height: [h, h * 1.7, h] }}
+                    transition={reduce ? { duration: 0 } : { duration: 1.1 + (i % 5) * 0.14, repeat: Infinity, ease: "easeInOut", delay: i * 0.04 }}
+                    className="w-[4px] rounded-full"
+                    style={{ background: "linear-gradient(180deg, rgba(239,230,209,0.9), rgba(239,230,209,0.25))", boxShadow: "0 0 8px rgba(239,230,209,0.3)" }}
+                  />
+                ))}
+              </div>
+              <p className="mono mt-8 text-[0.58rem] tracking-[0.18em] text-[var(--l-20)]">ARABIC & ENGLISH · SPEECH BECOMES LIGHT</p>
+            </>
+          )}
+        </>
+      )}
     </div>
   );
 }

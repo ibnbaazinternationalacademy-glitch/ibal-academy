@@ -6,7 +6,8 @@ import { Bell, BookOpen, CheckCheck, FileText, Headphones, MessageCircle, Radio,
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { Avatar } from "@/components/ui/controls";
-import { EmptyState, Sheet } from "./kit";
+import { EmptyState, Sheet, useModal } from "./kit";
+import { NoorDot } from "@/components/noor/NoorOrb";
 import { COURSES, LIVE, LIBRARY, NOTIFS, PEOPLE, POSTS } from "@/lib/data";
 
 /* ============================================================
@@ -29,17 +30,33 @@ export default function SearchOverlay({ open, onClose }: { open: boolean; onClos
   const { go, setNoorOpen } = useIBAL();
   const [q, setQ] = useState("");
   const [phase, setPhase] = useState<"typing" | "searching">("typing");
+  const [recents, setRecents] = useState<string[]>([]);
+  const modalRef = useModal(open, onClose);
 
   useEffect(() => {
-    if (open) { setQ(""); setPhase("typing"); }
+    if (open) {
+      setQ("");
+      setPhase("typing");
+      try { setRecents(JSON.parse(localStorage.getItem("ibal.search.recents") ?? "[]").slice(0, 4)); } catch { setRecents([]); }
+    }
   }, [open]);
 
+  /* a short, honest debounce — long enough that the light does not
+     strobe on every keystroke, short enough to feel instant */
   useEffect(() => {
     if (!q.trim()) { setPhase("typing"); return; }
     setPhase("searching");
-    const t = setTimeout(() => setPhase("typing"), 650);
+    const t = setTimeout(() => setPhase("typing"), 220);
     return () => clearTimeout(t);
   }, [q]);
+
+  const remember = (r: string) => {
+    setRecents((prev) => {
+      const next = [r, ...prev.filter((x) => x !== r)].slice(0, 4);
+      try { localStorage.setItem("ibal.search.recents", JSON.stringify(next)); } catch { /* private mode */ }
+      return next;
+    });
+  };
 
   const query = q.trim().toLowerCase();
 
@@ -53,19 +70,22 @@ export default function SearchOverlay({ open, onClose }: { open: boolean; onClos
     return { courses, people, posts, lib, live, total: courses.length + people.length + posts.length + lib.length + live.length };
   }, [query]);
 
-  const recents = ["al-Mulk lesson 12", "morphology forms", "Zakāh case studies", "ḥifẓ partners"];
-
   return (
     <AnimatePresence>
       {open && (
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }} className="fixed inset-0 z-[80] overflow-y-auto">
-          <button className="absolute inset-0 bg-black/65 backdrop-blur-xl" onClick={onClose} aria-label="Close search" />
+          <button className="absolute inset-0 bg-black/65 backdrop-blur-xl" onClick={onClose} aria-label="Close search" tabIndex={-1} />
           <motion.div
+            ref={modalRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Search IBAL"
+            tabIndex={-1}
             initial={{ y: -24, opacity: 0, filter: "blur(10px)" }}
             animate={{ y: 0, opacity: 1, filter: "blur(0px)" }}
             exit={{ y: -16, opacity: 0, filter: "blur(6px)", transition: { duration: 0.22, ease: EASE.swift } }}
             transition={{ duration: DUR.glide, ease: EASE.rise }}
-            className="relative mx-auto mt-[12vh] w-full max-w-[640px] px-5 pb-16"
+            className="relative mx-auto mt-[12vh] w-full max-w-[640px] px-5 pb-16 outline-none"
           >
             <div className="glass glass--prism grain overflow-hidden rounded-[var(--r-xl)]">
               <div className="flex items-center gap-4 px-6 py-5">
@@ -74,7 +94,22 @@ export default function SearchOverlay({ open, onClose }: { open: boolean; onClos
                   autoFocus
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && query) {
+                      remember(q.trim());
+                      /* Enter on results opens the first hit — the way search should feel */
+                      const first = results?.courses[0] ?? null;
+                      if (results && results.total > 0) {
+                        onClose();
+                        if (first) go(`learn/course/${first.id}`);
+                        else if (results.people[0]) go(`social/profile/${results.people[0].id}`);
+                        else if (results.lib[0]) go(`library/reader/${results.lib[0].id}`);
+                        else go("social");
+                      }
+                    }
+                  }}
                   placeholder="Search lessons, halaqahs, people, the library…"
+                  aria-label="Search IBAL"
                   className="min-w-0 flex-1 bg-transparent text-[1rem] text-[var(--l-100)] outline-none placeholder:text-[var(--l-20)]"
                 />
                 <span className="mono hidden shrink-0 rounded-md border border-[var(--l-10)] px-2 py-1 text-[0.58rem] text-[var(--l-40)] sm:block">ESC</span>
@@ -86,11 +121,13 @@ export default function SearchOverlay({ open, onClose }: { open: boolean; onClos
                   <div className="px-3 pb-2 pt-1">
                     <span className="kicker !text-[0.6rem]">RECENT</span>
                     <div className="mt-3.5 flex flex-wrap gap-2">
-                      {recents.map((r) => (
-                        <button key={r} onClick={() => setQ(r)} className="glass glass--veil rounded-full px-4 py-2 text-[0.78rem] text-[var(--l-60)] transition-all duration-300 hover:text-[var(--l-100)]">
+                      {recents.length > 0 ? recents.map((r) => (
+                        <button key={r} onClick={() => setQ(r)} className="glass glass--veil flex min-h-[40px] items-center rounded-full px-4 text-[0.78rem] text-[var(--l-60)] transition-all duration-300 hover:text-[var(--l-100)]">
                           {r}
                         </button>
-                      ))}
+                      )) : (
+                        <span className="text-[0.82rem] text-[var(--l-20)]">Nothing searched yet — your questions will gather here, quietly.</span>
+                      )}
                     </div>
                     <div className="mt-7 flex items-center gap-3.5 rounded-[var(--r-md)] px-4 py-4" style={{ background: "linear-gradient(180deg, rgba(239,230,209,0.06), rgba(239,230,209,0.02))", boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.16)" }}>
                       <Sparkles size={15} color="var(--noor)" />
@@ -125,30 +162,30 @@ export default function SearchOverlay({ open, onClose }: { open: boolean; onClos
                   <div className="flex flex-col gap-1 py-1">
                     <G label="LESSONS & LIVE">
                       {results.courses.map((c) => (
-                        <Res key={c.id} icon={BookOpen} title={c.title} meta={`${c.category.toUpperCase()} · ${PEOPLE[c.teacher].name.toUpperCase()}`} onClick={() => { onClose(); go(`learn/course/${c.id}`); }} />
+                        <Res key={c.id} icon={BookOpen} title={c.title} meta={`${c.category.toUpperCase()} · ${PEOPLE[c.teacher]?.name?.toUpperCase() ?? ""}`} onClick={() => { remember(query); onClose(); go(`learn/course/${c.id}`); }} />
                       ))}
                       {results.live.map((l) => (
-                        <Res key={l.id} icon={Radio} title={l.title} meta={`${l.when.toUpperCase()} · ${l.registered.toUpperCase()}`} onClick={() => { onClose(); go("live"); }} />
+                        <Res key={l.id} icon={Radio} title={l.title} meta={`${l.when.toUpperCase()} · ${l.registered.toUpperCase()}`} onClick={() => { remember(query); onClose(); go("live"); }} />
                       ))}
                     </G>
                     {results.people.length > 0 && (
                       <G label="PEOPLE">
                         {results.people.map((p) => (
-                          <Res key={p.id} avatar={p.initials} title={p.name} meta={p.title.toUpperCase()} onClick={() => { onClose(); go(`social/profile/${p.id}`); }} />
+                          <Res key={p.id} avatar={p.initials} title={p.name} meta={p.title.toUpperCase()} onClick={() => { remember(query); onClose(); go(`social/profile/${p.id}`); }} />
                         ))}
                       </G>
                     )}
                     {results.lib.length > 0 && (
                       <G label="LIBRARY">
                         {results.lib.map((l) => (
-                          <Res key={l.id} icon={l.kind === "Audio" ? Headphones : FileText} title={l.title} meta={`${l.kind.toUpperCase()} · ${l.meta.toUpperCase()}`} onClick={() => { onClose(); go("library"); }} />
+                          <Res key={l.id} icon={l.kind === "Audio" ? Headphones : FileText} title={l.title} meta={`${l.kind.toUpperCase()} · ${l.meta.toUpperCase()}`} onClick={() => { remember(query); onClose(); go(`library/reader/${l.id}`); }} />
                         ))}
                       </G>
                     )}
                     {results.posts.length > 0 && (
                       <G label="POSTS">
                         {results.posts.map((p) => (
-                          <Res key={p.id} avatar={PEOPLE[p.author]?.initials} title={p.body.slice(0, 64) + "…"} meta={`@${(PEOPLE[p.author]?.name ?? "").toUpperCase()}`} onClick={() => { onClose(); go("social"); }} />
+                          <Res key={p.id} avatar={PEOPLE[p.author]?.initials} title={p.body.slice(0, 64) + "…"} meta={`@${(PEOPLE[p.author]?.name ?? "").toUpperCase()}`} onClick={() => { remember(query); onClose(); go("social"); }} />
                         ))}
                       </G>
                     )}
@@ -167,7 +204,7 @@ export default function SearchOverlay({ open, onClose }: { open: boolean; onClos
 }
 
 function NoorDotMini() {
-  return <span className="anim-breathe inline-block h-2 w-2 rounded-full" style={{ background: "radial-gradient(circle at 35% 30%, #ffffff, #efe6d1 55%, rgba(217,198,155,0.6) 100%)", boxShadow: "0 0 10px 1px rgba(239,230,209,0.55)" }} />;
+  return <NoorDot size={8} />;
 }
 
 function G({ label, children }: { label: string; children: React.ReactNode }) {
@@ -189,7 +226,7 @@ function Res({
   onClick: () => void;
 }) {
   return (
-    <button onClick={onClick} className="group flex w-full items-center gap-4 rounded-[var(--r-sm)] px-4 py-3 text-left transition-colors duration-300 hover:bg-[rgba(255,255,255,0.05)]">
+    <button onClick={onClick} className="group flex min-h-[52px] w-full items-center gap-4 rounded-[var(--r-sm)] px-4 py-3 text-left transition-colors duration-300 hover:bg-[rgba(255,255,255,0.05)]">
       {avatar ? <Avatar initials={avatar} size={34} /> : Icon ? (
         <span className="glass glass--veil flex h-9 w-9 items-center justify-center rounded-full">
           <Icon size={14} strokeWidth={1.6} color="var(--l-80)" />
@@ -197,7 +234,7 @@ function Res({
       ) : null}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[0.86rem] text-[var(--l-100)]">{title}</span>
-        <span className="mono mt-0.5 block truncate text-[0.56rem] tracking-[0.16em] text-[var(--l-20)]">{meta}</span>
+        <span className="mono mt-0.5 block truncate text-[0.56rem] tracking-[0.16em] text-[var(--l-40)]">{meta}</span>
       </span>
     </button>
   );
@@ -206,10 +243,19 @@ function Res({
 /* ---- NOTIFICATION CENTER ------------------------------------- */
 
 export function NotificationsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { notifsRead, markNotifsRead, go } = useIBAL();
+  const { notifsRead, markNotifsRead, go, setNoorOpen } = useIBAL();
 
   const ICONS: Record<string, typeof Bell> = {
     noor: Sparkles, live: Radio, social: MessageCircle, learn: Bell,
+  };
+
+  /* a notification knows where it lives */
+  const openNotif = (kind: string) => {
+    onClose();
+    if (kind === "noor") setNoorOpen(true);
+    else if (kind === "live") go("live");
+    else if (kind === "learn") go("learn");
+    else go("social");
   };
 
   return (
@@ -217,7 +263,7 @@ export function NotificationsSheet({ open, onClose }: { open: boolean; onClose: 
       <div className="mb-4 flex items-center justify-between">
         <span className="kicker !text-[0.58rem]">TODAY</span>
         {!notifsRead && (
-          <button onClick={() => markNotifsRead()} className="mono flex items-center gap-2 text-[0.6rem] tracking-[0.14em] text-[var(--l-40)] transition-colors hover:text-[var(--noor)]">
+          <button onClick={() => markNotifsRead()} className="mono flex min-h-[40px] items-center gap-2 text-[0.6rem] tracking-[0.14em] text-[var(--l-40)] transition-colors hover:text-[var(--noor)]">
             <CheckCheck size={12} /> MARK ALL READ
           </button>
         )}
@@ -232,7 +278,7 @@ export function NotificationsSheet({ open, onClose }: { open: boolean; onClose: 
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: i * 0.05, duration: DUR.glide, ease: EASE.rise }}
-              onClick={() => { onClose(); go(n.kind === "live" ? "live" : n.kind === "learn" ? "profile" : "social"); }}
+              onClick={() => openNotif(n.kind)}
               className="group flex items-start gap-4 rounded-[var(--r-md)] px-4 py-4 text-left transition-colors duration-300 hover:bg-[rgba(255,255,255,0.045)]"
               style={{
                 boxShadow: "inset 0 0 0 1px var(--l-06)",
