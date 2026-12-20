@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, ArrowRight, Check, GraduationCap, Landmark, PenLine, Sparkles, User } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, GraduationCap, Landmark, PenLine, Sparkles, User as UserIcon } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL, type Role, type User } from "@/lib/store";
 import NoorOrb, { NoorDot } from "@/components/noor/NoorOrb";
@@ -138,11 +138,11 @@ export default function EntryFlow() {
               <h1 className="serif text-[length:var(--t-h2)] text-[var(--l-100)]">How will IBAL serve you?</h1>
               <div className="mt-9 grid gap-3.5 sm:grid-cols-2">
                 {([
-                  { id: "student", icon: User, label: "Student", note: "Courses, halaqahs, a companion" },
+                  { id: "student", icon: UserIcon, label: "Student", note: "Courses, halaqahs, a companion" },
                   { id: "teacher", icon: GraduationCap, label: "Teacher", note: "A classroom held in light" },
                   { id: "creator", icon: PenLine, label: "Creator", note: "Knowledge worth sharing" },
                   { id: "institution", icon: Landmark, label: "Institution", note: "A whole academy, hosted" },
-                ] as { id: Role; icon: typeof User; label: string; note: string }[]).map((r) => (
+                ] as { id: Role; icon: React.ComponentType<{ size?: number; strokeWidth?: number; color?: string }>; label: string; note: string }[]).map((r) => (
                   <button
                     key={r.id}
                     onClick={() => setRole(r.id)}

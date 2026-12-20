@@ -5,8 +5,8 @@ import { motion } from "framer-motion";
 import { BadgeCheck, Bookmark, Check, Heart, MessageCircle, MoreHorizontal, Music2, Send, Share2 } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
-import { Avatar } from "@/components/ui/controls";
-import { Chip, Sheet } from "@/components/app/kit";
+import { Avatar, Chip } from "@/components/ui/controls";
+import { Sheet } from "@/components/app/kit";
 import { COMMENTS, PEOPLE, type Post } from "@/lib/data";
 
 /* ============================================================

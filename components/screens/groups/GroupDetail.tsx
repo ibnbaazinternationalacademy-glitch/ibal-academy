@@ -5,7 +5,7 @@ import { motion } from "framer-motion";
 import { Calendar, FileText, Pin, ShieldCheck, Users } from "lucide-react";
 import { DUR, EASE } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
-import { GROUP_EVENTS, GROUP_RESOURCES, GROUP_THREADS, PEOPLE } from "@/lib/data";
+import { GROUPS, GROUP_EVENTS, GROUP_RESOURCES, GROUP_THREADS, PEOPLE } from "@/lib/data";
 import { Avatar } from "@/components/ui/controls";
 import { BackButton, StatNum, Tabs } from "@/components/app/kit";
 

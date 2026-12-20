@@ -136,6 +136,7 @@ export default function CourseDetail({ id }: { id: string }) {
 
       {/* enroll / continue */}
       <div className="sticky bottom-24 z-30 lg:bottom-8">
+        <div className="pointer-events-none absolute inset-x-[-28px] bottom-[-20px] top-[-40px] bg-gradient-to-t from-[rgba(2,2,3,0.92)] via-[rgba(2,2,3,0.55)] to-transparent" aria-hidden />
         {isEnrolled ? (
           <div className="glass glass--prism rounded-[var(--r-lg)] p-5">
             <div className="mb-3 flex items-baseline justify-between">

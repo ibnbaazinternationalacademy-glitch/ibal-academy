@@ -552,6 +552,9 @@
   .inset-x-10 {
     inset-inline: calc(var(--spacing) * 10);
   }
+  .inset-x-\[-28px\] {
+    inset-inline: -28px;
+  }
   .inset-x-\[12\%\] {
     inset-inline: 12%;
   }
@@ -593,6 +596,9 @@
   }
   .top-6 {
     top: calc(var(--spacing) * 6);
+  }
+  .top-\[-40px\] {
+    top: -40px;
   }
   .top-\[10\%\] {
     top: 10%;
@@ -704,6 +710,9 @@
   }
   .bottom-28 {
     bottom: calc(var(--spacing) * 28);
+  }
+  .bottom-\[-20px\] {
+    bottom: -20px;
   }
   .left-0 {
     left: 0px;
@@ -1934,6 +1943,10 @@
     --tw-gradient-from: rgba(2,2,3,0.88);
     --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
   }
+  .from-\[rgba\(2\,2\,3\,0\.92\)\] {
+    --tw-gradient-from: rgba(2,2,3,0.92);
+    --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
+  }
   .from-black\/85 {
     --tw-gradient-from: color-mix(in srgb, #000 85%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
@@ -1947,6 +1960,11 @@
   }
   .via-\[rgba\(2\,2\,3\,0\.5\)\] {
     --tw-gradient-via: rgba(2,2,3,0.5);
+    --tw-gradient-via-stops: var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-via) var(--tw-gradient-via-position), var(--tw-gradient-to) var(--tw-gradient-to-position);
+    --tw-gradient-stops: var(--tw-gradient-via-stops);
+  }
+  .via-\[rgba\(2\,2\,3\,0\.55\)\] {
+    --tw-gradient-via: rgba(2,2,3,0.55);
     --tw-gradient-via-stops: var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-via) var(--tw-gradient-via-position), var(--tw-gradient-to) var(--tw-gradient-to-position);
     --tw-gradient-stops: var(--tw-gradient-via-stops);
   }

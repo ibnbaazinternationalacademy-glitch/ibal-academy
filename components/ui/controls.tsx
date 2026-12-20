@@ -15,30 +15,31 @@ type BtnProps = {
   variant?: "primary" | "noor" | "glass" | "ghost";
   size?: "md" | "sm";
   className?: string;
+  onClick?: () => void;
 };
 
-export function Button({ children, variant = "primary", size = "md", className = "" }: BtnProps) {
+export function Button({ children, variant = "primary", size = "md", className = "", onClick }: BtnProps) {
   const pad = size === "sm" ? "px-4.5 py-2 text-[0.78rem]" : "px-6 py-2.5 text-[0.86rem]";
   if (variant === "primary")
     return (
-      <button className={`luminous rounded-full bg-[var(--l-100)] font-medium text-black transition-all duration-300 hover:scale-[1.025] hover:shadow-[0_0_36px_-6px_rgba(239,230,209,0.55)] active:scale-[0.98] ${pad} ${className}`}>
+      <button onClick={onClick} className={`luminous rounded-full bg-[var(--l-100)] font-medium text-black transition-all duration-300 hover:scale-[1.025] hover:shadow-[0_0_36px_-6px_rgba(239,230,209,0.55)] active:scale-[0.98] ${pad} ${className}`}>
         {children}
       </button>
     );
   if (variant === "noor")
     return (
-      <button className={`rounded-full border border-[rgba(239,230,209,0.30)] font-medium text-[var(--noor)] transition-all duration-300 hover:bg-[rgba(239,230,209,0.10)] hover:shadow-[0_0_30px_-8px_rgba(239,230,209,0.45)] active:scale-[0.98] ${pad} ${className}`}>
+      <button onClick={onClick} className={`rounded-full border border-[rgba(239,230,209,0.30)] font-medium text-[var(--noor)] transition-all duration-300 hover:bg-[rgba(239,230,209,0.10)] hover:shadow-[0_0_30px_-8px_rgba(239,230,209,0.45)] active:scale-[0.98] ${pad} ${className}`}>
         {children}
       </button>
     );
   if (variant === "glass")
     return (
-      <button className={`glass glass--veil rounded-full font-medium text-[var(--l-100)] transition-all duration-300 hover:bg-[rgba(255,255,255,0.06)] active:scale-[0.98] ${pad} ${className}`}>
+      <button onClick={onClick} className={`glass glass--veil rounded-full font-medium text-[var(--l-100)] transition-all duration-300 hover:bg-[rgba(255,255,255,0.06)] active:scale-[0.98] ${pad} ${className}`}>
         {children}
       </button>
     );
   return (
-    <button className={`rounded-full font-medium text-[var(--l-60)] transition-all duration-300 hover:text-[var(--l-100)] active:scale-[0.98] ${pad} ${className}`}>
+    <button onClick={onClick} className={`rounded-full font-medium text-[var(--l-60)] transition-all duration-300 hover:text-[var(--l-100)] active:scale-[0.98] ${pad} ${className}`}>
       {children}
     </button>
   );

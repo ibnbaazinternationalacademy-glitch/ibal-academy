@@ -190,11 +190,11 @@ function Res({
 }) {
   return (
     <button onClick={onClick} className="group flex w-full items-center gap-4 rounded-[var(--r-sm)] px-4 py-3 text-left transition-colors duration-300 hover:bg-[rgba(255,255,255,0.05)]">
-      {avatar ? <Avatar initials={avatar} size={34} /> : (
+      {avatar ? <Avatar initials={avatar} size={34} /> : Icon ? (
         <span className="glass glass--veil flex h-9 w-9 items-center justify-center rounded-full">
           <Icon size={14} strokeWidth={1.6} color="var(--l-80)" />
         </span>
-      )}
+      ) : null}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[0.86rem] text-[var(--l-100)]">{title}</span>
         <span className="mono mt-0.5 block truncate text-[0.56rem] tracking-[0.16em] text-[var(--l-20)]">{meta}</span>

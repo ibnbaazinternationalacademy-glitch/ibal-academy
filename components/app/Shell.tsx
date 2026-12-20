@@ -32,7 +32,7 @@ const RAIL = [
 ];
 
 export default function Shell() {
-  const { route, go, user, setSearchOpen, notifsRead, setNoorOpen } = useIBAL();
+  const { route, go, user, searchOpen, setSearchOpen, notifsRead, setNoorOpen } = useIBAL();
   const [useDesk, setUseDesk] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
 

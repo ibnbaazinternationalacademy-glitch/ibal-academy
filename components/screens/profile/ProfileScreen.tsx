@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { motion } from "framer-motion";
 import { BadgeCheck, Settings, Sparkles } from "lucide-react";
 import { DUR, EASE } from "@/lib/motion";
