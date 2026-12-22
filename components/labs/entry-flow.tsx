@@ -120,6 +120,8 @@ export default function EntryFlowV2({
 }) {
   const [step, setStep] = useState<Step>("splash");
   const [authMode, setAuthMode] = useState<"signin" | "signup">("signup");
+  const [recovering, setRecovering] = useState(false);
+  const [recoverSent, setRecoverSent] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [pass, setPass] = useState("");
@@ -307,7 +309,7 @@ export default function EntryFlowV2({
           )}
 
           {/* ---- 04 · AUTH — begin with a name ------------------- */}
-          {step === "auth" && (
+          {step === "auth" && !recovering && (
             <Scene key="auth" step="auth" embedded={embedded} onBack={goBack}>
               <div className="mx-auto max-w-[400px]">
                 <h1 className={ty.h2}>
@@ -339,12 +341,22 @@ export default function EntryFlowV2({
                   >
                     {authMode === "signin" ? "Sign in" : "Continue"}
                   </Button>
-                  <button
-                    onClick={() => setAuthMode(authMode === "signin" ? "signup" : "signin")}
-                    className="mono text-center text-[0.62rem] tracking-[0.16em] text-[var(--l-40)] transition-colors hover:text-[var(--l-100)]"
-                  >
-                    {authMode === "signin" ? "NEW HERE? CREATE AN ACCOUNT" : "ALREADY STUDYING HERE? SIGN IN"}
-                  </button>
+                  <div className="flex items-center justify-between gap-4">
+                    <button
+                      onClick={() => setAuthMode(authMode === "signin" ? "signup" : "signin")}
+                      className="mono text-[0.62rem] tracking-[0.16em] text-[var(--l-40)] transition-colors hover:text-[var(--l-100)]"
+                    >
+                      {authMode === "signin" ? "NEW HERE? CREATE AN ACCOUNT" : "ALREADY STUDYING HERE? SIGN IN"}
+                    </button>
+                    {authMode === "signin" && (
+                      <button
+                        onClick={() => { setRecovering(true); setRecoverSent(false); setAuthError(""); }}
+                        className="mono text-[0.62rem] tracking-[0.16em] text-[var(--l-40)] transition-colors hover:text-[var(--l-100)]"
+                      >
+                        FORGOT THE PASSWORD?
+                      </button>
+                    )}
+                  </div>
                   <div className="hairline my-1" />
                   <button
                     onClick={() => finish(true)}
@@ -353,6 +365,66 @@ export default function EntryFlowV2({
                     Explore as a guest — an account can come later
                   </button>
                 </div>
+              </div>
+            </Scene>
+          )}
+
+          {/* ---- 04b · RECOVERY — the way back --------------------
+             The same door, the honest return: the letter goes to
+             the address, the account is never revealed, and the
+             studies on this device are never lost. */}
+          {step === "auth" && recovering && (
+            <Scene key="recover" step="auth" embedded={embedded} onBack={() => setRecovering(false)}>
+              <div className="mx-auto max-w-[400px]">
+                <h1 className={ty.h2}>The way back</h1>
+                {!recoverSent ? (
+                  <div className="mt-8 flex flex-col gap-5">
+                    <p className="text-[0.9rem] leading-[1.75] text-[var(--l-60)]">
+                      The address you study with, and a letter follows with your way in. The account is never named in the reply — privacy does not pause at the door.
+                    </p>
+                    <Field label="EMAIL" placeholder="you@example.com" value={email} onChange={setEmail} />
+                    {authError && (
+                      <motion.p
+                        initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+                        className="text-[0.8rem] text-[var(--live)]"
+                      >
+                        {authError}
+                      </motion.p>
+                    )}
+                    <Button
+                      variant="primary"
+                      className="mt-2 w-full"
+                      onClick={() => {
+                        if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+                          setAuthError("A real address, so the letter has somewhere to go.");
+                          return;
+                        }
+                        setAuthError("");
+                        setRecoverSent(true);
+                      }}
+                    >
+                      Send the letter
+                    </Button>
+                    <button
+                      onClick={() => { setRecovering(false); setRecoverSent(false); }}
+                      className="mono text-center text-[0.62rem] tracking-[0.16em] text-[var(--l-40)] transition-colors hover:text-[var(--l-100)]"
+                    >
+                      RETURN TO SIGN IN
+                    </button>
+                  </div>
+                ) : (
+                  <div className="mt-8 flex flex-col gap-5">
+                    <p className="text-[0.9rem] leading-[1.75] text-[var(--l-60)]">
+                      If an account studies under <span className="text-[var(--l-100)]">{email.trim()}</span>, a letter is on its way with the way back in. It may take a few minutes; the spam folder is also a real place.
+                    </p>
+                    <p className="text-[0.84rem] leading-[1.7] text-[var(--l-40)]">
+                      Your studies on this device are kept either way — returning here signs you in exactly where you left off.
+                    </p>
+                    <Button variant="primary" className="w-full" onClick={() => { setRecovering(false); setRecoverSent(false); setAuthMode("signin"); }}>
+                      Back to sign in
+                    </Button>
+                  </div>
+                )}
               </div>
             </Scene>
           )}

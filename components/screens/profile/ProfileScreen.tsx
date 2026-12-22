@@ -9,7 +9,7 @@ import {
 import { DUR, EASE } from "@/lib/motion";
 import { useIBAL, type Role } from "@/lib/store";
 import { can } from "@/lib/roles";
-import { ACHIEVEMENTS, CERTIFICATES, LIBRARY, MULK_LESSONS, POSTS } from "@/lib/data";
+import { ACHIEVEMENTS, CERTIFICATES, CIRCLE_WEEK, LIBRARY, MULK_LESSONS, PEOPLE, POSTS } from "@/lib/data";
 import { NUR_LEVELS, levelFor, nurFrom } from "@/lib/progress";
 import { Avatar } from "@/components/ui/controls";
 import { BackButton, EmptyState, LightBar, Ring, Sheet, StatNum, Tabs } from "@/components/app/kit";
@@ -44,7 +44,7 @@ const ACH_ICONS: Record<string, React.ComponentType<{ size?: number; color?: str
 };
 
 export default function ProfileScreen() {
-  const { user, go, saved, likes, follows, enrolled, myPosts, toast, streak } = useIBAL();
+  const { user, go, saved, likes, follows, enrolled, myPosts, toast, streak, activityDays } = useIBAL();
   const [tab, setTab] = useState("Achievements");
   const [certOpen, setCertOpen] = useState<(typeof CERTIFICATES)[number] | null>(null);
   const [cardSpec, setCardSpec] = useState<ShareSpec | null>(null);
@@ -74,6 +74,59 @@ export default function ProfileScreen() {
     following: friendsCount,
   });
   const prog = levelFor(nur);
+
+  /* ---- the record of days — real per-day minutes, the only source ---- */
+  const heatColor = (level: number, max: number) =>
+    level === 0 ? "var(--l-06)"
+      : `color-mix(in srgb, var(--noor) ${Math.round((level / max) * 82 + 12)}%, var(--s-2))`;
+
+  const heatmapWeeks = (() => {
+    const weeks: { label: string; level: number; color: string }[][] = [];
+    const today = new Date();
+    const start = new Date(today.getTime() - (18 * 7 - 1) * 86400000);
+    /* align the grid so every column is a full week (Mon..Sun) */
+    while (start.getDay() !== 1) start.setDate(start.getDate() - 1);
+    const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    for (let w = 0; w < 18; w++) {
+      const week: { label: string; level: number; color: string }[] = [];
+      for (let d = 0; d < 7; d++) {
+        const cur = new Date(start.getTime() + (w * 7 + d) * 86400000);
+        const future = cur.getTime() > today.getTime();
+        const min = future ? 0 : activityDays[key(cur)] ?? 0;
+        const level = future ? -1 : min === 0 ? 0 : min < 15 ? 1 : min < 30 ? 2 : min < 45 ? 3 : 4;
+        week.push({
+          label: future ? "" : `${cur.toLocaleDateString("en", { month: "short", day: "numeric" })} — ${min} min`,
+          level: Math.max(0, level),
+          color: future ? "transparent" : heatColor(Math.max(0, level), 4),
+        });
+      }
+      weeks.push(week);
+    }
+    return weeks;
+  })();
+  const weekMinutes = (() => {
+    const today = new Date();
+    const mon = new Date(today.getTime() - ((today.getDay() + 6) % 7) * 86400000);
+    let sum = 0;
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(mon.getTime() + i * 86400000);
+      if (d.getTime() > today.getTime()) break;
+      const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      sum += activityDays[k] ?? 0;
+    }
+    return sum;
+  })();
+  const activeDaysCount = Object.keys(activityDays).length;
+
+  /* ---- the circle's light — your row computed, the world's rows given ---- */
+  const board = (() => {
+    const mine = { id: "me", minutes: weekMinutes, me: true };
+    const rows = [
+      ...CIRCLE_WEEK.map((c) => ({ ...c, me: false, initials: PEOPLE[c.id]?.initials ?? "·", name: PEOPLE[c.id]?.name ?? c.id })),
+      { ...mine, initials: user?.initials ?? "IB", name: user?.name ?? "You" },
+    ];
+    return rows.sort((a, b) => b.minutes - a.minutes);
+  })();
 
   /* the teacher's desk — a real teacher's surface, not a reskinned student.
      The capability decides, not a role string. */
@@ -232,6 +285,87 @@ export default function ProfileScreen() {
           </div>
         </motion.section>
       )}
+
+      {/* ---- the record of days — the heatmap is earned, never invented ---- */}
+      <motion.section
+        initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: DUR.rise, ease: EASE.rise }}
+        className="glass grain rounded-[var(--r-xl)] p-6.5"
+        aria-label="The record of days"
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
+          <div>
+            <span className="kicker !text-[0.6rem]">THE RECORD OF DAYS</span>
+            <h2 className="serif mt-2 text-[1.4rem] text-[var(--l-100)]">Eighteen weeks, kept in light</h2>
+          </div>
+          <p className="mono text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">
+            {weekMinutes} MIN THIS WEEK · {activeDaysCount} DAYS STUDIED
+          </p>
+        </div>
+        <div className="mt-5 overflow-x-auto pb-1">
+          <div className="flex gap-[3px]" role="img" aria-label={`Study activity for the last eighteen weeks, ${activeDaysCount} active days`}>
+            {heatmapWeeks.map((week, wi) => (
+              <div key={wi} className="flex flex-col gap-[3px]">
+                {week.map((d, di) => (
+                  <span
+                    key={di}
+                    title={d.label}
+                    className="h-[11px] w-[11px] rounded-[3px] transition-colors duration-300"
+                    style={{ background: d.color, boxShadow: d.level >= 3 ? "0 0 6px var(--noor-glow)" : "none" }}
+                  />
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="mt-3 flex items-center justify-between">
+          <p className="mono text-[0.5rem] tracking-[0.14em] text-[var(--l-20)]">18 WEEKS AGO</p>
+          <div className="flex items-center gap-1.5" aria-hidden>
+            <span className="mono text-[0.5rem] tracking-[0.14em] text-[var(--l-20)]">LESS</span>
+            {[0, 1, 2, 3, 4].map((lv) => (
+              <span key={lv} className="h-[10px] w-[10px] rounded-[3px]" style={{ background: heatColor(lv, 4) }} />
+            ))}
+            <span className="mono text-[0.5rem] tracking-[0.14em] text-[var(--l-20)]">MORE</span>
+          </div>
+          <p className="mono text-[0.5rem] tracking-[0.14em] text-[var(--l-20)]">TODAY</p>
+        </div>
+      </motion.section>
+
+      {/* ---- the circle's light — the class board, your row earned ---- */}
+      <motion.section
+        initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: DUR.rise, ease: EASE.rise }}
+        className="glass grain rounded-[var(--r-xl)] p-6.5"
+        aria-label="The circle's light — this week's board"
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
+          <div>
+            <span className="kicker !text-[0.6rem]">THE CIRCLE&apos;S LIGHT</span>
+            <h2 className="serif mt-2 text-[1.4rem] text-[var(--l-100)]">Cohort 7 — this week</h2>
+          </div>
+          <p className="mono text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">MINUTES · MONDAY TO NOW</p>
+        </div>
+        <ol className="mt-4 flex flex-col gap-1">
+          {board.map((row, i) => (
+            <li
+              key={row.id}
+              className={`flex items-center gap-3.5 rounded-[var(--r-sm)] px-3.5 py-2.5 ${row.me ? "glow-warm" : ""}`}
+              style={{ background: row.me ? "rgba(239,230,209,0.07)" : "transparent", boxShadow: row.me ? "inset 0 0 0 1px rgba(239,230,209,0.22)" : "none" }}
+            >
+              <span className="mono w-6 shrink-0 text-right text-[0.72rem]" style={{ color: i < 3 ? "var(--noor-deep)" : "var(--l-20)" }}>{i + 1}</span>
+              <Avatar initials={row.initials} size={30} tone={row.me ? "noor" : "default"} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[0.86rem] font-medium text-[var(--l-100)]">
+                  {row.name}{row.me ? " — you" : ""}
+                </span>
+                {i === 0 && <span className="mono text-[0.5rem] tracking-[0.14em] text-[var(--noor-deep)]">FIRST LIGHT OF THE WEEK</span>}
+              </span>
+              <span className="mono shrink-0 text-[0.72rem] text-[var(--l-60)]">{row.minutes} MIN</span>
+            </li>
+          ))}
+        </ol>
+        <p className="mono mt-3 text-[0.5rem] tracking-[0.14em] text-[var(--l-20)]">
+          YOUR ROW IS YOUR OWN RECORD — NO ONE ELSE&apos;S NUMBER IS EDITED TO PLACE YOU
+        </p>
+      </motion.section>
 
       <Tabs id="profile" items={["Achievements", "Certificates", "Saved", "Posts"]} value={tab} onChange={setTab} />
 

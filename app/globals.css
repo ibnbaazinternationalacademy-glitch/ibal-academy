@@ -74,6 +74,64 @@
   --dur-glide: 0.34s;
   --dur-rise: 0.55s;
   --dur-cinematic: 0.85s;
+
+  /* ---- GLASS TOKENS · the material itself is themeable ------------
+     Every glass literal in this sheet maps 1:1 to a token, so a
+     theme re-lights the same material instead of replacing it. */
+  --glass-fill-a: rgba(255,255,255,0.045);
+  --glass-fill-b: rgba(255,255,255,0.016);
+  --glass-fill-c: rgba(255,255,255,0.028);
+  --veil-fill-a: rgba(255,255,255,0.028);
+  --veil-fill-b: rgba(255,255,255,0.010);
+  --prism-fill-a: rgba(255,255,255,0.07);
+  --prism-fill-b: rgba(255,255,255,0.022);
+  --prism-fill-c: rgba(255,255,255,0.040);
+  --edge-a: rgba(255,255,255,0.30);
+  --edge-b: rgba(255,255,255,0.07);
+  --edge-c: rgba(255,255,255,0.03);
+  --edge-d: rgba(255,255,255,0.10);
+  --edge-veil-a: rgba(255,255,255,0.16);
+  --edge-veil-b: rgba(255,255,255,0.04);
+  --edge-veil-c: rgba(255,255,255,0.06);
+  --edge-prism-a: rgba(255,255,255,0.42);
+  --edge-prism-b: rgba(255,255,255,0.10);
+  --edge-prism-c: rgba(255,255,255,0.04);
+  --edge-prism-d: rgba(255,255,255,0.14);
+  --glass-inset: rgba(255, 255, 255, 0.05);
+  --glass-inset-deep: rgba(255, 255, 255, 0.04);
+  --glass-drop: rgba(0, 0, 0, 0.85);
+  --prism-inset: rgba(255, 255, 255, 0.08);
+  --prism-under: rgba(239, 230, 209, 0.05);
+  --prism-drop: rgba(0, 0, 0, 0.9);
+  --hairline: rgba(255,255,255,0.14);
+  --hairline-v: rgba(255,255,255,0.12);
+  --scroll-thumb: rgba(255, 255, 255, 0.10);
+  --scroll-thumb-hover: rgba(255, 255, 255, 0.18);
+  --scroll-bar: rgba(255, 255, 255, 0.14);
+  --glow-ring: rgba(239, 230, 209, 0.28);
+  --glow-near: rgba(239, 230, 209, 0.22);
+  --glow-far: rgba(239, 230, 209, 0.16);
+  --text-glow: rgba(239, 230, 209, 0.35);
+  --luminous-a: rgba(239, 230, 209, 0.30);
+  --luminous-b: rgba(239, 230, 209, 0.05);
+  --focus-ring: rgba(239, 230, 209, 0.6);
+
+  /* ---- MESSAGE BUBBLES · readability is law ------------------------
+     A message is a solid surface, never a ghost. Ink and surface
+     are a pair, themed together — the light family re-cuts both. */
+  --bubble-mine: linear-gradient(180deg, rgba(239,230,209,0.22), rgba(239,230,209,0.15));
+  --bubble-mine-border: rgba(239,230,209,0.34);
+  --bubble-mine-ink: rgba(244,241,234,0.97);
+  --bubble-theirs: rgba(255,255,255,0.10);
+  --bubble-theirs-border: rgba(255,255,255,0.13);
+  --bubble-theirs-ink: rgba(244,241,234,0.97);
+  --bubble-noor: rgba(183,169,216,0.17);
+  --bubble-noor-border: rgba(183,169,216,0.42);
+  --bubble-noor-ink: rgba(228,222,246,0.96);
+  --bubble-note: rgba(183,169,216,0.10);
+  --bubble-note-ink: rgba(226,222,244,0.9);
+  --bubble-choice-ink: rgba(244,241,234,0.95);
+  --thread-head-scrim: linear-gradient(180deg, rgba(2,2,3,0.92) 40%, rgba(2,2,3,0.55) 80%, transparent);
 }
 
 /* ============================================================
@@ -101,23 +159,23 @@ body {
 
 /* focus — a measured ring of light, shaped to the element it rests on */
 :focus-visible {
-  outline: 2px solid rgba(239, 230, 209, 0.6);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
 ::-webkit-scrollbar { width: 9px; height: 9px; }
 ::-webkit-scrollbar-track { background: var(--s-abyss); }
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.10);
+  background: var(--scroll-thumb);
   border-radius: 99px;
   border: 2px solid var(--s-abyss);
 }
-::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.18); }
+::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); }
 
 @supports not selector(::-webkit-scrollbar) {
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+    scrollbar-color: var(--scroll-bar) transparent;
   }
 }
 
@@ -150,13 +208,13 @@ body {
 .glass {
   position: relative;
   border-radius: var(--r-md);
-  background: linear-gradient(180deg, rgba(255,255,255,0.045), rgba(255,255,255,0.016) 55%, rgba(255,255,255,0.028));
+  background: linear-gradient(180deg, var(--glass-fill-a), var(--glass-fill-b) 55%, var(--glass-fill-c));
   backdrop-filter: blur(22px) saturate(1.25);
   -webkit-backdrop-filter: blur(22px) saturate(1.25);
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.05) inset,
-    0 -20px 60px -30px rgba(255, 255, 255, 0.04) inset,
-    0 24px 70px -32px rgba(0, 0, 0, 0.85);
+    0 1px 0 var(--glass-inset) inset,
+    0 -20px 60px -30px var(--glass-inset-deep) inset,
+    0 24px 70px -32px var(--glass-drop);
 }
 
 /* edge light — a 1px rim, brightest where light would strike the top */
@@ -166,7 +224,7 @@ body {
   inset: 0;
   border-radius: inherit;
   padding: 1px;
-  background: linear-gradient(180deg, rgba(255,255,255,0.30), rgba(255,255,255,0.07) 34%, rgba(255,255,255,0.03) 70%, rgba(255,255,255,0.10));
+  background: linear-gradient(180deg, var(--edge-a), var(--edge-b) 34%, var(--edge-c) 70%, var(--edge-d));
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
@@ -175,25 +233,25 @@ body {
 }
 
 .glass--veil {
-  background: linear-gradient(180deg, rgba(255,255,255,0.028), rgba(255,255,255,0.010));
+  background: linear-gradient(180deg, var(--veil-fill-a), var(--veil-fill-b));
   backdrop-filter: blur(14px) saturate(1.15);
   -webkit-backdrop-filter: blur(14px) saturate(1.15);
 }
 .glass--veil::before {
-  background: linear-gradient(180deg, rgba(255,255,255,0.16), rgba(255,255,255,0.04) 40%, rgba(255,255,255,0.06));
+  background: linear-gradient(180deg, var(--edge-veil-a), var(--edge-veil-b) 40%, var(--edge-veil-c));
 }
 
 .glass--prism {
-  background: linear-gradient(180deg, rgba(255,255,255,0.07), rgba(255,255,255,0.022) 55%, rgba(255,255,255,0.040));
+  background: linear-gradient(180deg, var(--prism-fill-a), var(--prism-fill-b) 55%, var(--prism-fill-c));
   backdrop-filter: blur(34px) saturate(1.35);
   -webkit-backdrop-filter: blur(34px) saturate(1.35);
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.08) inset,
-    0 -24px 70px -28px rgba(239, 230, 209, 0.05) inset,
-    0 30px 90px -30px rgba(0, 0, 0, 0.9);
+    0 1px 0 var(--prism-inset) inset,
+    0 -24px 70px -28px var(--prism-under) inset,
+    0 30px 90px -30px var(--prism-drop);
 }
 .glass--prism::before {
-  background: linear-gradient(180deg, rgba(255,255,255,0.42), rgba(255,255,255,0.10) 36%, rgba(255,255,255,0.04) 68%, rgba(255,255,255,0.14));
+  background: linear-gradient(180deg, var(--edge-prism-a), var(--edge-prism-b) 36%, var(--edge-prism-c) 68%, var(--edge-prism-d));
 }
 
 /* internal material grain — light needs a surface to rest on */
@@ -215,12 +273,12 @@ body {
 /* hairline — a rule that fades at both ends, like light running out */
 .hairline {
   height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.14) 18%, rgba(255,255,255,0.14) 82%, transparent);
+  background: linear-gradient(90deg, transparent, var(--hairline) 18%, var(--hairline) 82%, transparent);
 }
 
 .hairline-v {
   width: 1px;
-  background: linear-gradient(180deg, transparent, rgba(255,255,255,0.12), transparent);
+  background: linear-gradient(180deg, transparent, var(--hairline-v), transparent);
 }
 
 /* ambient field — the environment a component lives in */
@@ -239,13 +297,13 @@ body {
 /* warm focus glow — used when something is active / selected */
 .glow-warm {
   box-shadow:
-    0 0 0 1px rgba(239, 230, 209, 0.28),
-    0 0 34px -6px rgba(239, 230, 209, 0.22),
-    0 0 90px -18px rgba(239, 230, 209, 0.16);
+    0 0 0 1px var(--glow-ring),
+    0 0 34px -6px var(--glow-near),
+    0 0 90px -18px var(--glow-far);
 }
 
 .text-glow {
-  text-shadow: 0 0 26px rgba(239, 230, 209, 0.35);
+  text-shadow: 0 0 26px var(--text-glow);
 }
 
 /* luminous fill — the "light rises" hover response */
@@ -259,7 +317,7 @@ body {
   inset: 0;
   opacity: 0;
   transition: opacity 0.5s var(--ease-glide);
-  background: radial-gradient(120% 130% at 50% -12%, rgba(239, 230, 209, 0.30), rgba(239, 230, 209, 0.05) 55%, transparent 75%);
+  background: radial-gradient(120% 130% at 50% -12%, var(--luminous-a), var(--luminous-b) 55%, transparent 75%);
   pointer-events: none;
 }
 .luminous:hover::after { opacity: 1; }
@@ -370,3 +428,374 @@ body {
   }
   html { scroll-behavior: auto; }
 }
+
+/* ============================================================
+   THEMES — "Light temperatures" · v1.1
+   A theme is not a reskin. It re-lights the same material:
+   the strata, the light scale, the accent, the glass —
+   the structure, type and motion never change.
+
+   Dark family  : oled · gold · royal · emerald · ocean · sunset
+   Light family : light · pure · paper
+   System       : follows the hour and the device's own preference
+
+   Every theme preserves the same law: text is never below
+   40% of the light scale for readable copy, and the accent
+   holds ≥4.5:1 against its strata for the copy it carries.
+   ============================================================ */
+
+/* ---- NOOR GOLD — the accent deepened; dark stays --------------- */
+[data-theme="gold"] {
+  color-scheme: dark;
+  --noor: #f5dfae;
+  --noor-deep: #e2c37c;
+  --noor-glow: rgba(245, 223, 174, 0.16);
+  --prism-under: rgba(245, 223, 174, 0.06);
+  --glow-ring: rgba(245, 223, 174, 0.30);
+  --glow-near: rgba(245, 223, 174, 0.24);
+  --glow-far: rgba(245, 223, 174, 0.17);
+  --text-glow: rgba(245, 223, 174, 0.38);
+  --luminous-a: rgba(245, 223, 174, 0.32);
+  --luminous-b: rgba(245, 223, 174, 0.05);
+  --focus-ring: rgba(245, 223, 174, 0.62);
+  --s-3: #0d0c08;
+  --s-4: #14130c;
+  --s-5: #1c1a10;
+}
+
+/* ---- ROYAL PURPLE — dusk strata, amethyst accent --------------- */
+[data-theme="royal"] {
+  color-scheme: dark;
+  --s-void: #030106;
+  --s-abyss: #050208;
+  --s-1: #0a0612;
+  --s-2: #100a1c;
+  --s-3: #160e26;
+  --s-4: #1e1433;
+  --s-5: #2a1c46;
+  --noor: #d8c6ef;
+  --noor-deep: #b39ade;
+  --noor-glow: rgba(216, 198, 239, 0.15);
+  --aura-ice: #b7c6e8;
+  --aura-violet: #cdb8ea;
+  --glow-ring: rgba(216, 198, 239, 0.30);
+  --glow-near: rgba(216, 198, 239, 0.23);
+  --glow-far: rgba(216, 198, 239, 0.16);
+  --text-glow: rgba(216, 198, 239, 0.36);
+  --luminous-a: rgba(216, 198, 239, 0.30);
+  --luminous-b: rgba(216, 198, 239, 0.05);
+  --focus-ring: rgba(216, 198, 239, 0.62);
+  --prism-under: rgba(216, 198, 239, 0.06);
+}
+
+/* ---- EMERALD — deep garden darks, living green light ----------- */
+[data-theme="emerald"] {
+  color-scheme: dark;
+  --s-void: #010403;
+  --s-abyss: #020604;
+  --s-1: #050c09;
+  --s-2: #081310;
+  --s-3: #0c1a16;
+  --s-4: #122421;
+  --s-5: #1a332d;
+  --noor: #cfe8d2;
+  --noor-deep: #9cc9a6;
+  --noor-glow: rgba(207, 232, 210, 0.15);
+  --ok: #9db8a2;
+  --glow-ring: rgba(207, 232, 210, 0.30);
+  --glow-near: rgba(207, 232, 210, 0.23);
+  --glow-far: rgba(207, 232, 210, 0.16);
+  --text-glow: rgba(207, 232, 210, 0.36);
+  --luminous-a: rgba(207, 232, 210, 0.30);
+  --luminous-b: rgba(207, 232, 210, 0.05);
+  --focus-ring: rgba(207, 232, 210, 0.62);
+  --prism-under: rgba(207, 232, 210, 0.06);
+}
+
+/* ---- OCEAN BLUE — midnight water, moonlight accent ------------- */
+[data-theme="ocean"] {
+  color-scheme: dark;
+  --s-void: #010308;
+  --s-abyss: #02050a;
+  --s-1: #040a14;
+  --s-2: #071120;
+  --s-3: #0a1930;
+  --s-4: #0f2340;
+  --s-5: #16325a;
+  --noor: #d3e2f2;
+  --noor-deep: #a9c4e0;
+  --noor-glow: rgba(211, 226, 242, 0.15);
+  --aura-ice: #aac3d8;
+  --aura-violet: #9fb2e0;
+  --glow-ring: rgba(211, 226, 242, 0.30);
+  --glow-near: rgba(211, 226, 242, 0.23);
+  --glow-far: rgba(211, 226, 242, 0.16);
+  --text-glow: rgba(211, 226, 242, 0.36);
+  --luminous-a: rgba(211, 226, 242, 0.30);
+  --luminous-b: rgba(211, 226, 242, 0.05);
+  --focus-ring: rgba(211, 226, 242, 0.62);
+  --prism-under: rgba(211, 226, 242, 0.06);
+}
+
+/* ---- SUNSET — the hour before maghrib, ember strata ------------ */
+[data-theme="sunset"] {
+  color-scheme: dark;
+  --s-void: #040201;
+  --s-abyss: #060302;
+  --s-1: #0d0704;
+  --s-2: #140b06;
+  --s-3: #1c100a;
+  --s-4: #271710;
+  --s-5: #362015;
+  --noor: #f2ddc9;
+  --noor-deep: #e0b88e;
+  --noor-glow: rgba(242, 221, 201, 0.15);
+  --live: #e8926f;
+  --glow-ring: rgba(242, 221, 201, 0.30);
+  --glow-near: rgba(242, 221, 201, 0.23);
+  --glow-far: rgba(242, 221, 201, 0.16);
+  --text-glow: rgba(242, 221, 201, 0.36);
+  --luminous-a: rgba(242, 221, 201, 0.30);
+  --luminous-b: rgba(242, 221, 201, 0.05);
+  --focus-ring: rgba(242, 221, 201, 0.62);
+  --prism-under: rgba(242, 221, 201, 0.06);
+}
+
+/* ---- LIGHT MODE — soft neutral daylight ------------------------ */
+[data-theme="light"] {
+  color-scheme: light;
+  --s-void: #e9e9ec;
+  --s-abyss: #f3f3f5;
+  --s-1: #f7f7f8;
+  --s-2: #e7e7ea;
+  --s-3: #fafafb;
+  --s-4: #ffffff;
+  --s-5: #ffffff;
+  --l-100: rgba(16, 16, 22, 0.94);
+  --l-80: rgba(16, 16, 22, 0.78);
+  --l-60: rgba(16, 16, 22, 0.56);
+  --l-40: rgba(16, 16, 22, 0.40);
+  --l-20: rgba(16, 16, 22, 0.16);
+  --l-10: rgba(16, 16, 22, 0.10);
+  --l-06: rgba(16, 16, 22, 0.06);
+  --l-03: rgba(16, 16, 22, 0.032);
+  --noor: #8a6d2f;
+  --noor-deep: #6e5522;
+  --noor-glow: rgba(138, 109, 47, 0.14);
+  --live: #b0532f;
+  --ok: #4d7a56;
+  --warn: #8a6d2f;
+  --glass-fill-a: rgba(255,255,255,0.72);
+  --glass-fill-b: rgba(255,255,255,0.42);
+  --glass-fill-c: rgba(255,255,255,0.60);
+  --veil-fill-a: rgba(255,255,255,0.55);
+  --veil-fill-b: rgba(255,255,255,0.35);
+  --prism-fill-a: rgba(255,255,255,0.85);
+  --prism-fill-b: rgba(255,255,255,0.55);
+  --prism-fill-c: rgba(255,255,255,0.72);
+  --edge-a: rgba(255,255,255,0.95);
+  --edge-b: rgba(16,16,22,0.08);
+  --edge-c: rgba(16,16,22,0.05);
+  --edge-d: rgba(255,255,255,0.60);
+  --edge-veil-a: rgba(255,255,255,0.80);
+  --edge-veil-b: rgba(16,16,22,0.05);
+  --edge-veil-c: rgba(16,16,22,0.07);
+  --edge-prism-a: rgba(255,255,255,1);
+  --edge-prism-b: rgba(255,255,255,0.55);
+  --edge-prism-c: rgba(16,16,22,0.06);
+  --edge-prism-d: rgba(255,255,255,0.75);
+  --glass-inset: rgba(255, 255, 255, 0.90);
+  --glass-inset-deep: rgba(16, 16, 22, 0.045);
+  --glass-drop: rgba(20, 22, 34, 0.16);
+  --prism-inset: rgba(255, 255, 255, 0.95);
+  --prism-under: rgba(138, 109, 47, 0.05);
+  --prism-drop: rgba(20, 22, 34, 0.20);
+  --hairline: rgba(16,16,22,0.12);
+  --hairline-v: rgba(16,16,22,0.10);
+  --scroll-thumb: rgba(16, 16, 22, 0.16);
+  --scroll-thumb-hover: rgba(16, 16, 22, 0.26);
+  --scroll-bar: rgba(16, 16, 22, 0.20);
+  --glow-ring: rgba(138, 109, 47, 0.32);
+  --glow-near: rgba(138, 109, 47, 0.18);
+  --glow-far: rgba(138, 109, 47, 0.10);
+  --text-glow: rgba(138, 109, 47, 0.18);
+  --luminous-a: rgba(138, 109, 47, 0.14);
+  --luminous-b: rgba(138, 109, 47, 0.03);
+  --focus-ring: rgba(110, 85, 34, 0.72);
+  --bubble-mine: linear-gradient(180deg, rgba(138,109,47,0.16), rgba(138,109,47,0.10));
+  --bubble-mine-border: rgba(138,109,47,0.30);
+  --bubble-mine-ink: rgba(30,25,15,0.95);
+  --bubble-theirs: rgba(255,255,255,0.92);
+  --bubble-theirs-border: rgba(16,16,22,0.10);
+  --bubble-theirs-ink: rgba(16,16,22,0.93);
+  --bubble-noor: rgba(125,106,156,0.14);
+  --bubble-noor-border: rgba(125,106,156,0.35);
+  --bubble-noor-ink: rgba(48,40,66,0.95);
+  --bubble-note: rgba(125,106,156,0.10);
+  --bubble-note-ink: rgba(64,56,88,0.92);
+  --bubble-choice-ink: rgba(16,16,22,0.92);
+  --thread-head-scrim: linear-gradient(180deg, rgba(243,243,245,0.96) 40%, rgba(243,243,245,0.62) 80%, transparent);
+}
+
+/* ---- PURE WHITE — the canvas of print -------------------------- */
+[data-theme="pure"] {
+  color-scheme: light;
+  --s-void: #ececef;
+  --s-abyss: #ffffff;
+  --s-1: #fafafa;
+  --s-2: #ececee;
+  --s-3: #ffffff;
+  --s-4: #ffffff;
+  --s-5: #f4f4f6;
+  --l-100: rgba(10, 10, 12, 0.95);
+  --l-80: rgba(10, 10, 12, 0.80);
+  --l-60: rgba(10, 10, 12, 0.58);
+  --l-40: rgba(10, 10, 12, 0.42);
+  --l-20: rgba(10, 10, 12, 0.16);
+  --l-10: rgba(10, 10, 12, 0.10);
+  --l-06: rgba(10, 10, 12, 0.06);
+  --l-03: rgba(10, 10, 12, 0.032);
+  --noor: #55401c;
+  --noor-deep: #3f2f14;
+  --noor-glow: rgba(85, 64, 28, 0.12);
+  --live: #a34a28;
+  --ok: #436d4e;
+  --warn: #8a6d2f;
+  --glass-fill-a: rgba(255,255,255,0.80);
+  --glass-fill-b: rgba(255,255,255,0.55);
+  --glass-fill-c: rgba(255,255,255,0.70);
+  --veil-fill-a: rgba(255,255,255,0.62);
+  --veil-fill-b: rgba(255,255,255,0.42);
+  --prism-fill-a: rgba(255,255,255,0.92);
+  --prism-fill-b: rgba(255,255,255,0.62);
+  --prism-fill-c: rgba(255,255,255,0.78);
+  --edge-a: rgba(255,255,255,1);
+  --edge-b: rgba(10,10,12,0.07);
+  --edge-c: rgba(10,10,12,0.045);
+  --edge-d: rgba(255,255,255,0.70);
+  --edge-veil-a: rgba(255,255,255,0.85);
+  --edge-veil-b: rgba(10,10,12,0.045);
+  --edge-veil-c: rgba(10,10,12,0.06);
+  --edge-prism-a: rgba(255,255,255,1);
+  --edge-prism-b: rgba(255,255,255,0.60);
+  --edge-prism-c: rgba(10,10,12,0.055);
+  --edge-prism-d: rgba(255,255,255,0.80);
+  --glass-inset: rgba(255, 255, 255, 0.95);
+  --glass-inset-deep: rgba(10, 10, 12, 0.04);
+  --glass-drop: rgba(24, 26, 36, 0.13);
+  --prism-inset: rgba(255, 255, 255, 1);
+  --prism-under: rgba(85, 64, 28, 0.04);
+  --prism-drop: rgba(24, 26, 36, 0.16);
+  --hairline: rgba(10,10,12,0.10);
+  --hairline-v: rgba(10,10,12,0.09);
+  --scroll-thumb: rgba(10, 10, 12, 0.14);
+  --scroll-thumb-hover: rgba(10, 10, 12, 0.24);
+  --scroll-bar: rgba(10, 10, 12, 0.18);
+  --glow-ring: rgba(85, 64, 28, 0.30);
+  --glow-near: rgba(85, 64, 28, 0.16);
+  --glow-far: rgba(85, 64, 28, 0.09);
+  --text-glow: rgba(85, 64, 28, 0.14);
+  --luminous-a: rgba(85, 64, 28, 0.12);
+  --luminous-b: rgba(85, 64, 28, 0.02);
+  --focus-ring: rgba(63, 47, 20, 0.75);
+  --bubble-mine: linear-gradient(180deg, rgba(85,64,28,0.15), rgba(85,64,28,0.09));
+  --bubble-mine-border: rgba(85,64,28,0.28);
+  --bubble-mine-ink: rgba(22,20,14,0.95);
+  --bubble-theirs: rgba(255,255,255,0.95);
+  --bubble-theirs-border: rgba(10,10,12,0.09);
+  --bubble-theirs-ink: rgba(10,10,12,0.93);
+  --bubble-noor: rgba(125,106,156,0.13);
+  --bubble-noor-border: rgba(125,106,156,0.33);
+  --bubble-noor-ink: rgba(44,38,60,0.95);
+  --bubble-note: rgba(125,106,156,0.09);
+  --bubble-note-ink: rgba(58,52,78,0.92);
+  --bubble-choice-ink: rgba(10,10,12,0.92);
+  --thread-head-scrim: linear-gradient(180deg, rgba(255,255,255,0.97) 40%, rgba(255,255,255,0.65) 80%, transparent);
+}
+
+/* ---- WARM PAPER — cream, ink, the manuscript desk -------------- */
+[data-theme="paper"] {
+  color-scheme: light;
+  --s-void: #e7e0d2;
+  --s-abyss: #f4efe4;
+  --s-1: #f8f4ea;
+  --s-2: #e9e2d2;
+  --s-3: #fbf7ee;
+  --s-4: #fffcf4;
+  --s-5: #fffdf8;
+  --l-100: rgba(38, 30, 18, 0.95);
+  --l-80: rgba(38, 30, 18, 0.80);
+  --l-60: rgba(38, 30, 18, 0.58);
+  --l-40: rgba(38, 30, 18, 0.42);
+  --l-20: rgba(38, 30, 18, 0.18);
+  --l-10: rgba(38, 30, 18, 0.11);
+  --l-06: rgba(38, 30, 18, 0.065);
+  --l-03: rgba(38, 30, 18, 0.035);
+  --noor: #7c5f24;
+  --noor-deep: #63491b;
+  --noor-glow: rgba(124, 95, 36, 0.14);
+  --aura-ice: #5f7d8c;
+  --aura-violet: #7d6a9c;
+  --live: #a84f2b;
+  --ok: #52704f;
+  --warn: #8a6d2f;
+  --glass-fill-a: rgba(255,253,246,0.78);
+  --glass-fill-b: rgba(255,253,246,0.48);
+  --glass-fill-c: rgba(255,253,246,0.66);
+  --veil-fill-a: rgba(255,253,246,0.60);
+  --veil-fill-b: rgba(255,253,246,0.40);
+  --prism-fill-a: rgba(255,253,246,0.90);
+  --prism-fill-b: rgba(255,253,246,0.58);
+  --prism-fill-c: rgba(255,253,246,0.75);
+  --edge-a: rgba(255,253,246,1);
+  --edge-b: rgba(38,30,18,0.09);
+  --edge-c: rgba(38,30,18,0.055);
+  --edge-d: rgba(255,253,246,0.72);
+  --edge-veil-a: rgba(255,253,246,0.85);
+  --edge-veil-b: rgba(38,30,18,0.055);
+  --edge-veil-c: rgba(38,30,18,0.075);
+  --edge-prism-a: rgba(255,253,246,1);
+  --edge-prism-b: rgba(255,253,246,0.62);
+  --edge-prism-c: rgba(38,30,18,0.065);
+  --edge-prism-d: rgba(255,253,246,0.82);
+  --glass-inset: rgba(255, 253, 246, 0.95);
+  --glass-inset-deep: rgba(38, 30, 18, 0.05);
+  --glass-drop: rgba(52, 42, 24, 0.15);
+  --prism-inset: rgba(255, 253, 246, 1);
+  --prism-under: rgba(124, 95, 36, 0.05);
+  --prism-drop: rgba(52, 42, 24, 0.18);
+  --hairline: rgba(38,30,18,0.13);
+  --hairline-v: rgba(38,30,18,0.11);
+  --scroll-thumb: rgba(38, 30, 18, 0.17);
+  --scroll-thumb-hover: rgba(38, 30, 18, 0.27);
+  --scroll-bar: rgba(38, 30, 18, 0.20);
+  --glow-ring: rgba(124, 95, 36, 0.32);
+  --glow-near: rgba(124, 95, 36, 0.19);
+  --glow-far: rgba(124, 95, 36, 0.11);
+  --text-glow: rgba(124, 95, 36, 0.16);
+  --luminous-a: rgba(124, 95, 36, 0.14);
+  --luminous-b: rgba(124, 95, 36, 0.03);
+  --focus-ring: rgba(99, 73, 27, 0.75);
+  --bubble-mine: linear-gradient(180deg, rgba(124,95,36,0.17), rgba(124,95,36,0.11));
+  --bubble-mine-border: rgba(124,95,36,0.30);
+  --bubble-mine-ink: rgba(38,30,18,0.96);
+  --bubble-theirs: rgba(255,253,246,0.95);
+  --bubble-theirs-border: rgba(38,30,18,0.10);
+  --bubble-theirs-ink: rgba(38,30,18,0.94);
+  --bubble-noor: rgba(125,106,156,0.14);
+  --bubble-noor-border: rgba(125,106,156,0.35);
+  --bubble-noor-ink: rgba(52,42,68,0.95);
+  --bubble-note: rgba(125,106,156,0.10);
+  --bubble-note-ink: rgba(64,56,88,0.92);
+  --bubble-choice-ink: rgba(38,30,18,0.93);
+  --thread-head-scrim: linear-gradient(180deg, rgba(244,239,228,0.97) 40%, rgba(244,239,228,0.65) 80%, transparent);
+}
+
+/* light-family corrections — surfaces that assume dark strata */
+[data-theme="light"] .ambient,
+[data-theme="pure"] .ambient,
+[data-theme="paper"] .ambient { opacity: 0.35; }
+
+[data-theme="light"] img,
+[data-theme="pure"] img,
+[data-theme="paper"] img { filter: none; }

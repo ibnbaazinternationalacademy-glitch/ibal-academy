@@ -907,19 +907,19 @@ export function MessageBubble({
           className={`relative min-w-0 rounded-[var(--r-md)] ${first ? (mine ? "rounded-br-[var(--r-xs)]" : "rounded-bl-[var(--r-xs)]") : ""} ${m.kind === "poll" || m.kind === "quiz" || m.kind === "summary" ? "p-2.5" : "px-4 py-3"}`}
           style={{
             background: mine
-              ? "linear-gradient(180deg, rgba(239,230,209,0.22), rgba(239,230,209,0.15))"
+              ? "var(--bubble-mine)"
               : noor
-                ? "rgba(183,169,216,0.17)"
-                : "rgba(255,255,255,0.10)",
+                ? "var(--bubble-noor)"
+                : "var(--bubble-theirs)",
             boxShadow: mine
-              ? "inset 0 0 0 1px rgba(239,230,209,0.34)"
+              ? "inset 0 0 0 1px var(--bubble-mine-border)"
               : noor
-                ? "inset 0 0 0 1px rgba(183,169,216,0.42)"
-                : "inset 0 0 0 1px rgba(255,255,255,0.13)",
+                ? "inset 0 0 0 1px var(--bubble-noor-border)"
+                : "inset 0 0 0 1px var(--bubble-theirs-border)",
           }}
         >
           {m.kind === "text" && (
-            <p className="text-[0.94rem] leading-[1.62]" style={{ color: noor ? "rgba(228,222,246,0.96)" : "rgba(244,241,234,0.97)" }}>
+            <p className="text-[0.94rem] leading-[1.62]" style={{ color: noor ? "var(--bubble-noor-ink)" : mine ? "var(--bubble-mine-ink)" : "var(--bubble-theirs-ink)" }}>
               {renderText(m.text)}
             </p>
           )}
@@ -1243,7 +1243,7 @@ function VoiceBubble({ m, mine }: { m: Msg; mine: boolean }) {
         </p>
       )}
       {m.summary && (
-        <p className="rounded-[var(--r-sm)] px-3 py-2 text-[0.74rem] leading-[1.55]" style={{ background: "rgba(183,169,216,0.10)", color: "rgba(226,222,244,0.9)" }}>
+        <p className="rounded-[var(--r-sm)] px-3 py-2 text-[0.74rem] leading-[1.55]" style={{ background: "var(--bubble-note)", color: "var(--bubble-note-ink)" }}>
           <span className="mono mr-1.5 inline-flex items-center gap-1 text-[0.46rem] tracking-[0.14em]" style={{ color: "var(--aura-violet)" }}>
             <Sparkles size={9} /> NOOR'S SUMMARY
           </span>
@@ -1320,8 +1320,8 @@ function VideoBubble({ m, mine, onOpen }: { m: Msg; mine: boolean; onOpen: () =>
         <span className="mono absolute bottom-2.5 right-2.5 rounded-full bg-black/55 px-2 py-1 text-[0.5rem] tracking-[0.1em] text-[var(--l-60)] backdrop-blur-sm">{v.dur}</span>
         <span className="mono absolute left-3 top-3 text-[0.44rem] tracking-[0.16em] text-[var(--l-20)]">{v.note}</span>
       </button>
-      <p className="mt-2 text-[0.8rem] font-medium leading-[1.4]" style={{ color: "rgba(244,241,234,0.95)" }}>{v.label}</p>
-      {m.text && <p className="mt-1 text-[0.76rem] leading-[1.5]" style={{ color: mine ? "var(--l-60)" : "rgba(244,241,234,0.72)" }}>{m.text}</p>}
+      <p className="mt-2 text-[0.8rem] font-medium leading-[1.4]" style={{ color: "var(--bubble-choice-ink)" }}>{v.label}</p>
+      {m.text && <p className="mt-1 text-[0.76rem] leading-[1.5]" style={{ color: "var(--l-60)" }}>{m.text}</p>}
     </div>
   );
 }
@@ -1337,7 +1337,7 @@ function PollBubble({ m, mine, convo, onVote }: { m: Msg; mine: boolean; convo: 
       <p className="mono flex items-center gap-1.5 text-[0.46rem] tracking-[0.16em] text-[var(--l-20)]">
         <BarChart3 size={10} color="var(--noor)" /> POLL · {nameOf(m.who, convo).toUpperCase()}
       </p>
-      <p className="text-[0.9rem] font-medium leading-[1.45]" style={{ color: "rgba(244,241,234,0.96)" }}>{p.q}</p>
+      <p className="text-[0.9rem] font-medium leading-[1.45]" style={{ color: "var(--bubble-choice-ink)" }}>{p.q}</p>
       <div className="flex flex-col gap-1.5" role="group" aria-label={p.q}>
         {p.options.map((o) => {
           const share = total === 0 ? 0 : Math.round((o.votes / total) * 100);
@@ -1384,7 +1384,7 @@ function QuizBubble({ m, convo, onAnswer, onToast }: { m: Msg; convo: Conversati
       <p className="mono flex items-center gap-1.5 text-[0.46rem] tracking-[0.16em] text-[var(--l-20)]">
         <GraduationCap size={10} color="var(--noor)" /> QUIZ · {nameOf(m.who, convo).toUpperCase()}
       </p>
-      <p className="text-[0.9rem] font-medium leading-[1.45]" style={{ color: "rgba(244,241,234,0.96)" }}>{q.q}</p>
+      <p className="text-[0.9rem] font-medium leading-[1.45]" style={{ color: "var(--bubble-choice-ink)" }}>{q.q}</p>
       <div className="flex flex-col gap-1.5" role="group" aria-label={q.q}>
         {q.options.map((label, i) => {
           const isAnswer = i === q.answer;

@@ -5,8 +5,9 @@ import { useIBAL } from "@/lib/store";
 import { ROLE_DEFS, CATEGORY_META, can, type NotifCategory } from "@/lib/roles";
 import type { Role, Application } from "@/lib/store";
 import { BackButton, Row, SectionTitle, Sheet, Toggle } from "@/components/app/kit";
+import { THEMES, resolveTheme, type ThemeId } from "@/lib/themes";
 import {
-  Bell, Globe, Landmark, Moon, Palette, ScrollText, ShieldCheck, Sparkles, Sunrise, User, Volume2, ALargeSmall, GraduationCap, Radio, Users, ShieldAlert, Building2, Clock, CheckCircle2,
+  Bell, Globe, Landmark, Moon, Palette, ScrollText, ShieldCheck, Sparkles, Sunrise, User, Volume2, ALargeSmall, GraduationCap, Radio, Users, ShieldAlert, Building2, Clock, CheckCircle2, Check, SunMoon, LogOut,
 } from "lucide-react";
 
 /* ============================================================
@@ -36,11 +37,13 @@ const CATEGORY_KEYS_BY_ROLE: Record<Role, NotifCategory[]> = {
 };
 
 export default function SettingsScreen() {
-  const { user, toast, go, updateUser, reduceMotion, setReduceMotion, ambientOn, setAmbientOn, textLarge, setTextLarge, notifs, setNotifs, celebrateSound, setCelebrateSound, applications, submitApplication } = useIBAL();
+  const { user, toast, go, updateUser, signOut, reduceMotion, setReduceMotion, ambientOn, setAmbientOn, textLarge, setTextLarge, theme, setTheme, notifs, setNotifs, celebrateSound, setCelebrateSound, applications, submitApplication } = useIBAL();
   const [toggles, setToggles] = useState<Record<string, boolean>>({
     quiet: true, arabicNumerals: true, audioVoice: true,
   });
   const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [signOutOpen, setSignOutOpen] = useState(false);
+  const [signOutWord, setSignOutWord] = useState("");
 
   const flip = (k: string, label: string) => {
     setToggles((t) => ({ ...t, [k]: !t[k] }));
@@ -167,6 +170,14 @@ export default function SettingsScreen() {
             </p>
           </div>
 
+          {/* the door out — typed, honest, reversible by signing back in */}
+          <Row
+            icon={LogOut}
+            title="Sign out on this device"
+            meta="IDENTITY LEAVES · PREFERENCES STAY"
+            onClick={() => { setSignOutOpen(true); setSignOutWord(""); }}
+          />
+
           {/* the application card — one road to more responsibility */}
           {user && user.role === "student" && (
             <ApplicationCard
@@ -188,6 +199,53 @@ export default function SettingsScreen() {
               stateLabel="INSTITUTION APPLICATION"
             />
           )}
+        </div>
+      </section>
+
+      <section id="set-theme">
+        <SectionTitle kicker="THE LIGHT YOU LIVE IN" title="Theme" />
+        <p className="-mt-5 max-w-[60ch] text-[0.88rem] leading-[1.75] text-[var(--l-40)]">
+          Ten light temperatures over one language — the same rooms, the same type, the same motion. Nothing is rebuilt when the light changes; only the light itself.
+        </p>
+        <div
+          className="mt-2.5 flex gap-2.5 overflow-x-auto pb-2"
+          role="radiogroup"
+          aria-label="Theme"
+        >
+          {THEMES.map((t) => {
+            const active = theme === t.id;
+            const resolved = t.id === "system" ? resolveTheme(t.id) : t.id;
+            return (
+              <button
+                key={t.id}
+                role="radio"
+                aria-checked={active}
+                onClick={() => { setTheme(t.id as ThemeId); toast(t.id === "system" ? "The light follows your device's day and night" : `${t.label} — the same rooms in another light`, "noor"); }}
+                className={`glass relative flex w-[150px] shrink-0 flex-col gap-2 rounded-[var(--r-md)] p-3 text-left transition-transform active:scale-[0.98] ${active ? "glow-warm" : ""}`}
+              >
+                <span
+                  aria-hidden
+                  className="relative flex h-[54px] items-end overflow-hidden rounded-[var(--r-sm)]"
+                  style={{ background: t.swatch.canvas }}
+                >
+                  {/* the swatch shows the theme's own strata + accent */}
+                  <span className="absolute left-2 top-2 h-2.5 w-2.5 rounded-full" style={{ background: t.swatch.accent }} />
+                  <span className="absolute right-2 top-3 h-2 w-8 rounded-full" style={{ background: t.swatch.accent, opacity: 0.28 }} />
+                  <span className="absolute bottom-1.5 left-2 h-1.5 w-14 rounded-full" style={{ background: t.swatch.accent, opacity: 0.16 }} />
+                  <span className="absolute bottom-1.5 right-2 h-1.5 w-6 rounded-full" style={{ background: t.swatch.accent, opacity: 0.34 }} />
+                </span>
+                <span className="flex items-center justify-between">
+                  <span className="text-[0.86rem] font-medium" style={{ color: "var(--l-100)" }}>{t.label}</span>
+                  {active && <Check size={14} color="var(--noor)" aria-hidden />}
+                </span>
+                <span className="text-[0.72rem] leading-[1.5]" style={{ color: "var(--l-40)" }}>
+                  {t.id === "system"
+                    ? (resolved === "light" ? "Daylight now · day and night, from your device" : "Dark now · day and night, from your device")
+                    : t.note}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </section>
 
@@ -250,6 +308,42 @@ export default function SettingsScreen() {
         IBAL · LUMEN V1.0<br />NOOR IS ALWAYS WITH YOU
       </p>
       </div>
+
+      {/* sign out — typed, because leaving is serious */}
+      <Sheet open={signOutOpen} onClose={() => setSignOutOpen(false)} title="Leave this device">
+        <div className="flex flex-col gap-5">
+          <p className="text-[0.92rem] leading-[1.85] text-[var(--l-60)]">
+            Your identity, applications, streak and study record leave this device. Your preferences — theme, motion, text size — stay, because they belong to the room, not the account.
+          </p>
+          <label className="flex flex-col gap-2">
+            <span className="mono text-[0.56rem] tracking-[0.16em] text-[var(--l-40)]">TYPE “SIGN OUT” TO CONFIRM</span>
+            <input
+              value={signOutWord}
+              onChange={(e) => setSignOutWord(e.target.value)}
+              placeholder="SIGN OUT"
+              autoComplete="off"
+              className="h-[52px] w-full rounded-[var(--r-sm)] px-4 text-[0.92rem] text-[var(--l-100)] placeholder:text-[var(--l-20)] focus-visible:outline-2 focus-visible:outline-offset-2"
+              style={{ background: "var(--s-2)", boxShadow: "inset 0 0 0 1px var(--l-10)" }}
+            />
+          </label>
+          <button
+            disabled={signOutWord.trim().toUpperCase() !== "SIGN OUT"}
+            onClick={() => {
+              setSignOutOpen(false);
+              signOut();
+              toast("The door closes gently — your studies were kept until now, and may begin again", "noor");
+            }}
+            className="mono flex min-h-[52px] w-full items-center justify-center rounded-full text-[0.62rem] tracking-[0.16em] transition-all"
+            style={{
+              background: signOutWord.trim().toUpperCase() === "SIGN OUT" ? "var(--live)" : "var(--l-06)",
+              color: signOutWord.trim().toUpperCase() === "SIGN OUT" ? "#fff" : "var(--l-20)",
+              cursor: signOutWord.trim().toUpperCase() === "SIGN OUT" ? "pointer" : "not-allowed",
+            }}
+          >
+            SIGN OUT
+          </button>
+        </div>
+      </Sheet>
 
       {/* privacy — a covenant stated plainly, not a slogan */}
       <Sheet open={privacyOpen} onClose={() => setPrivacyOpen(false)} title="Privacy, plainly">

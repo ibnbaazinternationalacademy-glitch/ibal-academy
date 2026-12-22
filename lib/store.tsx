@@ -7,6 +7,7 @@ import type { Post, Msg } from "@/lib/data-core";
 import type { ReactionKey } from "@/components/lumen/ReactionBar";
 import type { Role, NotifCategory, ApplicationKind } from "@/lib/roles";
 import { ROLES, ROLE_MIGRATION, NOTIF_CATEGORIES, can } from "@/lib/roles";
+import { DEFAULT_THEME, applyTheme, watchSystemTheme, isThemeId, type ThemeId } from "@/lib/themes";
 
 /* ============================================================
    IBAL STORE — state, router and the quiet services of the OS.
@@ -224,6 +225,8 @@ type Ctx = {
   setAmbientOn: (v: boolean) => void;
   textLarge: boolean;
   setTextLarge: (v: boolean) => void;
+  theme: ThemeId;
+  setTheme: (t: ThemeId) => void;
   notifs: NotifPrefs;
   setNotifs: (n: NotifPrefs) => void;
   celebrateSound: boolean;
@@ -237,12 +240,14 @@ type Ctx = {
   playQueueIndex: (i: number) => void;
   closeMedia: () => void;
   updateUser: (patch: Partial<User>) => void;
+  signOut: () => void;
   /* applications — intent becomes authority only through review */
   applications: Application[];
   submitApplication: (kind: ApplicationKind, opts?: { institutionName?: string | null; note?: string }) => void;
   reviewApplication: (id: string, decision: "approved" | "declined", reviewNote?: string) => boolean;
   /* the honest streak + lesson completion — progress you actually earned */
   streak: Streak;
+  activityDays: Record<string, number>;
   lessonDone: Record<string, boolean>;
   markLessonDone: (id: string) => void;
   /* chat that survives the reload — your words stay where you left them */
@@ -345,6 +350,8 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [applications, setApplications] = useState<Application[]>([]);
   const [streak, setStreak] = useState<Streak>(DEFAULT_STREAK);
+  /* the record of days — date → minutes studied; the heatmap's only source */
+  const [activityDays, setActivityDays] = useState<Record<string, number>>({});
   const [lessonDone, setLessonDone] = useState<Record<string, boolean>>({});
   const [chatDrafts, setChatDrafts] = useState<Record<string, string>>({});
   const [chatExtra, setChatExtra] = useState<Record<string, ChatExtra[]>>({});
@@ -368,6 +375,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
   const [textLarge, setTextLarge] = useState(false);
   const [notifs, setNotifs] = useState<NotifPrefs>({ learning: true, live: true, community: true, teaching: true, institution: true, moderation: true, system: true });
   const [celebrateSound, setCelebrateSound] = useState(false);
+  const [theme, setThemeState] = useState<ThemeId>(DEFAULT_THEME);
   const [nowPlaying, setNowPlaying] = useState<NowPlaying | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastId = useRef(0);
@@ -420,6 +428,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
         if (typeof s?.ambientOn === "boolean") setAmbientOn(s.ambientOn);
         if (typeof s?.textLarge === "boolean") setTextLarge(s.textLarge);
         if (typeof s?.celebrateSound === "boolean") setCelebrateSound(s.celebrateSound);
+        if (isThemeId(s?.theme)) setThemeState(s.theme);
         const nt = s?.notifs;
         if (nt && typeof nt === "object" && !Array.isArray(nt)) {
           setNotifs({
@@ -461,6 +470,13 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
         if (st && typeof st === "object" && typeof st.current === "number" && typeof st.lastActive === "string") {
           setStreak({ current: Math.max(0, Number(st.current)), best: Math.max(0, Number(st.best ?? st.current)), lastActive: String(st.lastActive) });
         }
+        if (s?.activityDays && typeof s.activityDays === "object" && !Array.isArray(s.activityDays)) {
+          const days: Record<string, number> = {};
+          for (const [k, v] of Object.entries(s.activityDays as Record<string, unknown>)) {
+            if (/^\d{4}-\d{2}-\d{2}$/.test(k) && typeof v === "number" && v > 0) days[k] = Math.min(600, Math.round(v));
+          }
+          if (Object.keys(days).length) setActivityDays(days);
+        }
         if (s?.lessonDone && typeof s.lessonDone === "object" && !Array.isArray(s.lessonDone)) {
           setLessonDone(s.lessonDone);
         }
@@ -499,6 +515,15 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     setHydrated(true);
   }, []);
 
+  /* ---- the theme lives on <html>, applied the moment it changes ----
+     "system" watches the device's day and night and re-resolves
+     itself; every other choice is applied as chosen. */
+  const setTheme = useCallback((t: ThemeId) => setThemeState(t), []);
+  useEffect(() => {
+    applyTheme(theme);
+    return watchSystemTheme(theme, () => applyTheme(theme));
+  }, [theme]);
+
   /* ---- persistence: calm, batched, honest ------------------------
      The whole state is written once per burst (400ms trailing), and
      the media position never writes at 1Hz — it is carried in a ref
@@ -517,10 +542,11 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       user, enrolled, saved, follows,
       myPosts: myPosts.slice(0, 100),
       reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound,
+      theme,
       nowPlaying: npSafe, notifItems, auditLog, flags,
-      applications, streak, lessonDone, chatDrafts, chatExtra,
+      applications, streak, activityDays, lessonDone, chatDrafts, chatExtra,
     };
-  }, [user, enrolled, saved, follows, myPosts, reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound, notifItems, auditLog, flags, applications, streak, lessonDone, chatDrafts, chatExtra]);
+  }, [user, enrolled, saved, follows, myPosts, reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound, theme, notifItems, auditLog, flags, applications, streak, activityDays, lessonDone, chatDrafts, chatExtra]);
   const payloadRef = useRef(buildPayload);
   payloadRef.current = buildPayload;
 
@@ -725,6 +751,8 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       const current = s.lastActive === day(y) ? s.current + 1 : 1;
       return { current, best: Math.max(current, s.best), lastActive: todayStr };
     });
+    /* the record of days — the heatmap is earned, never invented */
+    setActivityDays((a) => ({ ...a, [todayStr]: (a[todayStr] ?? 0) + 10 }));
   }, []);
 
   const completeOnboarding = useCallback((u: User, opts?: { sample?: boolean }) => {
@@ -736,6 +764,31 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     setDir("root");
     window.history.replaceState(null, "", "#/home");
   }, [touchStreak]);
+
+  /* ---- sign out — the hand leaves, the room is swept -------------
+     Identity, applications and the personal record go with the
+     hand; the preferences (theme, motion, text) stay with the
+     device, because they were never the account's to carry. */
+  const signOut = useCallback(() => {
+    setUser(null);
+    setApplications([]);
+    setMyPosts([]);
+    setStreak(DEFAULT_STREAK);
+    setActivityDays({});
+    setLessonDone({});
+    setEnrolled({});
+    setSaved({});
+    setFollows({});
+    setNotifItems([]);
+    setChatDrafts({});
+    setChatExtra({});
+    setNowPlaying(null);
+    routeRef.current = "home";
+    setRoute("home");
+    setDir("root");
+    try { localStorage.removeItem(LS_KEY); } catch { /* private mode */ }
+    window.history.replaceState(null, "", "#/home");
+  }, []);
 
   const toggleSave = useCallback(
     (id: string, label?: string) => {
@@ -940,24 +993,26 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       reduceMotion, setReduceMotion,
       ambientOn, setAmbientOn,
       textLarge, setTextLarge,
+      theme, setTheme,
       notifs, setNotifs,
       celebrateSound, setCelebrateSound,
       nowPlaying, playMedia, toggleMedia, seekMedia, tickMedia, playQueueIndex, closeMedia,
       updateUser,
+      signOut,
       applications, submitApplication, reviewApplication,
-      streak, lessonDone, markLessonDone,
+      streak, activityDays, lessonDone, markLessonDone,
       chatDrafts, setChatDraft, chatExtra, pushChatMsg,
       toasts, toast, dismissToast,
     }),
-    [hydrated, user, completeOnboarding, route, dir, go, back, searchOpen, noorOpen,
+    [hydrated, user, completeOnboarding, signOut, route, dir, go, back, searchOpen, noorOpen,
       saved, toggleSave, likes, toggleLike, reactions, setReaction, noorSeed,
       follows, toggleFollow, enrolled, enroll,
       myPosts, addPost, notifItems, unreadNotifs, markNotifRead, markNotifsRead, pushNotif,
       auditLog, audit, flags, setFlag, noorState, reduceMotion, ambientOn,
-      textLarge, notifs, celebrateSound,
+      textLarge, theme, setTheme, notifs, celebrateSound,
       nowPlaying, playMedia, toggleMedia, seekMedia, tickMedia, playQueueIndex, closeMedia,
       updateUser, applications, submitApplication, reviewApplication,
-      streak, lessonDone, markLessonDone,
+      streak, activityDays, lessonDone, markLessonDone,
       chatDrafts, setChatDraft, chatExtra, pushChatMsg,
       toasts, toast, dismissToast]
   );

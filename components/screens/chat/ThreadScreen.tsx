@@ -247,17 +247,20 @@ export default function ThreadScreen({ id }: { id?: string }) {
     [msgs, query],
   );
   const runs = useMemo(() => {
-    const out: { m: Msg; first: boolean; last: boolean; showDay: boolean }[] = [];
+    /* the unread seam — everything from here on arrived unseen;
+       one honest line, then the eye owns the room */
+    const unreadStart = Math.max(0, shown.length - Math.max(0, convo.unread ?? 0));
+    const out: { m: Msg; first: boolean; last: boolean; showDay: boolean; unreadBefore: boolean }[] = [];
     shown.forEach((m, i) => {
       const prev = shown[i - 1];
       const next = shown[i + 1];
       const breakBefore = !prev || prev.who !== m.who || m.kind === "system" || prev.kind === "system" || m.kind === "celebrate" || prev.kind === "celebrate";
       const breakAfter = !next || next.who !== m.who || next.kind === "system" || m.kind === "system" || next.kind === "celebrate" || m.kind === "celebrate";
       const showDay = isDayToken(m.at) && (!prev || prev.at !== m.at);
-      out.push({ m, first: breakBefore, last: breakAfter, showDay });
+      out.push({ m, first: breakBefore, last: breakAfter, showDay, unreadBefore: i === unreadStart && unreadStart > 0 });
     });
     return out;
-  }, [shown]);
+  }, [shown, convo.unread]);
 
   const filtered = query.trim()
     ? msgs.filter((m) => (m.text || "").toLowerCase().includes(query.trim().toLowerCase()))
@@ -309,7 +312,7 @@ export default function ThreadScreen({ id }: { id?: string }) {
       {/* ============ the dedicated thread header ============ */}
       <header
         className="relative z-20 flex shrink-0 items-center gap-3 px-4 pb-3 pt-safe lg:mx-auto lg:w-full lg:max-w-[820px] lg:px-6 lg:pt-4"
-        style={{ background: "linear-gradient(180deg, rgba(2,2,3,0.92) 40%, rgba(2,2,3,0.55) 80%, transparent)" }}
+        style={{ background: "var(--thread-head-scrim)" }}
       >
         <button
           onClick={back}
@@ -405,7 +408,7 @@ export default function ThreadScreen({ id }: { id?: string }) {
           </p>
         )}
         <AnimatePresence initial={false}>
-          {runs.map(({ m, first, last, showDay }, i) => (
+          {runs.map(({ m, first, last, showDay, unreadBefore }, i) => (
             <motion.div
               key={m.id}
               initial={{ opacity: 0, y: 8, filter: "blur(3px)" }}
@@ -415,6 +418,16 @@ export default function ThreadScreen({ id }: { id?: string }) {
             >
               {showDay && (
                 <p className="mono mb-3 self-center rounded-full bg-black/30 px-4 py-1.5 text-[0.5rem] tracking-[0.16em] text-[var(--l-20)]">{m.at}</p>
+              )}
+              {unreadBefore && (
+                <div className="mb-3 flex items-center gap-3" role="separator" aria-label="Unread messages begin">
+                  <span className="hairline min-w-0 flex-1" />
+                  <span className="mono flex items-center gap-1.5 text-[0.5rem] tracking-[0.2em]" style={{ color: "var(--noor)" }}>
+                    <span className="inline-block h-1 w-1 rounded-full" style={{ background: "var(--noor)" }} />
+                    NEW
+                  </span>
+                  <span className="hairline min-w-0 flex-1" />
+                </div>
               )}
               <MessageBubble
                 m={m}

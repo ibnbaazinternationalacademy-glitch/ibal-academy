@@ -501,6 +501,21 @@ export const CERTIFICATES = [
   { id: "cert2", title: "Arabic Morphology I", issuer: "Bayt al-ʿUlūm Institute", date: "December 2026", note: "Cohort 7 · Grade: Excellent" },
 ];
 
+/* ---- the circle's light · this week's class board ---------------
+   Cohort 7's shared week — other hands' minutes are the world's
+   state, as conversations and posts are. Your own row is never
+   seeded: it is computed from the record of days you made. */
+export const CIRCLE_WEEK: { id: string; minutes: number }[] = [
+  { id: "mk", minutes: 342 },
+  { id: "kn", minutes: 318 },
+  { id: "od", minutes: 296 },
+  { id: "ya", minutes: 244 },
+  { id: "lt", minutes: 231 },
+  { id: "sa", minutes: 208 },
+  { id: "ah", minutes: 189 },
+  { id: "kr", minutes: 154 },
+];
+
 export const INTEREST_OPTIONS = [
   "Tafsīr", "Qurʾān", "Arabic", "Fiqh", "Sīrah", "ʿAqīdah", "Ḥadīth", "Ḥifẓ", "History", "Research", "Tajwīd", "Duʿāʾ",
 ];

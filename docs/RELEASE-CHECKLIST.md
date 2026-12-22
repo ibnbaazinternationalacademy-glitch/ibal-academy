@@ -53,6 +53,13 @@ Status: **READY FOR PUBLIC USERS** (single-device / local-persistence mode) · S
 - Route sweep on the production server: 20 routes × real h1 × zero console errors × zero honest overflow.
 - Full entry flow walked as a real user: 13 steps, intent-only identity (Student), lands in the shell at "Good morning" with rail and portals — no empty screens.
 
+## RC-1 completion pass ✓
+- **Theme engine** — ten light temperatures over one language (`lib/themes.ts`, `globals.css` theme blocks): OLED Black, Light Mode, Pure White, Warm Paper, Noor Gold, Royal Purple, Emerald, Ocean Blue, Sunset, System (device day/night, with a night guard that keeps 02:00 dark). The glass material is fully tokenized — every fill, edge, inset, hairline, scrollbar, glow and focus-ring literal now lives in a token, so themes re-light the same material instead of reskinning it. Message bubbles carry paired surface/ink tokens (`--bubble-*`): the Message Readability Rule holds in every theme (verified in Warm Paper and Pure White). Thread header scrim themed. Live-apply, persisted, contrast-checked.
+- **Messaging** — unread separator ("NEW" seam before the first unread message, honest from the conversation's own count); date seams already present via day tokens.
+- **Authentication** — account recovery flow: "Forgot the password?" → "The way back" — frontier-pattern sent-state (never reveals whether an account exists), plus the honest device-keeps-your-studies note. **Sign out** added to Settings with typed confirmation: identity, applications, streak and record leave; preferences stay (they belong to the room, not the account).
+- **Gamification** — the Record of Days: an 18-week study heatmap from a real per-day activity log (`activityDays` in the store — earned by studying, never invented; day-one truth for new hands). The Circle's Light: Cohort 7 weekly board — other hands' minutes are the world's state; your row is computed from your own record and says so.
+- Verified: `tsc` clean; 20-route sweep zero errors/zero overflow; theme sweeps (Pure White, Emerald, Warm Paper) on home/profile/thread/live/qurʾān; recovery flow, unread seam, sign-out walked end-to-end in the browser; production build 204 kB first load (+1 kB for the entire pass).
+
 ## Known honest limits (launch-day truths)
 1. Persistence is per-device until Supabase env vars are set — the app says so in Settings' privacy covenant.
 2. Live rooms are same-device-multi-tab real (BroadcastChannel); cross-device realtime arrives with the Supabase Realtime swap documented in `lib/liveBus.ts`.
