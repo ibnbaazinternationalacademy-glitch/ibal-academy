@@ -1,0 +1,9 @@
+# IBAL — the AI-native ecosystem for Islamic learning.
+# Noor reads this file; so does every other crawler. All are welcome.
+
+User-agent: *
+Allow: /
+
+# The application is a hash-routed single-page app; every deep
+# link (#/learn, #/noor, #/live …) resolves on "/" itself.
+Sitemap: /sitemap.xml

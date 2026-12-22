@@ -99,6 +99,10 @@ export default function LessonScreen({ id }: { id: string }) {
       },
     });
     toast(`Lesson ${lesson.n} complete — twelve nights now`, "noor");
+    /* the ecosystem's connection moment — Noor offers a review,
+       once, politely; the whisper carries the question into the
+       workspace if the hand accepts */
+    window.dispatchEvent(new Event("ibal:noor-review"));
   };
 
   if (!course) {

@@ -52,21 +52,41 @@ const WHISPERS: Record<string, { text: string; seed: string }> = {
 let lastWhisperAt = 0;
 
 export default function NoorWhisper() {
-  const { route, noorOpen, searchOpen, setNoorOpen, setNoorSeed } = useIBAL();
+  const { route, noorOpen, searchOpen, setNoorSeed, go } = useIBAL();
   const reduce = useReducedMotion();
   const [visible, setVisible] = useState(false);
   const [dismissed, setDismissed] = useState(false);
+  const [moment, setMoment] = useState<{ text: string; seed: string } | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const base = route.split("/")[0];
   /* inside a live room, Noor is already present in the room's own
      panel — a floating whisper would sit on top of the controls */
   const immersive = route.startsWith("live/room");
 
+  /* the ecosystem's connection moment — a lesson just completed.
+     Noor speaks within seconds of the celebration, asks once,
+     and carries the question into the workspace if accepted. */
+  useEffect(() => {
+    const onReview = () => {
+      timers.current.forEach(clearTimeout);
+      setMoment({
+        text: "Would you like me to help you review? I kept three questions from the lesson you just finished.",
+        seed: "Quiz me on the lesson I just completed — three questions, gently.",
+      });
+      setVisible(true);
+      lastWhisperAt = Date.now();
+      timers.current.push(setTimeout(() => setVisible(false), 20000));
+    };
+    window.addEventListener("ibal:noor-review", onReview);
+    return () => window.removeEventListener("ibal:noor-review", onReview);
+  }, []);
+
   /* one whisper per route visit, and no more than one per spell —
      a whisper that follows you from room to room is a nag */
   useEffect(() => {
     setVisible(false);
     setDismissed(false);
+    setMoment(null);
     timers.current.forEach(clearTimeout);
     timers.current = [];
     if (noorOpen || searchOpen || immersive) return;
@@ -77,12 +97,13 @@ export default function NoorWhisper() {
     return () => timers.current.forEach(clearTimeout);
   }, [route, noorOpen, searchOpen, base, immersive]);
 
-  const w = WHISPERS[base] ?? WHISPERS.default;
+  const w = moment ?? WHISPERS[base] ?? WHISPERS.default;
 
   const open = () => {
     setNoorSeed(w.seed);
-    setNoorOpen(true);
+    go("noor");
     setVisible(false);
+    setMoment(null);
   };
 
   return (

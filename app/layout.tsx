@@ -42,16 +42,33 @@ const mono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://ibal-academy.vercel.app"),
   title: "IBAL — Learning in the Light",
   description:
     "The AI-native global ecosystem for Islamic learning, community and knowledge. Noor is always with you.",
   manifest: "/manifest.webmanifest",
   applicationName: "IBAL",
+  keywords: ["IBAL", "Islamic learning", "Arabic", "Quran", "Noor AI", "halaqah", "learning community"],
   appleWebApp: {
     capable: true,
     title: "IBAL",
     statusBarStyle: "black-translucent",
   },
+  openGraph: {
+    type: "website",
+    siteName: "IBAL",
+    title: "IBAL — Learning in the Light",
+    description:
+      "Learn · Community · Live · Noor AI — the AI-native ecosystem for Islamic learning, with sources cited and numbers never invented.",
+    images: [{ url: "/icon-512.png", width: 512, height: 512, alt: "IBAL — the Noor glyph" }],
+  },
+  twitter: {
+    card: "summary",
+    title: "IBAL — Learning in the Light",
+    description: "Learn · Community · Live · Noor AI — the AI-native ecosystem for Islamic learning.",
+    images: ["/icon-512.png"],
+  },
+  robots: { index: true, follow: true },
   icons: {
     icon: [
       { url: "/icon-192.png", sizes: "192x192", type: "image/png" },

@@ -247,8 +247,9 @@ export default function Shell() {
         </div>
         <div className="mt-auto">
           <button
-            onClick={() => setNoorOpen(true)}
-            aria-label="Open Noor"
+            onClick={() => go("noor")}
+            aria-label="Open the Noor workspace"
+            title="The Noor workspace — the intelligence layer"
             className={`group relative flex min-h-[44px] w-full items-center rounded-[var(--r-sm)] py-2 transition-colors hover:bg-[rgba(255,255,255,0.05)] ${collapsed ? "justify-center" : "gap-3.5 px-2.5"}`}
           >
             <NoorOrb size={26} state="idle" />
@@ -282,9 +283,10 @@ export default function Shell() {
               <DockItem key={it.route} {...it} active={tab === it.route} onClick={() => go(it.route)} />
             ))}
             <button
-              onClick={() => setNoorOpen(true)}
+              onClick={() => go("noor")}
               className="relative mx-0.5 flex h-[52px] w-[52px] items-center justify-center"
-              aria-label="Open Noor"
+              aria-label="Open the Noor workspace"
+              title="The Noor workspace"
             >
               <NoorOrb size={50} state="idle" />
             </button>
