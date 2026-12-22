@@ -1,11 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Headphones, Pause, Play, RotateCcw, Sparkles, Users } from "lucide-react";
 import { DUR, EASE } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { can } from "@/lib/roles";
+import { findRecording } from "@/lib/liveBus";
+import { revokeURL } from "@/lib/vault";
+import { getMedia } from "@/lib/media";
 import { ListenButton } from "@/components/app/MiniPlayer";
 import { BackButton, SectionTitle } from "@/components/app/kit";
 import LiveNotes from "@/components/lumen/live/LiveNotes";
@@ -49,6 +52,28 @@ export default function ReplayScreen() {
   const [tab, setTab] = useState<"noor" | "notes">("noor");
   const [hostOpen, setHostOpen] = useState(false);
 
+  /* ---- a real recording, if the host kept one ----------------
+     The session's own video carries the replay; the chapters seek
+     the real media. Without one, the kept-history experience stands. */
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [recURL, setRecURL] = useState<string | null>(null);
+  const [recDur, setRecDur] = useState<number | null>(null);
+  const total = recDur ?? TOTAL_SECONDS;
+
+  useEffect(() => {
+    let alive = true;
+    let leased: string | null = null;
+    const rec = findRecording("main-hall");
+    if (!rec) return;
+    getMedia(rec.key).then((v) => {
+      if (!alive || !v) return;
+      const u = URL.createObjectURL(v.blob);
+      leased = u;
+      setRecURL(u);
+    });
+    return () => { alive = false; if (leased) revokeURL(leased); };
+  }, []);
+
   /* the replay breathes forward while playing */
   useEffect(() => {
     if (!playing) return;
@@ -89,7 +114,31 @@ export default function ReplayScreen() {
         <div className="grain absolute inset-0" />
         <div className="absolute left-[14%] top-[18%] h-[46%] w-[26%] rounded-t-full border border-[rgba(255,255,255,0.07)]" />
 
-        {!playing && pos === 0 && (
+        {/* the real recording — the session itself, kept */}
+        {recURL && (
+          <video
+            ref={videoRef}
+            src={recURL}
+            playsInline
+            preload="metadata"
+            className="absolute inset-0 h-full w-full bg-black object-contain"
+            onClick={() => {
+              const v = videoRef.current;
+              if (!v) return;
+              if (v.paused) v.play().catch(() => setPlaying(false)); else v.pause();
+            }}
+            onPlay={() => setPlaying(true)}
+            onPause={() => setPlaying(false)}
+            onTimeUpdate={(e) => setPos(e.currentTarget.currentTime)}
+            onLoadedMetadata={(e) => {
+              const d = e.currentTarget.duration;
+              if (Number.isFinite(d) && d > 0) setRecDur(Math.round(d));
+            }}
+            aria-label="Session recording"
+          />
+        )}
+
+        {!recURL && !playing && pos === 0 && (
           <button
             onClick={() => setPlaying(true)}
             className="absolute left-1/2 top-1/2 flex h-[70px] w-[70px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full transition-transform duration-300 hover:scale-105"

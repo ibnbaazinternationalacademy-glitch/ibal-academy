@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { HOST_EVENTS, PEOPLE, type HostEvent } from "@/lib/data";
+import { useIBAL } from "@/lib/store";
 import { Avatar, Button, Field } from "@/components/ui/controls";
 import { Sheet } from "@/components/app/kit";
 
@@ -52,6 +53,7 @@ export default function BroadcastDesk({
   host?: { name: string; initials: string };
 }) {
   const say = (t: string, tone: "ok" | "noor" | "live" = "noor") => onToast?.(t, tone);
+  const { go } = useIBAL();
 
   const [events, setEvents] = useState<HostEvent[]>(HOST_EVENTS);
   const [scheduleOpen, setScheduleOpen] = useState(false);
@@ -100,14 +102,16 @@ export default function BroadcastDesk({
     say("The gathering was released — those seated were told gently", "ok");
   };
 
-  /* going live is deliberate: hold the ember for a breath */
+  /* going live is deliberate: hold the ember for a breath — and it is
+     REAL: the room opens on the live bus, then the host walks in. */
   const holdGo = () => {
     if (holdingGo) return;
     setHoldingGo(true);
     setTimeout(() => {
       setHoldingGo(false);
       setInstantConfirm(false);
-      say("You are live — the room is forming around you", "live");
+      try { sessionStorage.setItem("ibal.openRoom", "1"); } catch { /* private mode */ }
+      go("live/room");
     }, 900);
   };
 
