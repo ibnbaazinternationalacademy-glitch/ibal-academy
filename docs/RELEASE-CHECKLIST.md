@@ -40,11 +40,18 @@ Status: **READY FOR PUBLIC USERS** (single-device / local-persistence mode) · S
 ## Performance ✓
 - First-load: heavy corpus (Qurʾān text, conversations, ops tables) left the eager bundle; media position no longer writes localStorage at 1Hz (debounced + flush on hide); ambient GPU blur halved on phones; Arabic 300 font weight dropped; chunk failures retry instead of blanking.
 - Tested widths: 375 / 390 / 414 / 430 (safe-area + dvh surfaces) · 1440 desktop.
+- Production build verified (final readiness pass): `next build` compiles clean, types valid, **First Load JS 203 kB** for the product route (103 kB shared), `/design` isolated at 292 kB. Cold FCP 364 ms, TTFB 7 ms on the local server.
+- Rail fold re-verified after the earlier "icons disappear" report: folding 220 → 68 px keeps 12/12 icons visible and interactive; expand restores labels.
 
 ## Production wiring
 - `supabase/` — migrations (schema + RLS + storage), seed, config.
 - `.env.example`, `docs/DEPLOY-SUPABASE.md` — the runbook with the RLS test matrix and the admin-provisioning SQL.
 - Auth architecture: email/password + magic links via Supabase Auth; the client never owns roles.
+
+## Final readiness pass (launch eve) ✓
+- Production build: clean (was failing — `/design` prerendered labs outside `IBALProvider`; the specification page now mounts the product's own provider via `components/app/DesignProvider.tsx`).
+- Route sweep on the production server: 20 routes × real h1 × zero console errors × zero honest overflow.
+- Full entry flow walked as a real user: 13 steps, intent-only identity (Student), lands in the shell at "Good morning" with rail and portals — no empty screens.
 
 ## Known honest limits (launch-day truths)
 1. Persistence is per-device until Supabase env vars are set — the app says so in Settings' privacy covenant.

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import TopBar from "@/components/chrome/TopBar";
+import DesignProvider from "@/components/app/DesignProvider";
 import Hero from "@/components/sections/Hero";
 import Principles from "@/components/sections/Principles";
 import ColourSystem from "@/components/sections/ColourSystem";
@@ -33,28 +34,30 @@ export const metadata: Metadata = {
 
 export default function DesignPage() {
   return (
-    <main className="relative min-h-screen bg-[var(--s-abyss)]">
-      <TopBar />
-      <Hero />
-      <div className="relative">
-        <Principles />
-        <ColourSystem />
-        <LightSystem />
-        <GlassSystem />
-        <Typography />
-        <MotionSystem />
-        <NoorPresence />
-        <ComponentsGallery />
-        <LumenLab />
-        <LiveLab />
-        <ShortsLab />
-        <OnboardingLab />
-        <ChatLab />
-        <GestureLab />
-        <MediaLab />
-        <Composition />
-      </div>
-      <Closing />
-    </main>
+    <DesignProvider>
+      <main className="relative min-h-screen bg-[var(--s-abyss)]">
+        <TopBar />
+        <Hero />
+        <div className="relative">
+          <Principles />
+          <ColourSystem />
+          <LightSystem />
+          <GlassSystem />
+          <Typography />
+          <MotionSystem />
+          <NoorPresence />
+          <ComponentsGallery />
+          <LumenLab />
+          <LiveLab />
+          <ShortsLab />
+          <OnboardingLab />
+          <ChatLab />
+          <GestureLab />
+          <MediaLab />
+          <Composition />
+        </div>
+        <Closing />
+      </main>
+    </DesignProvider>
   );
 }
