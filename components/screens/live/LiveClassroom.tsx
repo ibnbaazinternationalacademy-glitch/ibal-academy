@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
+import { can } from "@/lib/roles";
 import { PEOPLE, TEACHER_QUESTIONS } from "@/lib/data";
 import { Avatar } from "@/components/ui/controls";
 import type { ReactionKey } from "@/components/lumen/ReactionBar";
@@ -71,7 +72,7 @@ const AMBIENT_WORDS: ReactionKey[] = ["amin", "loved", "beneficial", "beautiful"
 
 export default function LiveClassroom() {
   const { go, user, toast, setNoorOpen, setNoorSeed } = useIBAL();
-  const isHost = user?.role === "teacher" || user?.role === "institution" || user?.role === "creator" || user?.role === "admin";
+  const isHost = can(user?.role, "host.live");
   const link = useLinkQuality();
 
   /* the room breathes with attention — idle and the interface

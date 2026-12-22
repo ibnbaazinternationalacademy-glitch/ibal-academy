@@ -1,0 +1,667 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  Activity, AlertTriangle, Ban, Building2, CheckCircle2, Gauge, Layers, Megaphone, Pause, Search, Server, ShieldAlert, ShieldCheck, Snowflake, Trash2, Undo2, Users,
+} from "lucide-react";
+import { EASE, DUR } from "@/lib/motion";
+import { useIBAL } from "@/lib/store";
+import { AUDIT_SEED, FLAG_LABELS, MOD_QUEUE, PLATFORM_HEALTH, PLATFORM_INSTITUTIONS, PLATFORM_METRICS_7D, PLATFORM_USERS, SECURITY_SIGNALS, type ModReport, type PlatformUser } from "@/lib/data";
+import { can } from "@/lib/roles";
+import { Avatar, Chip } from "@/components/ui/controls";
+import { EmptyState, LightBar, SectionTitle, Sheet, StatNum, Tabs } from "@/components/app/kit";
+
+/* ============================================================
+   THE OPERATIONS CENTER — the platform's control room.
+
+   Built like the operations desks of the world's best
+   software: health before everything, then the queues —
+   users, institutions, moderation, flags, broadcast,
+   security, audit. Two laws govern it:
+
+   1. Every serious action asks for confirmation first.
+   2. Every serious action is written into the audit trail —
+      actor, act, target, moment. The record answers
+      "who did what, when" without memory or trust.
+
+   Moderators enter through the moderation tab; super admins
+   see the whole room. Capabilities decide the panels.
+   ============================================================ */
+
+type SecuritySignal = (typeof SECURITY_SIGNALS)[number];
+
+type Tab = "overview" | "users" | "institutions" | "moderation" | "flags" | "broadcast" | "security" | "audit";
+
+const TAB_LABELS = ["Overview", "Users", "Institutions", "Moderation", "Flags", "Broadcast", "Security", "Audit"];
+
+const STATUS_TONE: Record<PlatformUser["status"], string> = {
+  active: "var(--noor-deep)",
+  frozen: "var(--l-40)",
+  suspended: "var(--live)",
+  banned: "var(--live)",
+};
+
+/* the serious acts — each asks twice, then writes itself down */
+const USER_ACTIONS = [
+  { id: "freeze", label: "Freeze", icon: Snowflake, note: "Account pauses; nothing is lost", tone: "cold" },
+  { id: "suspend", label: "Suspend", icon: Pause, note: "Access ends for a set time", tone: "warn" },
+  { id: "ban", label: "Ban", icon: Ban, note: "Permanent removal from the platform", tone: "danger" },
+  { id: "restore", label: "Restore", icon: Undo2, note: "Return the account to full standing", tone: "ok" },
+  { id: "delete", label: "Delete", icon: Trash2, note: "Erase the account and its content", tone: "danger" },
+] as const;
+
+type UserAction = (typeof USER_ACTIONS)[number]["id"];
+
+export default function OpsScreen({ initialTab = "overview" }: { initialTab?: Tab }) {
+  const { user, toast, audit, flags, setFlag, auditLog, pushNotif } = useIBAL();
+  const role = user?.role ?? "admin";
+
+  const allowedTabs = useMemo(() => {
+    const t: Tab[] = [];
+    if (can(role, "platform.analytics") || can(role, "platform.health")) t.push("overview");
+    if (can(role, "platform.users")) t.push("users", "institutions", "security");
+    if (can(role, "moderation.view")) t.push("moderation");
+    if (can(role, "platform.flags")) t.push("flags");
+    if (can(role, "platform.broadcast")) t.push("broadcast");
+    if (can(role, "platform.audit")) t.push("audit");
+    return t.length ? t : (["moderation"] as Tab[]);
+  }, [role]);
+
+  const first = allowedTabs.includes(initialTab as Tab) ? (initialTab as Tab) : allowedTabs[0];
+  const [tab, setTab] = useState<Tab>(first);
+  const [users, setUsers] = useState<PlatformUser[]>(PLATFORM_USERS);
+  const [queue, setQueue] = useState<ModReport[]>(MOD_QUEUE);
+  const [query, setQuery] = useState("");
+
+  /* ---- confirmations — nothing serious acts on one click ---- */
+  const [confirm, setConfirm] = useState<{
+    kind: "user" | "mod" | "institution";
+    id: string;
+    title: string;
+    action: string;
+    detail: string;
+    requireText?: string;
+  } | null>(null);
+  const [confirmText, setConfirmText] = useState("");
+
+  const closeConfirm = () => { setConfirm(null); setConfirmText(""); };
+
+  const runConfirm = () => {
+    if (!confirm) return;
+    if (confirm.requireText && confirmText.trim().toUpperCase() !== confirm.requireText) {
+      toast("Type the exact word to confirm", "ok");
+      return;
+    }
+    if (confirm.kind === "user") {
+      const target = users.find((u) => u.id === confirm.id);
+      if (target) {
+        const next: Record<string, PlatformUser["status"]> = {
+          freeze: "frozen", suspend: "suspended", ban: "banned", restore: "active", delete: "banned",
+        };
+        setUsers((us) => us.map((u) => (u.id === confirm.id ? { ...u, status: next[confirm.action] } : u)));
+        audit(`account ${confirm.action}`, target.name, confirm.detail);
+        toast(`Recorded — ${target.name}: ${confirm.action}. The audit trail holds it.`, "noor");
+        pushNotif({
+          category: "moderation", priority: "high", kind: "flag",
+          title: `Account ${confirm.action} — ${target.name}`,
+          body: confirm.detail,
+          time: "NOW", link: "ops",
+        });
+      }
+    } else if (confirm.kind === "mod") {
+      const rep = queue.find((r) => r.id === confirm.id);
+      if (rep) {
+        setQueue((qs) => qs.map((r) => (r.id === confirm.id ? { ...r, state: confirm.action === "resolve" ? "resolved" : "reviewing" } : r)));
+        audit(`report ${confirm.action}`, `${rep.kind}: ${rep.what}`, confirm.detail);
+        toast(`Recorded — the report ${confirm.action === "resolve" ? "closes" : "moves to review"}.`, "noor");
+      }
+    } else if (confirm.kind === "institution") {
+      const inst = PLATFORM_INSTITUTIONS.find((i) => i.id === confirm.id);
+      if (inst) {
+        audit("institution verified", inst.name, confirm.detail);
+        toast(`Recorded — ${inst.name} now carries the verified light.`, "noor");
+      }
+    }
+    closeConfirm();
+  };
+
+  /* the seven-day bars — students per day */
+  const maxMetric = Math.max(...PLATFORM_METRICS_7D.map((d) => d.students));
+
+  return (
+    <div className="flex flex-col gap-9 pt-1">
+      <div className="flex flex-wrap items-end justify-between gap-5">
+        <div>
+          <span className="kicker">{role === "moderator" ? "THE QUIET WATCH" : "PLATFORM CONTROL"}</span>
+          <h1 className="serif mt-2 text-[length:var(--t-h2)] text-[var(--l-100)]">
+            {role === "moderator" ? "Moderation" : "Operations Center"}
+          </h1>
+          <p className="mono mt-2.5 text-[0.58rem] tracking-[0.16em] text-[var(--l-40)]">
+            EVERY ACT ASKS TWICE · EVERY ACT IS WRITTEN DOWN
+          </p>
+        </div>
+        <Tabs
+          id="ops-tabs"
+          items={allowedTabs.map((t) => TAB_LABELS.find((l) => l.toLowerCase() === t) ?? t)}
+          value={TAB_LABELS.find((l) => l.toLowerCase() === tab) ?? tab}
+          onChange={(v) => setTab(v.toLowerCase() as Tab)}
+        />
+      </div>
+
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={tab}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: DUR.swift, ease: EASE.glide }}
+        >
+          {tab === "overview" && <Overview maxMetric={maxMetric} />}
+          {tab === "users" && <UsersPanel users={users} query={query} setQuery={setQuery} onAct={(u, a) => setConfirm({
+            kind: "user", id: u.id, action: a,
+            title: `${a.charAt(0).toUpperCase() + a.slice(1)} — ${u.name}`,
+            detail: `${a} on ${u.name} (${u.email})`,
+            requireText: a === "ban" || a === "delete" ? u.name.split(" ")[0].toUpperCase() : undefined,
+          })} />}
+          {tab === "institutions" && <InstitutionsPanel onVerify={(inst) => setConfirm({
+            kind: "institution", id: inst.id, action: "verify",
+            title: `Verify — ${inst.name}`,
+            detail: `Verify institution ${inst.name}; documents reviewed`,
+          })} />}
+          {tab === "moderation" && <ModerationPanel queue={queue} onAct={(r, a) => setConfirm({
+            kind: "mod", id: r.id, action: a,
+            title: `${a === "resolve" ? "Resolve" : "Escalate"} — ${r.what}`,
+            detail: `${a} report ${r.id}: ${r.what} (against ${r.against})`,
+          })} />}
+          {tab === "flags" && <FlagsPanel flags={flags} onToggle={(k, v) => { setFlag(k, v); audit("feature flag", `${k} → ${v ? "on" : "off"}`); toast(`Recorded — ${FLAG_LABELS[k]?.label ?? k} ${v ? "on" : "off"}`, "noor"); }} />}
+          {tab === "broadcast" && <BroadcastPanel onSend={(text, audience) => {
+            pushNotif({ category: "system", priority: "high", kind: "system", title: "Platform announcement", body: text, time: "NOW", link: "home" });
+            audit("broadcast", audience, text.slice(0, 80));
+            toast("The announcement travels — every bell rings once", "noor");
+          }} />}
+          {tab === "security" && <SecurityPanel />}
+          {tab === "audit" && <AuditPanel auditLog={auditLog} />}
+        </motion.div>
+      </AnimatePresence>
+
+      {/* the confirmation room — serious acts pause here */}
+      <Sheet open={!!confirm} onClose={closeConfirm} title="Confirm — then it is recorded">
+        {confirm && (
+          <div className="flex flex-col gap-5">
+            <div className="glass glass--veil flex items-start gap-4 rounded-[var(--r-md)] p-5" style={{ boxShadow: "inset 0 0 0 1px rgba(226,138,118,0.35)" }}>
+              <ShieldAlert size={17} color="var(--live)" className="mt-0.5 shrink-0" />
+              <div className="min-w-0">
+                <p className="text-[0.94rem] font-medium text-[var(--l-100)]">{confirm.title}</p>
+                <p className="mt-1.5 text-[0.82rem] leading-[1.6] text-[var(--l-40)]">{confirm.detail}</p>
+              </div>
+            </div>
+            {confirm.requireText && (
+              <div>
+                <p className="mono mb-2.5 text-[0.58rem] tracking-[0.16em] text-[var(--l-40)]">
+                  TYPE “{confirm.requireText}” TO CONFIRM — THIS ACT IS HARD TO UNDO
+                </p>
+                <input
+                  autoFocus
+                  value={confirmText}
+                  onChange={(e) => setConfirmText(e.target.value)}
+                  className="glass glass--veil h-12 w-full rounded-[var(--r-sm)] px-4 text-[0.9rem] text-[var(--l-100)] outline-none placeholder:text-[var(--l-20)]"
+                  placeholder={confirm.requireText}
+                  aria-label="Confirmation text"
+                />
+              </div>
+            )}
+            <div className="flex gap-3">
+              <button
+                onClick={runConfirm}
+                className="mono min-h-[52px] flex-1 rounded-full text-[0.62rem] tracking-[0.16em] text-black transition-transform active:scale-[0.98]"
+                style={{ background: "var(--l-100)", boxShadow: "0 0 30px -10px rgba(239,230,209,0.5)" }}
+              >
+                CONFIRM — WRITE IT TO THE RECORD
+              </button>
+              <button
+                onClick={closeConfirm}
+                className="mono min-h-[52px] rounded-full border border-[var(--l-10)] px-6 text-[0.62rem] tracking-[0.16em] text-[var(--l-40)] transition-colors hover:text-[var(--l-100)]"
+              >
+                STAY MY HAND
+              </button>
+            </div>
+          </div>
+        )}
+      </Sheet>
+    </div>
+  );
+}
+
+/* ---- OVERVIEW — health before everything ---------------------- */
+
+function Overview({ maxMetric }: { maxMetric: number }) {
+  const h = PLATFORM_HEALTH;
+  return (
+    <div className="flex flex-col gap-10">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {[
+          { icon: Gauge, n: h.uptime, l: "UPTIME · 90 DAYS" },
+          { icon: Activity, n: h.fcp, l: "MEDIAN FIRST PAINT" },
+          { icon: AlertTriangle, n: String(h.errors24h), l: "ERRORS · 24H" },
+          { icon: Users, n: h.activeSessions.toLocaleString(), l: "ACTIVE SESSIONS" },
+        ].map((s) => (
+          <div key={s.l} className="glass glass--veil grain rounded-[var(--r-md)] p-5">
+            <s.icon size={15} strokeWidth={1.6} color="var(--noor)" />
+            <p className="serif mt-3 text-[1.6rem] leading-none text-[var(--l-100)]">{s.n}</p>
+            <p className="mono mt-2 text-[0.54rem] tracking-[0.14em] text-[var(--l-40)]">{s.l}</p>
+          </div>
+        ))}
+      </div>
+
+      <section>
+        <SectionTitle kicker="THE WEEK'S BREATH" title="Students learning, day by day" />
+        <div className="glass grain rounded-[var(--r-lg)] p-6">
+          <div className="flex h-32 items-end gap-3" role="img" aria-label="Students learning per day this week">
+            {PLATFORM_METRICS_7D.map((d) => (
+              <div key={d.day} className="flex min-w-0 flex-1 flex-col items-center gap-2">
+                <motion.div
+                  initial={{ height: 0 }}
+                  animate={{ height: `${(d.students / maxMetric) * 96}px` }}
+                  transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+                  className="w-full max-w-[40px] rounded-t-[6px]"
+                  style={{ background: "linear-gradient(180deg, rgba(239,230,209,0.5), rgba(239,230,209,0.08))" }}
+                />
+                <span className="mono text-[0.48rem] tracking-[0.1em] text-[var(--l-20)]">{d.day}</span>
+              </div>
+            ))}
+          </div>
+          <div className="hairline my-5" />
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <StatNum n="9" l="LIVE ROOMS NOW" border={false} />
+            <StatNum n={h.storageUsed} l={`STORAGE OF ${h.storageCap}`} border={false} />
+            <StatNum n={String(h.queueDepth)} l="REPORTS IN QUEUE" border={false} />
+            <StatNum n={h.errorRate} l="ERROR RATE" border={false} />
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <SectionTitle kicker="WHERE THE LIGHT LANDS" title="Regional load" />
+        <div className="glass grain rounded-[var(--r-lg)] p-6">
+          <div className="grid gap-5 sm:grid-cols-2">
+            {h.regions.map((r) => (
+              <div key={r.name}>
+                <div className="flex items-baseline justify-between">
+                  <p className="mono text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">{r.name.toUpperCase()}</p>
+                  <p className="mono text-[0.56rem] text-[var(--l-60)]">{r.load}%</p>
+                </div>
+                <div className="mt-2"><LightBar value={r.load} /></div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/* ---- USERS — the directory and its serious acts --------------- */
+
+function UsersPanel({
+  users, query, setQuery, onAct,
+}: {
+  users: PlatformUser[];
+  query: string;
+  setQuery: (q: string) => void;
+  onAct: (u: PlatformUser, a: UserAction) => void;
+}) {
+  const q = query.trim().toLowerCase();
+  const list = q
+    ? users.filter((u) => (u.name + " " + u.email + " " + u.role).toLowerCase().includes(q))
+    : users;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="glass glass--veil flex items-center gap-4 rounded-full px-5 py-3">
+        <Search size={15} strokeWidth={1.6} color="var(--l-40)" />
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search by name, email or role…"
+          aria-label="Search users"
+          className="min-w-0 flex-1 bg-transparent text-[0.92rem] text-[var(--l-100)] outline-none placeholder:text-[var(--l-20)]"
+        />
+        <span className="mono shrink-0 text-[0.54rem] tracking-[0.14em] text-[var(--l-20)]">{list.length} OF {users.length}</span>
+      </div>
+
+      <div className="flex flex-col gap-2.5">
+        {list.map((u) => {
+          const acts = USER_ACTIONS.filter((a) => {
+            if (u.status === "active") return a.id !== "restore";
+            if (u.status === "banned") return a.id === "delete";
+            return a.id === "restore" || a.id === "ban" || a.id === "delete";
+          });
+          return (
+            <div key={u.id} className="glass grain rounded-[var(--r-md)] p-5">
+              <div className="flex flex-wrap items-center gap-4">
+                <Avatar initials={u.initials} size={40} tone={u.status === "active" ? "noor" : undefined} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <p className="text-[0.92rem] font-medium text-[var(--l-100)]">{u.name}</p>
+                    <span className="mono text-[0.52rem] tracking-[0.14em]" style={{ color: STATUS_TONE[u.status] }}>
+                      {u.status.toUpperCase()}
+                    </span>
+                  </div>
+                  <p className="mono mt-1 text-[0.54rem] tracking-[0.12em] text-[var(--l-40)]">
+                    {u.role.toUpperCase()} · {u.email.toUpperCase()} · JOINED {u.joined.toUpperCase()} · SEEN {u.lastSeen.toUpperCase()}
+                  </p>
+                </div>
+                <div className="mono shrink-0 text-right text-[0.54rem] tracking-[0.12em] text-[var(--l-40)]">
+                  <p>{u.courses} COURSES</p>
+                  <p className="mt-1" style={{ color: u.flags > 0 ? "var(--live)" : undefined }}>{u.flags > 0 ? `${u.flags} REPORTS` : "NO REPORTS"}</p>
+                </div>
+              </div>
+              {u.note && (
+                <p className="mono mt-3 border-t border-[var(--l-06)] pt-3 text-[0.54rem] leading-[1.8] tracking-[0.1em] text-[var(--l-40)]">
+                  {u.note.toUpperCase()}
+                </p>
+              )}
+              <div className="mt-4 flex flex-wrap gap-2">
+                {acts.map((a) => (
+                  <button
+                    key={a.id}
+                    onClick={() => onAct(u, a.id)}
+                    title={a.note}
+                    className={`mono flex min-h-[38px] items-center gap-1.5 rounded-full border px-3.5 text-[0.54rem] tracking-[0.14em] transition-all duration-300 ${
+                      a.tone === "danger"
+                        ? "border-[rgba(226,138,118,0.4)] text-[var(--live)] hover:bg-[rgba(226,138,118,0.08)]"
+                        : a.tone === "warn"
+                          ? "border-[rgba(226,138,118,0.25)] text-[var(--l-60)] hover:text-[var(--live)]"
+                          : "border-[var(--l-10)] text-[var(--l-40)] hover:text-[var(--l-100)]"
+                    }`}
+                  >
+                    <a.icon size={12} strokeWidth={1.6} />
+                    {a.label.toUpperCase()}
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+        {list.length === 0 && (
+          <EmptyState
+            icon={Users}
+            title="No one answers to that name"
+            hint="Search by a different letter, email or role — the directory holds every hand on the platform."
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ---- INSTITUTIONS — the directory and verification ------------ */
+
+function InstitutionsPanel({ onVerify }: { onVerify: (inst: (typeof PLATFORM_INSTITUTIONS)[number]) => void }) {
+  return (
+    <div className="grid gap-3 md:grid-cols-2">
+      {PLATFORM_INSTITUTIONS.map((inst) => (
+        <div key={inst.id} className="glass grain rounded-[var(--r-md)] p-6">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2.5">
+                <Building2 size={16} color="var(--noor)" />
+                <p className="serif truncate text-[1.2rem] text-[var(--l-100)]">{inst.name}</p>
+              </div>
+              <p className="arabic mt-1.5 text-[0.95rem] text-[var(--l-40)]" dir="rtl">{inst.ar}</p>
+            </div>
+            <Chip tone={inst.verified ? "noor" : "live"}>
+              {inst.verified ? "VERIFIED" : "UNVERIFIED"}
+            </Chip>
+          </div>
+          <div className="hairline my-5" />
+          <div className="grid grid-cols-3 gap-3">
+            <StatNum n={inst.students.toLocaleString()} l="STUDENTS" border={false} />
+            <StatNum n={String(inst.teachers)} l="TEACHERS" border={false} />
+            <StatNum n={String(inst.courses)} l="COURSES" border={false} />
+          </div>
+          <p className="mono mt-4 text-[0.54rem] tracking-[0.12em] text-[var(--l-40)]">
+            {inst.plan.toUpperCase()} PLAN · {inst.storage} OF {inst.storageCap} · HEALTH {inst.health}%
+          </p>
+          {!inst.verified && (
+            <button
+              onClick={() => onVerify(inst)}
+              className="mono mt-4 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full border border-[rgba(239,230,209,0.3)] text-[0.58rem] tracking-[0.16em] text-[var(--noor)] transition-colors hover:bg-[rgba(239,230,209,0.08)]"
+            >
+              <ShieldCheck size={13} /> VERIFY — DOCUMENTS REVIEWED
+            </button>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ---- MODERATION — the queue of the quiet watch ---------------- */
+
+function ModerationPanel({ queue, onAct }: { queue: ModReport[]; onAct: (r: ModReport, a: "resolve" | "escalate") => void }) {
+  const open = queue.filter((r) => r.state !== "resolved");
+  const resolved = queue.filter((r) => r.state === "resolved");
+
+  return (
+    <div className="flex flex-col gap-10">
+      <section>
+        <SectionTitle kicker="WAITING FOR A DECISION" title={`Open queue · ${open.length}`} />
+        <div className="flex flex-col gap-2.5">
+          {open.map((r) => (
+            <div key={r.id} className="glass grain rounded-[var(--r-md)] p-5">
+              <div className="flex flex-wrap items-center gap-3">
+                <Chip tone={r.priority === "critical" || r.priority === "high" ? "live" : "noor"}>
+                  {r.priority.toUpperCase()}
+                </Chip>
+                <span className="mono text-[0.52rem] tracking-[0.14em] text-[var(--l-40)]">{r.kind.toUpperCase()} · {r.when.toUpperCase()}</span>
+                {r.state === "reviewing" && <span className="mono text-[0.52rem] tracking-[0.14em] text-[var(--noor-deep)]">IN REVIEW</span>}
+              </div>
+              <p className="mt-3 text-[0.92rem] font-medium text-[var(--l-100)]">{r.what}</p>
+              {r.excerpt && (
+                <p className="mono mt-2 rounded-[var(--r-sm)] border border-[var(--l-06)] bg-[rgba(255,255,255,0.02)] px-3.5 py-2.5 text-[0.6rem] leading-[1.8] tracking-[0.08em] text-[var(--l-40)]">
+                  “{r.excerpt.toUpperCase()}”
+                </p>
+              )}
+              <p className="mono mt-3 text-[0.54rem] tracking-[0.12em] text-[var(--l-40)]">
+                REPORTED BY {r.who.toUpperCase()} · AGAINST {r.against.toUpperCase()} · {r.reason.toUpperCase()}
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button
+                  onClick={() => onAct(r, "resolve")}
+                  className="mono flex min-h-[40px] items-center gap-2 rounded-full border border-[rgba(239,230,209,0.3)] px-4.5 text-[0.56rem] tracking-[0.14em] text-[var(--noor)] transition-colors hover:bg-[rgba(239,230,209,0.08)]"
+                >
+                  <CheckCircle2 size={13} /> RESOLVE
+                </button>
+                <button
+                  onClick={() => onAct(r, "escalate")}
+                  className="mono flex min-h-[40px] items-center gap-2 rounded-full border border-[rgba(226,138,118,0.4)] px-4.5 text-[0.56rem] tracking-[0.14em] text-[var(--live)] transition-colors hover:bg-[rgba(226,138,118,0.08)]"
+                >
+                  <ShieldAlert size={13} /> ESCALATE
+                </button>
+              </div>
+            </div>
+          ))}
+          {open.length === 0 && (
+            <EmptyState
+              icon={ShieldCheck}
+              title="The queue rests"
+              hint="Nothing waits for a decision. The gathering is safe, and the watch is quiet."
+            />
+          )}
+        </div>
+      </section>
+      {resolved.length > 0 && (
+        <section>
+          <SectionTitle kicker="DECIDED, AND REMEMBERED" title="Recently resolved" />
+          <div className="flex flex-col gap-2">
+            {resolved.map((r) => (
+              <div key={r.id} className="glass glass--veil flex items-center gap-4 rounded-[var(--r-md)] px-5 py-4 opacity-70">
+                <CheckCircle2 size={14} color="var(--noor-deep)" className="shrink-0" />
+                <p className="min-w-0 flex-1 truncate text-[0.84rem] text-[var(--l-60)]">{r.what}</p>
+                <span className="mono shrink-0 text-[0.5rem] tracking-[0.12em] text-[var(--l-20)]">{r.when.toUpperCase()}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
+
+/* ---- FLAGS — the platform's own switches ---------------------- */
+
+function FlagsPanel({ flags, onToggle }: { flags: Record<string, boolean>; onToggle: (k: string, v: boolean) => void }) {
+  return (
+    <div className="flex flex-col gap-2.5">
+      <p className="max-w-[60ch] text-[0.88rem] leading-[1.75] text-[var(--l-40)]">
+        A flag turns a room of the platform on or off for everyone. The switch is honest — the room goes quiet immediately, and the change is written to the record.
+      </p>
+      {Object.entries(FLAG_LABELS).map(([k, meta]) => (
+        <div key={k} className="glass glass--veil flex items-center gap-4 rounded-[var(--r-md)] px-5 py-4">
+          <span className="glass flex h-10 w-10 shrink-0 items-center justify-center rounded-full">
+            <Layers size={15} strokeWidth={1.6} color="var(--l-60)" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[0.9rem] font-medium text-[var(--l-100)]">{meta.label}</p>
+            <p className="mono mt-1 text-[0.56rem] tracking-[0.12em] text-[var(--l-40)]">{meta.note.toUpperCase()} · <span className="opacity-70">{k}</span></p>
+          </div>
+          <ToggleSimple on={flags[k] ?? true} onChange={(v) => onToggle(k, v)} label={meta.label} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ToggleSimple({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <button
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      onClick={() => onChange(!on)}
+      className="relative h-7 w-12 shrink-0 rounded-full transition-colors duration-300"
+      style={{ background: on ? "rgba(239,230,209,0.85)" : "rgba(255,255,255,0.09)" }}
+    >
+      <motion.span
+        layout
+        transition={{ duration: DUR.swift, ease: EASE.glide }}
+        className="absolute top-1 h-5 w-5 rounded-full"
+        style={{ left: on ? 26 : 4, background: on ? "var(--s-1)" : "var(--l-20)" }}
+      />
+    </button>
+  );
+}
+
+/* ---- BROADCAST — the voice of the whole platform --------------- */
+
+function BroadcastPanel({ onSend }: { onSend: (text: string, audience: string) => void }) {
+  const [text, setText] = useState("");
+  const [audience, setAudience] = useState("EVERYONE");
+
+  const send = () => {
+    if (!text.trim()) return;
+    onSend(text.trim(), audience);
+    setText("");
+  };
+
+  return (
+    <div className="flex flex-col gap-6">
+      <p className="max-w-[60ch] text-[0.88rem] leading-[1.75] text-[var(--l-40)]">
+        A broadcast is the platform speaking once, in one voice, to the people it concerns. It arrives as a system notification and is written to the record.
+      </p>
+      <div className="glass grain rounded-[var(--r-lg)] p-6">
+        <div className="flex flex-wrap gap-2">
+          {["EVERYONE", "STUDENTS", "TEACHERS", "OWNERS", "STAFF", "MODERATORS"].map((a) => (
+            <button
+              key={a}
+              onClick={() => setAudience(a)}
+              aria-pressed={audience === a}
+              className={`mono min-h-[40px] rounded-full border px-4 text-[0.56rem] tracking-[0.14em] transition-all duration-300 ${audience === a ? "border-[rgba(239,230,209,0.45)] bg-[rgba(239,230,209,0.1)] text-[var(--noor)]" : "border-[var(--l-10)] text-[var(--l-40)] hover:text-[var(--l-100)]"}`}
+            >
+              {a}
+            </button>
+          ))}
+        </div>
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          rows={4}
+          placeholder="What should the platform say? Clear, brief, kind — the whole house will read it."
+          aria-label="Broadcast message"
+          className="glass glass--veil mt-4 w-full resize-none rounded-[var(--r-md)] p-5 text-[0.92rem] leading-[1.7] text-[var(--l-100)] outline-none placeholder:text-[var(--l-20)]"
+        />
+        <div className="mt-4 flex items-center justify-between gap-4">
+          <span className="mono text-[0.54rem] tracking-[0.14em] text-[var(--l-20)]">{text.length} CHARACTERS · TO {audience}</span>
+          <button
+            onClick={send}
+            disabled={!text.trim()}
+            className="mono flex min-h-[48px] items-center gap-2 rounded-full px-6 text-[0.6rem] tracking-[0.16em] text-black transition-all active:scale-[0.98] disabled:opacity-40"
+            style={{ background: "var(--l-100)" }}
+          >
+            <Megaphone size={13} /> SEND BROADCAST
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---- SECURITY — signals watched from the door ----------------- */
+
+function SecurityPanel() {
+  return (
+    <div className="flex flex-col gap-2.5">
+      <p className="max-w-[60ch] text-[0.88rem] leading-[1.75] text-[var(--l-40)]">
+        The door keeps watch: credential patterns, token resale, scraping shapes, payment anomalies. A signal is evidence, not verdict — it asks for a look.
+      </p>
+      {SECURITY_SIGNALS.map((s) => (
+        <div key={s.id} className="glass grain rounded-[var(--r-md)] p-5">
+          <div className="flex flex-wrap items-center gap-3">
+            <Chip tone={s.level === "alert" ? "live" : "noor"}>{s.level.toUpperCase()}</Chip>
+            <span className="mono text-[0.52rem] tracking-[0.14em] text-[var(--l-40)]">{s.when.toUpperCase()} · {s.state.toUpperCase()}</span>
+          </div>
+          <p className="mt-3 text-[0.9rem] font-medium text-[var(--l-100)]">{s.kind}</p>
+          <p className="mt-1.5 text-[0.84rem] leading-[1.7] text-[var(--l-40)]">{s.detail}</p>
+        </div>
+      ))}
+      <div className="glass glass--veil mt-2 flex items-center gap-4 rounded-[var(--r-md)] p-5">
+        <Server size={15} color="var(--noor)" />
+        <p className="min-w-0 flex-1 text-[0.84rem] leading-[1.6] text-[var(--l-60)]">
+          Error monitoring folds into every panel: {PLATFORM_HEALTH.errors24h} errors in 24h ({PLATFORM_HEALTH.errorRate}), none severe.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/* ---- AUDIT — the record of every serious act ------------------ */
+
+function AuditPanel({ auditLog }: { auditLog: { id: string; at: string; actor: string; action: string; target: string; detail?: string }[] }) {
+  const fmt = (iso: string) =>
+    new Date(iso).toLocaleString("en", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).toUpperCase();
+  const live = auditLog.map((a) => ({ key: a.id, when: fmt(a.at), actor: a.actor, action: a.action, target: a.target, detail: a.detail }));
+  const seed = AUDIT_SEED.map((a, i) => ({ key: `seed-${i}`, when: fmt(a.at), actor: a.actor, action: a.action, target: a.target, detail: a.detail }));
+  const all = [...live, ...seed];
+
+  return (
+    <div className="flex flex-col gap-6">
+      <p className="max-w-[60ch] text-[0.88rem] leading-[1.75] text-[var(--l-40)]">
+        Every serious act — suspensions, verifications, broadcasts, flags — is written here with its actor, target and moment. The record is the platform's memory.
+      </p>
+      <div className="glass grain rounded-[var(--r-lg)] p-6">
+        <div className="flex flex-col">
+          {all.map((a, i) => (
+            <div key={a.key} className={`flex flex-wrap items-start gap-x-5 gap-y-1 py-3.5 ${i > 0 ? "border-t border-[var(--l-06)]" : ""}`}>
+              <span className="mono w-[120px] shrink-0 text-[0.52rem] leading-[1.8] tracking-[0.1em] text-[var(--l-20)]">{a.when}</span>
+              <span className="min-w-[120px] shrink-0 text-[0.84rem] font-medium text-[var(--l-100)]">{a.actor}</span>
+              <span className="mono shrink-0 text-[0.56rem] tracking-[0.12em] text-[var(--noor-deep)]">{a.action.toUpperCase()}</span>
+              <span className="min-w-0 flex-1 text-[0.82rem] text-[var(--l-60)]">{a.target}{a.detail ? ` — ${a.detail}` : ""}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

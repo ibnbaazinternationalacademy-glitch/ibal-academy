@@ -1,16 +1,39 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useIBAL, type Role } from "@/lib/store";
+import { useIBAL } from "@/lib/store";
+import { ROLES, ROLE_DEFS, CATEGORY_META, can, type NotifCategory } from "@/lib/roles";
+import type { Role } from "@/lib/store";
 import { BackButton, Row, SectionTitle, Sheet, Toggle } from "@/components/app/kit";
 import {
-  Bell, Globe, Landmark, Moon, Palette, ScrollText, ShieldCheck, Sparkles, Sunrise, User, Volume2, ALargeSmall,
+  Bell, Globe, Landmark, Moon, Palette, ScrollText, ShieldCheck, Sparkles, Sunrise, User, Volume2, ALargeSmall, GraduationCap, Radio, Users, ShieldAlert, Building2,
 } from "lucide-react";
 
 /* ============================================================
    SETTINGS — every switch answers; nothing is buried.
    The design language itself is one row: Lumen is law.
    ============================================================ */
+
+/* the category → icon map for the preference center */
+const CATEGORY_ICONS: Record<NotifCategory, React.ComponentType<{ size?: number; strokeWidth?: number; color?: string }>> = {
+  learning: ScrollText,
+  live: Radio,
+  community: Users,
+  teaching: GraduationCap,
+  institution: Building2,
+  moderation: ShieldAlert,
+  system: Bell,
+};
+
+/* per-role preference order — the same NotifPrefs, listed by what the role hears */
+const CATEGORY_KEYS_BY_ROLE: Record<Role, NotifCategory[]> = {
+  student: ["learning", "live", "community"],
+  teacher: ["teaching", "live", "community", "learning"],
+  owner: ["institution", "teaching", "community"],
+  staff: ["institution", "live", "community"],
+  moderator: ["moderation", "community", "system"],
+  admin: ["moderation", "system", "institution", "community"],
+};
 
 export default function SettingsScreen() {
   const { user, toast, go, updateUser, reduceMotion, setReduceMotion, ambientOn, setAmbientOn, textLarge, setTextLarge, notifs, setNotifs, celebrateSound, setCelebrateSound } = useIBAL();
@@ -31,8 +54,11 @@ export default function SettingsScreen() {
 
   const setRole = (r: Role) => {
     updateUser({ role: r });
-    toast(`IBAL now greets you as a ${r} — the school adjusts its doors`, "noor");
+    toast(`IBAL now greets you as ${ROLE_DEFS[r].label} — the building reshapes itself`, "noor");
   };
+
+  /* the categories a role is actually told about — prefs tell the truth */
+  const roleCategories = (user?.role ? CATEGORY_KEYS_BY_ROLE[user.role as Role] : ["learning", "live", "community"]) as NotifCategory[];
 
   /* the desk keeps a map of the room — where you are, always lit */
   const SECTIONS = [
@@ -107,23 +133,23 @@ export default function SettingsScreen() {
       <section id="set-account">
         <SectionTitle kicker="WHO IBAL SERVES" title="Account" />
         <div className="flex flex-col gap-2.5">
-          <Row icon={User} title={user?.name ?? "—"} meta={`${(user?.role ?? "student").toUpperCase()} · ${user?.arabicLevel.toUpperCase()}`} onClick={() => go("profile")} />
+          <Row icon={User} title={user?.name ?? "—"} meta={`${(ROLE_DEFS[user?.role ?? "student"].label).toUpperCase()} · ${user?.arabicLevel.toUpperCase()}`} onClick={() => go("profile")} />
           <div className="glass glass--veil rounded-[var(--r-md)] px-5.5 py-4.5">
-            <p className="mono mb-3.5 text-[0.6rem] tracking-[0.16em] text-[var(--l-40)]">ROLE</p>
+            <p className="mono mb-3.5 text-[0.6rem] tracking-[0.16em] text-[var(--l-40)]">ROLE — SIX DOORS, ONE PLATFORM</p>
             <div className="flex flex-wrap gap-2.5">
-              {(["student", "teacher", "creator", "institution", "admin"] as Role[]).map((r) => (
+              {ROLES.map((r) => (
                 <button
                   key={r}
                   onClick={() => setRole(r)}
                   aria-pressed={user?.role === r}
                   className={`mono min-h-[44px] rounded-full border px-4.5 text-[0.58rem] tracking-[0.14em] transition-all duration-300 ${user?.role === r ? "border-[rgba(239,230,209,0.45)] bg-[rgba(239,230,209,0.1)] text-[var(--noor)] glow-warm" : "border-[var(--l-10)] text-[var(--l-40)] hover:text-[var(--l-100)]"}`}
                 >
-                  {r.toUpperCase()}
+                  {ROLE_DEFS[r].label.toUpperCase()}
                 </button>
               ))}
             </div>
             <p className="mono mt-3.5 text-[0.54rem] leading-[1.8] tracking-[0.12em] text-[var(--l-20)]">
-              PREVIEW IBAL FROM THIS SEAT — CLASSROOM AND INSTITUTION ADAPT TO THE ROLE
+              {ROLE_DEFS[user?.role ?? "student"].purpose.toUpperCase()}
             </p>
           </div>
         </div>
@@ -148,11 +174,21 @@ export default function SettingsScreen() {
 
       <section id="set-notifications">
         <SectionTitle kicker="WHEN IBAL MAY SPEAK" title="Notifications" />
-        <div className="flex flex-col gap-2.5">
-          <SwitchRow icon={Sunrise} label="Morning light" note="A verse with the fajr — never an alarm" on={notifs.morning} onFlip={() => flipNotif("morning", "Morning light")} />
-          <SwitchRow icon={Bell} label="Live gatherings" note="When something you follow goes live" on={notifs.live} onFlip={() => flipNotif("live", "Live gatherings")} />
-          <SwitchRow icon={Bell} label="Community" note="Replies, mentions, your group" on={notifs.community} onFlip={() => flipNotif("community", "Community")} />
-          <SwitchRow icon={Moon} label="Rest hours" note="21:00 → fajr · nobody disturbs study" on={notifs.rest} onFlip={() => flipNotif("rest", "Rest hours")} />
+        <p className="-mt-5 max-w-[60ch] text-[0.88rem] leading-[1.75] text-[var(--l-40)]">
+          A muted category is still delivered — it simply stops ringing the bell. Everything else arrives the moment it happens.
+        </p>
+        <div className="mt-2.5 flex flex-col gap-2.5">
+          {roleCategories.map((k) => (
+            <SwitchRow
+              key={k}
+              icon={CATEGORY_ICONS[k]}
+              label={CATEGORY_META[k].label}
+              note={CATEGORY_META[k].note}
+              on={notifs[k]}
+              onFlip={() => flipNotif(k, CATEGORY_META[k].label)}
+            />
+          ))}
+          <SwitchRow icon={Moon} label="Rest hours" note="21:00 → fajr · nobody disturbs study" on={toggles.quiet} onFlip={() => flip("quiet", "Rest hours")} />
         </div>
       </section>
 

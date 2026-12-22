@@ -62,6 +62,9 @@ const SurahScreen = Lazy(() => import("@/components/screens/quran/SurahScreen"))
 const SettingsScreen = Lazy(() => import("@/components/screens/profile/SettingsScreen"));
 const InstitutionScreen = Lazy(() => import("@/components/screens/institution/InstitutionScreen"));
 const ThreadScreen = Lazy(() => import("@/components/screens/chat/ThreadScreen"));
+const OpsScreen = Lazy(() => import("@/components/screens/ops/OpsScreen"));
+const ToolsScreen = Lazy(() => import("@/components/screens/tools/ToolsScreen"));
+const InviteScreen = Lazy(() => import("@/components/screens/growth/InviteScreen"));
 
 /* ============================================================
    IBAL — the application root.
@@ -91,6 +94,9 @@ function renderScreen(route: string, param: string | undefined) {
   if (route.startsWith("library/reader")) return <ReaderScreen id={param ?? "b2"} />;
   if (route.startsWith("quran/surah")) return <SurahScreen n={Number(param ?? 1)} />;
   if (route.startsWith("profile/settings")) return <SettingsScreen />;
+  if (route === "ops") return <OpsScreen />;
+  if (route === "tools") return <ToolsScreen />;
+  if (route === "invite") return <InviteScreen />;
   switch (route) {
     case "home": return <HomeScreen />;
     case "social": return <SocialScreen />;
@@ -114,7 +120,7 @@ function renderScreen(route: string, param: string | undefined) {
 const WIDE_ROUTES = new Set([
   "home", "learn", "library", "social", "quran", "groups", "classroom", "institution", "live",
   "learn/course", "live/room", "live/replay", "messages", "messages/thread", "social/reels",
-  "profile", "profile/settings", "groups/detail",
+  "profile", "profile/settings", "groups/detail", "ops", "tools", "invite",
 ]);
 
 /* routes that own the whole canvas after the rail — messaging is
@@ -195,6 +201,9 @@ function Root() {
       import("@/components/screens/profile/SettingsScreen");
       import("@/components/screens/institution/InstitutionScreen");
       import("@/components/screens/chat/ThreadScreen");
+      import("@/components/screens/tools/ToolsScreen");
+      import("@/components/screens/growth/InviteScreen");
+      import("@/components/screens/ops/OpsScreen");
     };
     const idle = (fn: () => void) => {
       if ("requestIdleCallback" in window) (window as Window & { requestIdleCallback: (cb: () => void) => number }).requestIdleCallback(fn);

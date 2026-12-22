@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import { Calendar, GraduationCap, HeartHandshake, Share2, ShieldCheck, Sparkles, Users } from "lucide-react";
 import { DUR, EASE } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
+import { can } from "@/lib/roles";
 import { COURSES, INSTITUTION, PEOPLE } from "@/lib/data";
 import { Avatar, Chip } from "@/components/ui/controls";
 import { BackButton, LightBar, Sheet, StatNum, Tabs } from "@/components/app/kit";
@@ -20,7 +21,7 @@ import type { ShareSpec } from "@/lib/celebrate";
 
 export default function InstitutionScreen() {
   const { toast, go, user } = useIBAL();
-  const isAdmin = user?.role === "institution" || user?.role === "teacher";
+  const isOwner = can(user?.role, "institution.manage");
   const [tab, setTab] = useState("Overview");
   const [requests, setRequests] = useState(INSTITUTION.admin.requests);
   const [sustainOpen, setSustainOpen] = useState(false);
@@ -75,7 +76,7 @@ export default function InstitutionScreen() {
         </div>
       </motion.section>
 
-      <Tabs id="inst" items={isAdmin ? ["Overview", "Courses", "Teachers", "Events", "Administration"] : ["Overview", "Courses", "Teachers", "Events"]} value={tab} onChange={setTab} />
+      <Tabs id="inst" items={isOwner ? ["Overview", "Courses", "Teachers", "Events", "Administration"] : ["Overview", "Courses", "Teachers", "Events"]} value={tab} onChange={setTab} />
 
       {tab === "Overview" && (
         <div className="flex flex-col gap-6">
@@ -191,7 +192,7 @@ export default function InstitutionScreen() {
         </div>
       )}
 
-      {tab === "Administration" && isAdmin && (
+      {tab === "Administration" && isOwner && (
         <div className="grid gap-6 lg:grid-cols-2">
           <div className="glass grain rounded-[var(--r-lg)] p-6.5">
             <div className="flex items-center justify-between">

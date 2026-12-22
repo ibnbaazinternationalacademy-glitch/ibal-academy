@@ -2,15 +2,24 @@
 
 import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { Home, BookOpen, Users, UsersRound, Search, Bell, ScrollText, Radio, Bookmark, GraduationCap, Landmark, MessagesSquare, PanelLeftClose, PanelLeftOpen, Settings } from "lucide-react";
+import {
+  Home, BookOpen, Users, UsersRound, Search, Bell, ScrollText, Radio, Bookmark, GraduationCap, Landmark, MessagesSquare, PanelLeftClose, PanelLeftOpen, Settings, Clock, ShieldCheck, ShieldAlert,
+} from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL, baseRoute } from "@/lib/store";
+import { RAIL as ROLE_RAIL, ROLE_DEFS, type RailItem } from "@/lib/roles";
 import NoorOrb, { NoorDot } from "@/components/noor/NoorOrb";
 import { Avatar } from "@/components/ui/controls";
 import SearchOverlay, { NotificationsSheet } from "./Overlays";
 
 /* ============================================================
    THE SHELL — the operating environment of IBAL.
+
+   The rail is the role's own navigation: a student's building
+   has a learner's wing; a teacher's has a studio; the
+   institution's people walk its halls; the platform's keepers
+   pass the control room. Same architecture, same law — a
+   different wing for each hand.
 
    Mobile: a floating dock that yields. It appears when you
    arrive, hides while you scroll (content wins), and never
@@ -19,11 +28,10 @@ import SearchOverlay, { NotificationsSheet } from "./Overlays";
    identity, inbox and alerts live where they belong: Home.
 
    Desktop: a rail of quiet light, grouped by intention —
-   Learn, Gather, Community — with the self at its foot.
-   The rail folds to its icons (⌘B or the panel switch):
-   Linear and Discord's law — collapsed is still navigation,
-   never absence. Tooltips answer the icon; the active light
-   never leaves.
+   with the self at its foot. The rail folds to its icons
+   (⌘B or the panel switch): Linear and Discord's law —
+   collapsed is still navigation, never absence. Tooltips
+   answer the icon; the active light never leaves.
 
    Chromeless routes (rooms, reels, readers, sūrahs, lessons,
    threads) carry their own furniture; the shell rests.
@@ -31,38 +39,23 @@ import SearchOverlay, { NotificationsSheet } from "./Overlays";
    on desktop — reading has no sidebar.
    ============================================================ */
 
+/* the icon registry — roles declare icons by name; the shell
+   resolves them, so navigation stays data, not JSX */
+const HOME_ITEM: RailItem = { route: "home", icon: "Home", label: "Home" };
+
+const ICONS: Record<string, React.ComponentType<{ size?: number; strokeWidth?: number; color?: string; className?: string }>> = {
+  BookOpen, ScrollText, Bookmark, Radio, GraduationCap, Landmark,
+  Users, UsersRound, MessagesSquare, Clock, ShieldCheck, ShieldAlert, Home,
+};
+
+/* the mobile dock — the universal wings every role shares:
+   home, the school, the circle, the Book. The rail above is
+   the role's own building; the dock below is the common ground. */
 const TABS = [
   { route: "home", icon: Home, label: "Home" },
   { route: "learn", icon: BookOpen, label: "Learn" },
   { route: "social", icon: Users, label: "Circle" },
   { route: "quran", icon: ScrollText, label: "Qurʾān" },
-];
-
-const RAIL_GROUPS: { label: string; items: typeof TABS }[] = [
-  {
-    label: "Learn",
-    items: [
-      { route: "learn", icon: BookOpen, label: "Learn" },
-      { route: "quran", icon: ScrollText, label: "Qurʾān" },
-      { route: "library", icon: Bookmark, label: "Library" },
-    ],
-  },
-  {
-    label: "Gather",
-    items: [
-      { route: "live", icon: Radio, label: "Live" },
-      { route: "classroom", icon: GraduationCap, label: "Classroom" },
-      { route: "institution", icon: Landmark, label: "Institution" },
-    ],
-  },
-  {
-    label: "Community",
-    items: [
-      { route: "social", icon: Users, label: "Circle" },
-      { route: "groups", icon: UsersRound, label: "Groups" },
-      { route: "messages", icon: MessagesSquare, label: "Messages" },
-    ],
-  },
 ];
 
 /* the six focused experiences — they carry their own chrome */
@@ -74,7 +67,7 @@ const RAIL_W = 220;      // expanded — icon + label
 const RAIL_W_NARROW = 68; // collapsed — icon only, never absence
 
 export default function Shell() {
-  const { route, go, user, searchOpen, setSearchOpen, notifsRead, setNoorOpen } = useIBAL();
+  const { route, go, user, searchOpen, setSearchOpen, unreadNotifs, setNoorOpen } = useIBAL();
   const [notifOpen, setNotifOpen] = useState(false);
   const [docked, setDocked] = useState(true); // dock visibility while scrolling
   const [collapsed, setCollapsed] = useState(false); // the folded rail — a choice that persists
@@ -142,8 +135,14 @@ export default function Shell() {
   const tab = baseRoute(route) === route ? route : route.split("/")[0];
   const chromeless = CHROMELESS.some((c) => route.startsWith(c));
   const focus = FOCUS.some((c) => route.startsWith(c));
+
+  /* the rail is the role's building — resolved from the role registry,
+     with Home itself standing above the wings */
+  const role = user?.role ?? "student";
+  const railGroups = ROLE_RAIL[role];
+  const railRoutes = railGroups.flatMap((g) => g.items).map((i) => i.route);
   const activeRoot =
-    RAIL_GROUPS.flatMap((g) => g.items).find((r) => tab.startsWith(r.route) || r.route === tab)?.route ?? tab;
+    railRoutes.find((r) => tab.startsWith(r) || r === tab) ?? tab;
 
   return (
     <>
@@ -171,10 +170,10 @@ export default function Shell() {
           <button
             onClick={() => setNotifOpen(true)}
             className="glass glass--veil relative flex h-10 w-10 items-center justify-center rounded-full transition-all duration-300 hover:bg-[rgba(255,255,255,0.07)] active:scale-95"
-            aria-label={notifsRead ? "Notifications" : "Notifications — unread"}
+            aria-label={unreadNotifs ? `Notifications — ${unreadNotifs} unread` : "Notifications"}
           >
             <Bell size={15} strokeWidth={1.6} color="var(--l-60)" />
-            {!notifsRead && (
+            {unreadNotifs > 0 && (
               <span
                 className="absolute right-2.5 top-2.5 h-1.5 w-1.5 rounded-full"
                 style={{ background: "var(--noor)", boxShadow: "0 0 10px 1px rgba(239,230,209,0.8)" }}
@@ -217,8 +216,13 @@ export default function Shell() {
             {collapsed ? <PanelLeftOpen size={14} color="var(--l-40)" /> : <PanelLeftClose size={14} color="var(--l-40)" />}
           </button>
         </div>
+        {/* Home stands above the wings — every role begins here */}
+        <div className="mb-1">
+          <RailItemBtn item={HOME_ITEM} icon={Home} active={tab === "home"} collapsed={collapsed} settling={settling} onSelect={go} />
+        </div>
+        <div className="hairline mb-4 mx-2" />
         <div className="flex flex-col gap-5">
-          {RAIL_GROUPS.map((group) => (
+          {railGroups.map((group) => (
             <div key={group.label}>
               {collapsed ? (
                 <span aria-hidden className="mx-auto mb-1.5 block h-px w-6 bg-[var(--l-08)]" />
@@ -226,42 +230,17 @@ export default function Shell() {
                 <p className="mb-1.5 px-3.5 mono text-[0.55rem] tracking-[0.28em] text-[var(--l-20)]">{group.label.toUpperCase()}</p>
               )}
               <div className="flex flex-col gap-0.5">
-                {group.items.map((it) => {
-                  const active = activeRoot === it.route || activeRoot.startsWith(it.route + "/");
-                  return (
-                    <button
-                      key={it.route}
-                      onClick={() => go(it.route)}
-                      aria-current={active ? "page" : undefined}
-                      aria-label={it.label}
-                      className={`group relative flex min-h-[40px] items-center rounded-[var(--r-sm)] py-2 text-left transition-colors duration-300 ${collapsed ? "justify-center px-0" : "gap-3.5 px-3.5"} ${active ? "text-[var(--l-100)]" : "text-[var(--l-40)] hover:text-[var(--l-80)]"}`}
-                    >
-                      {active && (
-                        <motion.span
-                          layoutId="rail-light"
-                          transition={{ duration: settling ? 0 : DUR.glide, ease: EASE.rise }}
-                          className="absolute inset-0 rounded-[var(--r-sm)]"
-                          style={{
-                            background: "linear-gradient(180deg, rgba(255,255,255,0.07), rgba(255,255,255,0.025))",
-                            boxShadow: "inset 0 1px 0 rgba(255,255,255,0.12)",
-                          }}
-                        />
-                      )}
-                      <it.icon size={15} strokeWidth={1.6} color={active ? "var(--noor)" : "var(--l-40)"} className="relative shrink-0" />
-                      {!collapsed && <span className="relative text-[0.84rem] font-medium">{it.label}</span>}
-                      {/* the tooltip — collapsed is still navigation */}
-                      {collapsed && (
-                        <span
-                          role="tooltip"
-                          className="glass glass--veil pointer-events-none !absolute left-[calc(100%+14px)] top-1/2 z-50 -translate-y-1/2 whitespace-nowrap rounded-full px-3.5 py-2 text-[0.74rem] font-medium text-[var(--l-80)] opacity-0 shadow-[0_8px_30px_-8px_rgba(0,0,0,0.9)] transition-opacity duration-200 group-hover:opacity-100! group-focus-visible:opacity-100!"
-                          style={{ transitionDelay: "220ms" }}
-                        >
-                          {it.label}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
+                {group.items.map((it) => (
+                  <RailItemBtn
+                    key={it.route}
+                    item={it}
+                    icon={ICONS[it.icon] ?? BookOpen}
+                    active={activeRoot === it.route || activeRoot.startsWith(it.route + "/")}
+                    collapsed={collapsed}
+                    settling={settling}
+                    onSelect={go}
+                  />
+                ))}
               </div>
             </div>
           ))}
@@ -320,6 +299,52 @@ export default function Shell() {
       <SearchOverlay open={searchOpen} onClose={() => setSearchOpen(false)} />
       <NotificationsSheet open={notifOpen} onClose={() => setNotifOpen(false)} />
     </>
+  );
+}
+
+/* one rail row — icon, name, active light, tooltip; shared by
+   the Home row and every role-declared item */
+function RailItemBtn({
+  item, icon: Icon, active, collapsed, settling, onSelect,
+}: {
+  item: RailItem;
+  icon: React.ComponentType<{ size?: number; strokeWidth?: number; color?: string; className?: string }>;
+  active: boolean;
+  collapsed: boolean;
+  settling: boolean;
+  onSelect: (to: string) => void;
+}) {
+  return (
+    <button
+      onClick={() => onSelect(item.route)}
+      aria-current={active ? "page" : undefined}
+      aria-label={item.label}
+      className={`group relative flex min-h-[40px] items-center rounded-[var(--r-sm)] py-2 text-left transition-colors duration-300 ${collapsed ? "justify-center px-0" : "gap-3.5 px-3.5"} ${active ? "text-[var(--l-100)]" : "text-[var(--l-40)] hover:text-[var(--l-80)]"}`}
+    >
+      {active && (
+        <motion.span
+          layoutId="rail-light"
+          transition={{ duration: settling ? 0 : DUR.glide, ease: EASE.rise }}
+          className="absolute inset-0 rounded-[var(--r-sm)]"
+          style={{
+            background: "linear-gradient(180deg, rgba(255,255,255,0.07), rgba(255,255,255,0.025))",
+            boxShadow: "inset 0 1px 0 rgba(255,255,255,0.12)",
+          }}
+        />
+      )}
+      <Icon size={15} strokeWidth={1.6} color={active ? "var(--noor)" : "var(--l-40)"} className="relative shrink-0" />
+      {!collapsed && <span className="relative text-[0.84rem] font-medium">{item.label}</span>}
+      {/* the tooltip — collapsed is still navigation */}
+      {collapsed && (
+        <span
+          role="tooltip"
+          className="glass glass--veil pointer-events-none !absolute left-[calc(100%+14px)] top-1/2 z-50 -translate-y-1/2 whitespace-nowrap rounded-full px-3.5 py-2 text-[0.74rem] font-medium text-[var(--l-80)] opacity-0 shadow-[0_8px_30px_-8px_rgba(0,0,0,0.9)] transition-opacity duration-200 group-hover:opacity-100! group-focus-visible:opacity-100!"
+          style={{ transitionDelay: "220ms" }}
+        >
+          {item.label}
+        </span>
+      )}
+    </button>
   );
 }
 

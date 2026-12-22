@@ -25,7 +25,7 @@ function summarize(r: EntryResult): string[] {
     `ARABIC · ${r.level.toUpperCase()}`,
     `PROMISE · ${r.goalMinutes} MIN/DAY · ${r.intention.toUpperCase()}`,
     `LIGHT · ${r.prefs.textLarge ? "LARGER TEXT" : "STANDARD TEXT"} · ${r.prefs.calmMotion ? "CALM MOTION" : "FULL MOTION"} · ${r.prefs.ambient ? "AMBIENT ON" : "AMBIENT OFF"}`,
-    `TAPS · ${r.prefs.notifs.morning ? "MORNING" : "—"} · ${r.prefs.notifs.live ? "LIVE" : "—"} · ${r.prefs.notifs.community ? "COMMUNITY" : "—"} · ${r.prefs.notifs.rest ? "REST HOURS" : "—"}`,
+    `TAPS · ${r.prefs.notifs.learning ? "MORNING" : "—"} · ${r.prefs.notifs.live ? "LIVE" : "—"} · ${r.prefs.notifs.community ? "COMMUNITY" : "—"} · ${r.prefs.notifs.system ? "REST HOURS" : "—"}`,
     `HOME · ${r.prefs.sample ? "FIRST SHELF PLACED" : "CLEAN START"}`,
     r.guest ? "ARRIVED · AS A GUEST (A BORROWED LAMP)" : "ARRIVED · WITH A NAME",
   ];

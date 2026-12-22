@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Check, Mic, Video, Wifi } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
+import { can } from "@/lib/roles";
 import { LIVE, PEOPLE } from "@/lib/data";
 import { Avatar } from "@/components/ui/controls";
 import { BackButton, Toggle } from "@/components/app/kit";
@@ -33,7 +34,7 @@ export default function WaitingRoom() {
   const [countdown, setCountdown] = useState(TOTAL);
   const [doorOpen, setDoorOpen] = useState(false);
   const [seated, setSeated] = useState(24);
-  const isHost = user?.role === "teacher" || user?.role === "institution" || user?.role === "creator" || user?.role === "admin";
+  const isHost = can(user?.role, "host.live");
 
   /* the room fills gently while you wait */
   useEffect(() => {

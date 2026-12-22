@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Headphones, Pause, Play, RotateCcw, Sparkles, Users } from "lucide-react";
 import { DUR, EASE } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
+import { can } from "@/lib/roles";
 import { ListenButton } from "@/components/app/MiniPlayer";
 import { BackButton, SectionTitle } from "@/components/app/kit";
 import LiveNotes from "@/components/lumen/live/LiveNotes";
@@ -42,7 +43,7 @@ const fmt = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${Str
 
 export default function ReplayScreen() {
   const { toast, saved, toggleSave, user, playMedia } = useIBAL();
-  const isHost = user?.role === "teacher" || user?.role === "institution" || user?.role === "creator" || user?.role === "admin";
+  const isHost = can(user?.role, "host.live");
   const [playing, setPlaying] = useState(false);
   const [pos, setPos] = useState(toSeconds("06:12"));
   const [tab, setTab] = useState<"noor" | "notes">("noor");

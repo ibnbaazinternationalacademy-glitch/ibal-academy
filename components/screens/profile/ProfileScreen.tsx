@@ -27,8 +27,9 @@ import type { ShareSpec } from "@/lib/celebrate";
 const ROLE_LABELS: Record<Role, string> = {
   student: "STUDENT OF THE SCIENCES",
   teacher: "TEACHER — A CLASSROOM HELD IN LIGHT",
-  creator: "CREATOR — KNOWLEDGE WORTH SHARING",
-  institution: "INSTITUTION — BAYT AL-ʿULŪM",
+  owner: "INSTITUTION OWNER — BAYT AL-ʿULŪM",
+  staff: "INSTITUTION STAFF — THE WORKING DESK",
+  moderator: "MODERATOR — TRUST, KEPT QUIETLY",
   admin: "SUPER ADMIN — THE WHOLE CAMPUS, KEPT",
 };
 

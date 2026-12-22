@@ -2,12 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
+import type { Role, NotifPrefs } from "@/lib/store";
 import {
-  ArrowLeft, BookOpen, Check, GraduationCap, Landmark, PenLine,
-  Radio, Sparkles, User as UserIcon,
+  ArrowLeft, BookOpen, Briefcase, Check, GraduationCap, Landmark,
+  Radio, Shield, ShieldCheck, Sparkles, User as UserIcon,
 } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
-import type { Role } from "@/lib/store";
 import NoorOrb, { NoorDot } from "@/components/noor/NoorOrb";
 import { Button, Field } from "@/components/ui/controls";
 import { Toggle } from "@/components/app/kit";
@@ -25,7 +25,7 @@ export type EntryPrefs = {
   textLarge: boolean;
   calmMotion: boolean;
   ambient: boolean;
-  notifs: { morning: boolean; live: boolean; community: boolean; rest: boolean };
+  notifs: NotifPrefs;
   sample: boolean;
 };
 
@@ -59,7 +59,7 @@ const CHAPTER: Record<Step, string> = {
 
 const DEFAULT_PREFS: EntryPrefs = {
   textLarge: false, calmMotion: false, ambient: true,
-  notifs: { morning: true, live: true, community: true, rest: true },
+  notifs: { learning: true, live: true, community: true, teaching: true, institution: true, moderation: true, system: true },
   sample: true,
 };
 
@@ -165,7 +165,7 @@ export default function EntryFlowV2({
       email: email.trim(),
       role,
       institution:
-        role === "institution" ? (instName.trim() || "Your academy") : affiliation,
+        role === "owner" ? (instName.trim() || "Your academy") : affiliation,
       interests: interests.length ? interests : ["Tafsīr", "Arabic"],
       level, goalMinutes: goal, intention,
       guest: asGuest,
@@ -362,8 +362,10 @@ export default function EntryFlowV2({
                   {([
                     { id: "student", icon: UserIcon, label: "Student", note: "Courses, halaqahs, a companion" },
                     { id: "teacher", icon: GraduationCap, label: "Teacher", note: "A classroom held in light" },
-                    { id: "creator", icon: PenLine, label: "Creator", note: "Knowledge worth sharing" },
-                    { id: "institution", icon: Landmark, label: "Institution", note: "A whole academy, hosted" },
+                    { id: "owner", icon: Landmark, label: "Institution Owner", note: "A whole academy, hosted" },
+                    { id: "staff", icon: Briefcase, label: "Institution Staff", note: "The desk where applicants arrive" },
+                    { id: "moderator", icon: Shield, label: "Moderator", note: "Keep the gathering sincere" },
+                    { id: "admin", icon: ShieldCheck, label: "Super Admin", note: "The platform's control room" },
                   ] as { id: Role; icon: React.ComponentType<{ size?: number; strokeWidth?: number; color?: string }>; label: string; note: string }[]).map((r) => (
                     <button
                       key={r.id}
@@ -393,7 +395,7 @@ export default function EntryFlowV2({
           {step === "institution" && (
             <Scene key="institution" step="institution" embedded={embedded} onBack={goBack}>
               <div className="mx-auto max-w-[520px]">
-                {role === "institution" ? (
+                {role === "owner" ? (
                   <>
                     <h1 className={ty.h2}>Bring your academy here</h1>
                     <p className="mt-2.5 text-[0.86rem] text-[var(--l-40)]">A name is enough — everything else can wait.</p>
@@ -630,10 +632,10 @@ export default function EntryFlowV2({
                 <p className="mt-2.5 text-[0.86rem] text-[var(--l-40)]">No noise. Every notice asks permission first.</p>
                 <div className="mt-8 flex flex-col gap-3">
                   <PrefRow
-                    title="Morning light"
-                    note="A VERSE WITH THE FAJR · NEVER AN ALARM"
-                    on={prefs.notifs.morning}
-                    onChange={(v) => patchPrefs({ notifs: { ...prefs.notifs, morning: v } })}
+                    title="Learning"
+                    note="STREAKS · REVIEWS · CERTIFICATES"
+                    on={prefs.notifs.learning}
+                    onChange={(v) => patchPrefs({ notifs: { ...prefs.notifs, learning: v } })}
                   />
                   <PrefRow
                     title="Live gatherings"
@@ -649,10 +651,10 @@ export default function EntryFlowV2({
                   />
                   <div className="hairline my-1" />
                   <PrefRow
-                    title="Rest hours"
-                    note="21:00 → FAJR · NOBODY DISTURBS STUDY"
-                    on={prefs.notifs.rest}
-                    onChange={(v) => patchPrefs({ notifs: { ...prefs.notifs, rest: v } })}
+                    title="System"
+                    note="PLATFORM UPDATES · BROADCASTS"
+                    on={prefs.notifs.system}
+                    onChange={(v) => patchPrefs({ notifs: { ...prefs.notifs, system: v } })}
                   />
                 </div>
                 <Button variant="primary" className="mt-10 w-full" onClick={() => set("shelf")}>
@@ -775,7 +777,7 @@ export default function EntryFlowV2({
                   `${goal} MIN/DAY`,
                   prefs.calmMotion ? "CALM MOTION" : null,
                   prefs.textLarge ? "LARGER TEXT" : null,
-                  prefs.notifs.morning ? "MORNING LIGHT" : null,
+                  prefs.notifs.learning ? "MORNING LIGHT" : null,
                   prefs.sample ? "FIRST SHELF" : "CLEAN START",
                 ].filter(Boolean).map((chip) => (
                   <span key={chip as string} className="mono flex items-center gap-1.5 text-[0.54rem] tracking-[0.16em] text-[var(--l-40)]">

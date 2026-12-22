@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Calendar, Check, FileText, Pin, Send, ShieldCheck, Users } from "lucide-react";
 import { DUR, EASE } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
+import { can } from "@/lib/roles";
 import { GROUPS, GROUP_EVENTS, GROUP_RESOURCES, GROUP_THREADS, PEOPLE } from "@/lib/data";
 import { Avatar } from "@/components/ui/controls";
 import { BackButton, EmptyState, StatNum, Tabs } from "@/components/app/kit";
@@ -234,7 +235,7 @@ export default function GroupDetail({ id }: { id: string }) {
       )}
 
       {/* moderation — visible to hosts, quiet to guests */}
-      {user?.role === "teacher" || user?.role === "institution" ? (
+      {can(user?.role, "teach") ? (
         <div className="glass glass--veil flex flex-wrap items-center gap-x-7 gap-y-3 rounded-[var(--r-md)] px-5.5 py-4">
           <span className="mono flex items-center gap-2 text-[0.58rem] tracking-[0.14em] text-[var(--l-40)]">
             <ShieldCheck size={13} /> MODERATION

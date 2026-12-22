@@ -5,6 +5,8 @@ import {
 } from "react";
 import type { Post } from "@/lib/data";
 import type { ReactionKey } from "@/components/lumen/ReactionBar";
+import type { Role, NotifCategory } from "@/lib/roles";
+import { ROLES, ROLE_MIGRATION, NOTIF_CATEGORIES } from "@/lib/roles";
 
 /* ============================================================
    IBAL STORE — state, router and the quiet services of the OS.
@@ -12,10 +14,53 @@ import type { ReactionKey } from "@/components/lumen/ReactionBar";
    has a parent and every back gesture returns along the light.
    ============================================================ */
 
-export type Role = "student" | "teacher" | "creator" | "institution" | "admin";
+export type { Role };
 
-/* the gentle taps — every notice asks permission first */
-export type NotifPrefs = { morning: boolean; live: boolean; community: boolean; rest: boolean };
+/* the gentle taps — every notice asks permission first.
+   One switch per category, per role; a muted category is
+   still delivered, it simply stops ringing the bell. */
+export type NotifPrefs = Record<NotifCategory, boolean>;
+
+/* ---- the notification center's own records -------------------- */
+
+export type NotifPriority = "normal" | "high" | "critical";
+
+export type NotifItem = {
+  id: string;
+  category: NotifCategory;
+  priority: NotifPriority;
+  title: string;
+  body: string;
+  time: string;
+  ts: number;
+  read: boolean;
+  link?: string;   // deep link — a notification knows where it lives
+  kind?: string;   // icon hint: noor | live | social | learn | grade | apply | flag | system
+};
+
+/* ---- the audit trail — every serious act is written down ------ */
+
+export type AuditEntry = {
+  id: string;
+  at: string;
+  actor: string;
+  actorRole: Role;
+  action: string;
+  target: string;
+  detail?: string;
+};
+
+/* ---- feature flags — the platform's own switches -------------- */
+
+export const DEFAULT_FLAGS: Record<string, boolean> = {
+  "social.reels": true,
+  "noor.voice": true,
+  "community.reactions": true,
+  "live.polls": true,
+  "tools.weather": true,
+  "growth.invite": true,
+  "live.qa": true,
+};
 
 export type User = {
   name: string;
@@ -53,6 +98,7 @@ const LINEAGE: Record<string, string | null> = {
   classroom: "home", library: "home", "library/reader": "library",
   "quran/surah": "quran", profile: "home", "profile/settings": "profile",
   institution: "home", messages: null, "messages/thread": "messages",
+  ops: null, tools: null, invite: null,
 };
 
 const ROOTS = ["home", "social", "learn", "quran"];
@@ -114,8 +160,18 @@ type Ctx = {
   /* the voice that is yours */
   myPosts: Post[];
   addPost: (p: Post) => void;
-  notifsRead: boolean;
+  /* the notification center — records, not a single read flag */
+  notifItems: NotifItem[];
+  unreadNotifs: number;
+  markNotifRead: (id: string) => void;
   markNotifsRead: () => void;
+  pushNotif: (n: Omit<NotifItem, "id" | "ts" | "read"> & { id?: string }) => void;
+  /* the audit trail — every serious act is written down */
+  auditLog: AuditEntry[];
+  audit: (action: string, target: string, detail?: string) => void;
+  /* feature flags — the platform's own switches */
+  flags: Record<string, boolean>;
+  setFlag: (key: string, v: boolean) => void;
   /* noor */
   noorState: "idle" | "thinking" | "responding";
   setNoorState: (s: "idle" | "thinking" | "responding") => void;
@@ -173,6 +229,32 @@ const DEFAULT_USER: User = {
   intention: "understand",
 };
 
+/* the notification center's seed records — the world's first letters,
+   each with its category, priority and a deep link. Role filtering
+   happens in the center: a moderator's bell carries different mail
+   than a student's, but the platform writes to everyone. */
+const NOTIFS_SEED: Omit<NotifItem, "id" | "read">[] = [
+  { category: "learning", priority: "normal", kind: "noor", title: "Noor kept your streak", body: "Fifteen minutes of review logged while you slept. al-Mulk 1–5 now stands at three of five.", time: "07:12", ts: 1, link: "learn" },
+  { category: "live", priority: "high", kind: "live", title: "Halaqah starts in 30 minutes", body: "Arabic Morphology — Hall of Letters. Your seat is held for ten minutes after it opens.", time: "19:30", ts: 2, link: "live/waiting" },
+  { category: "community", priority: "normal", kind: "social", title: "Zayd Mansour replied to you", body: "“Thursday after Maghrib works. I will bring the deck you shared.”", time: "2H", ts: 3, link: "messages" },
+  { category: "learning", priority: "normal", kind: "grade", title: "Certificate unlocked", body: "Tajwīd Foundation — completed with distinction. It is waiting in your profile.", time: "1D", ts: 4, link: "profile" },
+  { category: "community", priority: "normal", kind: "social", title: "Maryam Khalil posted in Morphology Circle", body: "“Form V — when does تـ actually add reflexivity?” Three replies since.", time: "2H", ts: 5, link: "social" },
+  { category: "learning", priority: "high", kind: "grade", title: "Assignment 2 feedback ready", body: "Ustadh Kamal left four annotations. The rubric moved you from Good to Excellent on evidence.", time: "1D", ts: 6, link: "classroom" },
+  { category: "teaching", priority: "high", kind: "grade", title: "4 submissions await your review", body: "Assignment 2 — Scales in Context. Sixty-four of eighty-six have come in.", time: "08:02", ts: 7, link: "classroom" },
+  { category: "teaching", priority: "normal", kind: "social", title: "Two student questions reached your desk", body: "Form VII voice, and an extension request from cohort 7.", time: "08:40", ts: 8, link: "classroom" },
+  { category: "institution", priority: "high", kind: "apply", title: "5 applications need a decision", body: "Three student, one teacher verification, one staff seat.", time: "09:05", ts: 9, link: "institution" },
+  { category: "institution", priority: "normal", kind: "apply", title: "Weekly report is ready", body: "Attendance 91% · completion 78% · 38 new students this week.", time: "MON", ts: 10, link: "institution" },
+  { category: "moderation", priority: "critical", kind: "flag", title: "3 reports crossed the queue", body: "One flagged post in Circle, two live-chat escalations awaiting review.", time: "10:11", ts: 11, link: "ops" },
+  { category: "moderation", priority: "high", kind: "flag", title: "Verification request: Bayt al-ʿUlūm", body: "Institution documents uploaded — review pending since Monday.", time: "1D", ts: 12, link: "ops" },
+  { category: "system", priority: "normal", kind: "system", title: "Platform update 4.2 shipped", body: "Notification preferences, the audit trail and the operations center are live.", time: "1D", ts: 13, link: "ops" },
+  { category: "system", priority: "normal", kind: "system", title: "Scheduled maintenance", body: "Friday 02:00–03:00 — replays remain available; live rooms pause.", time: "2D", ts: 14, link: "ops" },
+];
+
+let notifSeedId = 0;
+function seedNotifs(): NotifItem[] {
+  return NOTIFS_SEED.map((n) => ({ ...n, id: `sn${++notifSeedId}`, read: false }));
+}
+
 export function IBALProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const [user, setUser] = useState<User | null>(null);
@@ -187,12 +269,14 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
   const [follows, setFollows] = useState<Record<string, boolean>>({});
   const [enrolled, setEnrolled] = useState<Record<string, boolean>>({ mulk: true, sarf: true });
   const [myPosts, setMyPosts] = useState<Post[]>([]);
-  const [notifsRead, setNotifsRead] = useState(false);
+  const [notifItems, setNotifItems] = useState<NotifItem[]>([]);
+  const [auditLog, setAuditLog] = useState<AuditEntry[]>([]);
+  const [flags, setFlags] = useState<Record<string, boolean>>(DEFAULT_FLAGS);
   const [noorState, setNoorState] = useState<"idle" | "thinking" | "responding">("idle");
   const [reduceMotion, setReduceMotion] = useState(false);
   const [ambientOn, setAmbientOn] = useState(true);
   const [textLarge, setTextLarge] = useState(false);
-  const [notifs, setNotifs] = useState<NotifPrefs>({ morning: true, live: true, community: true, rest: true });
+  const [notifs, setNotifs] = useState<NotifPrefs>({ learning: true, live: true, community: true, teaching: true, institution: true, moderation: true, system: true });
   const [celebrateSound, setCelebrateSound] = useState(false);
   const [nowPlaying, setNowPlaying] = useState<NowPlaying | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -209,11 +293,15 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
         /* shape guard — a corrupted or partial write must never crash the app */
         const u = s?.user;
         if (u && typeof u === "object" && typeof u.name === "string" && u.name.trim()) {
+          /* role migration — the six-role platform absorbs every older identity */
+          const rawRole = typeof u.role === "string" && (ROLES as string[]).includes(u.role)
+            ? (u.role as Role)
+            : ROLE_MIGRATION[u.role] ?? "student";
           setUser({
             name: String(u.name),
             initials: typeof u.initials === "string" && u.initials ? u.initials.slice(0, 2).toUpperCase() : "IB",
             ar: typeof u.ar === "string" ? u.ar : "",
-            role: ["student", "teacher", "creator", "institution", "admin"].includes(u.role) ? u.role : "student",
+            role: rawRole,
             interests: Array.isArray(u.interests) ? u.interests.filter((x: unknown) => typeof x === "string") : [],
             arabicLevel: typeof u.arabicLevel === "string" ? u.arabicLevel : "reading",
             goalMinutes: typeof u.goalMinutes === "number" && u.goalMinutes > 0 ? u.goalMinutes : 30,
@@ -242,11 +330,31 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
         const nt = s?.notifs;
         if (nt && typeof nt === "object" && !Array.isArray(nt)) {
           setNotifs({
-            morning: nt.morning !== false,
+            learning: nt.learning !== false && nt.morning !== false,
             live: nt.live !== false,
             community: nt.community !== false,
-            rest: nt.rest !== false,
+            teaching: nt.teaching !== false,
+            institution: nt.institution !== false,
+            moderation: nt.moderation !== false,
+            system: nt.system !== false && nt.rest !== false,
           });
+        }
+        /* the notification center — records arrive, unread, where they were left */
+        if (Array.isArray(s?.notifItems)) {
+          const items = s.notifItems.filter(
+            (n: NotifItem) => n && typeof n.id === "string" && typeof n.title === "string"
+          );
+          if (items.length) setNotifItems(items);
+        }
+        /* the audit trail returns with the session */
+        if (Array.isArray(s?.auditLog)) {
+          setAuditLog(s.auditLog.filter(
+            (a: AuditEntry) => a && typeof a.action === "string" && typeof a.target === "string"
+          ).slice(0, 200));
+        }
+        /* flags persist — a flag switched on stays on */
+        if (s?.flags && typeof s.flags === "object" && !Array.isArray(s.flags)) {
+          setFlags((f) => ({ ...f, ...(s.flags as Record<string, boolean>) }));
         }
         /* smart resume — what you were listening to is still here,
            paused exactly where you left it */
@@ -275,9 +383,9 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!hydrated) return;
     try {
-      localStorage.setItem(LS_KEY, JSON.stringify({ user, enrolled, saved, follows, myPosts, reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound, nowPlaying }));
+      localStorage.setItem(LS_KEY, JSON.stringify({ user, enrolled, saved, follows, myPosts, reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound, nowPlaying, notifItems, auditLog, flags }));
     } catch { /* private mode */ }
-  }, [hydrated, user, enrolled, saved, follows, myPosts, reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound, nowPlaying]);
+  }, [hydrated, user, enrolled, saved, follows, myPosts, reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound, nowPlaying, notifItems, auditLog, flags]);
 
   /* ---- router: hash is the source of truth ----
      A route ref mirrors state synchronously, so direction is always
@@ -327,6 +435,53 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [route]);
+
+  /* ---- notifications: the center holds records, not one flag ----
+     First boot seeds the role's own categories; a returning session
+     finds its history exactly where it left it. */
+  const seededRef = useRef(false);
+  useEffect(() => {
+    if (seededRef.current) return;
+    seededRef.current = true;
+    try {
+      const raw = localStorage.getItem(LS_KEY);
+      const has = raw ? !!JSON.parse(raw)?.notifItems?.length : false;
+      if (!has) setNotifItems(seedNotifs());
+    } catch { setNotifItems(seedNotifs()); }
+  }, []);
+
+  const markNotifRead = useCallback((id: string) => {
+    setNotifItems((ns) => ns.map((n) => (n.id === id ? { ...n, read: true } : n)));
+  }, []);
+
+  const markNotifsRead = useCallback(() => {
+    setNotifItems((ns) => ns.map((n) => ({ ...n, read: true })));
+  }, []);
+
+  const pushNotif = useCallback((n: Omit<NotifItem, "id" | "ts" | "read"> & { id?: string }) => {
+    setNotifItems((ns) => [{
+      ...n,
+      id: n.id ?? `pn${Date.now()}-${Math.floor(Math.random() * 1e5)}`,
+      ts: Date.now(),
+      read: false,
+    }, ...ns].slice(0, 120));
+  }, []);
+
+  /* ---- the audit trail: every serious act, written down.
+     Actor, act, target — the record answers "who did what, when". */
+  const audit = useCallback((action: string, target: string, detail?: string) => {
+    setAuditLog((log) => [{
+      id: `au${Date.now()}-${Math.floor(Math.random() * 1e5)}`,
+      at: new Date().toISOString(),
+      actor: user?.name ?? "system",
+      actorRole: user?.role ?? "admin",
+      action, target, detail,
+    }, ...log].slice(0, 200));
+  }, [user]);
+
+  const setFlag = useCallback((key: string, v: boolean) => {
+    setFlags((f) => ({ ...f, [key]: v }));
+  }, []);
 
   const toast = useCallback((text: string, tone: Toast["tone"] = "ok") => {
     const id = ++toastId.current;
@@ -442,7 +597,12 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     setUser((u) => (u ? { ...u, ...patch } : u));
   }, []);
 
-  const markNotifsRead = useCallback(() => setNotifsRead(true), []);
+  /* the bell counts only what a role has asked to hear —
+     muted categories are delivered, never rung */
+  const unreadNotifs = useMemo(
+    () => notifItems.filter((n) => !n.read && (n.category === "system" || notifs[n.category])).length,
+    [notifItems, notifs]
+  );
 
   const value = useMemo<Ctx>(
     () => ({
@@ -459,7 +619,8 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       follows, toggleFollow,
       enrolled, enroll,
       myPosts, addPost,
-      notifsRead, markNotifsRead,
+      notifItems, unreadNotifs, markNotifRead, markNotifsRead, pushNotif,
+      auditLog, audit, flags, setFlag,
       noorState, setNoorState,
       reduceMotion, setReduceMotion,
       ambientOn, setAmbientOn,
@@ -473,7 +634,8 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     [hydrated, user, completeOnboarding, route, dir, go, back, searchOpen, noorOpen,
       saved, toggleSave, likes, toggleLike, reactions, setReaction, noorSeed,
       follows, toggleFollow, enrolled, enroll,
-      myPosts, addPost, notifsRead, markNotifsRead, noorState, reduceMotion, ambientOn,
+      myPosts, addPost, notifItems, unreadNotifs, markNotifRead, markNotifsRead, pushNotif,
+      auditLog, audit, flags, setFlag, noorState, reduceMotion, ambientOn,
       textLarge, notifs, celebrateSound,
       nowPlaying, playMedia, toggleMedia, seekMedia, tickMedia, playQueueIndex, closeMedia,
       updateUser, toasts, toast, dismissToast]

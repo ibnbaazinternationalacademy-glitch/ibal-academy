@@ -2,13 +2,14 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Bell, BookOpen, CheckCheck, FileText, Headphones, MessageCircle, Radio, Search, Sparkles } from "lucide-react";
+import { Bell, BookOpen, CheckCheck, FileText, Headphones, MessageCircle, Radio, Search, Settings2, Sparkles } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
-import { useIBAL } from "@/lib/store";
+import { useIBAL, type NotifItem } from "@/lib/store";
+import { NOTIF_CATEGORIES, CATEGORY_META, type NotifCategory } from "@/lib/roles";
 import { Avatar } from "@/components/ui/controls";
 import { EmptyState, Sheet, useModal } from "./kit";
 import { NoorDot } from "@/components/noor/NoorOrb";
-import { COURSES, LIVE, LIBRARY, NOTIFS, PEOPLE, POSTS } from "@/lib/data";
+import { COURSES, LIVE, LIBRARY, PEOPLE, POSTS } from "@/lib/data";
 
 /* ============================================================
    CORE OVERLAYS — search that opens like a breath;
@@ -242,73 +243,152 @@ function Res({
 
 /* ---- NOTIFICATION CENTER ------------------------------------- */
 
+/* icon by kind — a notification arrives already dressed */
+const KIND_ICONS: Record<string, typeof Bell> = {
+  noor: Sparkles, live: Radio, social: MessageCircle, learn: Bell, grade: FileText,
+  apply: Bell, flag: Bell, system: Bell,
+};
+
 export function NotificationsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { notifsRead, markNotifsRead, go, setNoorOpen } = useIBAL();
+  const { user, notifItems, unreadNotifs, markNotifRead, markNotifsRead, go, setNoorOpen } = useIBAL();
+  const role = user?.role ?? "student";
+  const roleCategories = NOTIF_CATEGORIES[role];
 
-  const ICONS: Record<string, typeof Bell> = {
-    noor: Sparkles, live: Radio, social: MessageCircle, learn: Bell,
-  };
+  /* filter chips: all, then the role's own categories that exist in the feed */
+  const present = roleCategories.filter((c) => notifItems.some((n) => n.category === c));
+  const [filter, setFilter] = useState<string>("all");
+  const activeFilter = filter !== "all" && !present.includes(filter as NotifCategory) ? "all" : filter;
 
-  /* a notification knows where it lives */
-  const openNotif = (kind: string) => {
+  useEffect(() => {
+    if (open) setFilter("all");
+  }, [open]);
+
+  const items = useMemo(() => {
+    const sorted = [...notifItems].sort((a, b) => b.ts - a.ts);
+    return activeFilter === "all" ? sorted : sorted.filter((n) => n.category === activeFilter);
+  }, [notifItems, activeFilter]);
+
+  /* a notification knows where it lives — opening it reads it too */
+  const openNotif = (n: NotifItem) => {
+    markNotifRead(n.id);
     onClose();
-    if (kind === "noor") setNoorOpen(true);
-    else if (kind === "live") go("live");
-    else if (kind === "learn") go("learn");
-    else go("social");
+    if (n.link) go(n.link);
+    else if (n.kind === "noor") setNoorOpen(true);
+    else go("home");
   };
+
+  const unreadHere = items.filter((n) => !n.read).length;
 
   return (
     <Sheet open={open} onClose={onClose} title="Notifications">
-      <div className="mb-4 flex items-center justify-between">
-        <span className="kicker !text-[0.58rem]">TODAY</span>
-        {!notifsRead && (
-          <button onClick={() => markNotifsRead()} className="mono flex min-h-[40px] items-center gap-2 text-[0.6rem] tracking-[0.14em] text-[var(--l-40)] transition-colors hover:text-[var(--noor)]">
-            <CheckCheck size={12} /> MARK ALL READ
-          </button>
-        )}
+      {/* the filters — a role's own categories, honestly labeled */}
+      <div className="mb-3 flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Notification categories" style={{ scrollbarWidth: "none" }}>
+        <FilterChip label="All" count={unreadNotifs} active={activeFilter === "all"} onClick={() => setFilter("all")} />
+        {present.map((c) => (
+          <FilterChip
+            key={c}
+            label={CATEGORY_META[c].label}
+            count={notifItems.filter((n) => n.category === c && !n.read).length}
+            active={activeFilter === c}
+            onClick={() => setFilter(c)}
+          />
+        ))}
       </div>
+
+      <div className="mb-4 flex items-center justify-between">
+        <span className="kicker !text-[0.58rem]">
+          {activeFilter === "all" ? (unreadNotifs ? `${unreadNotifs} UNREAD` : "ALL CAUGHT UP") : CATEGORY_META[activeFilter as NotifCategory].note.toUpperCase()}
+        </span>
+        <div className="flex items-center gap-4">
+          {unreadHere > 0 && (
+            <button onClick={() => markNotifsRead()} className="mono flex min-h-[40px] items-center gap-2 text-[0.6rem] tracking-[0.14em] text-[var(--l-40)] transition-colors hover:text-[var(--noor)]">
+              <CheckCheck size={12} /> MARK ALL READ
+            </button>
+          )}
+          <button onClick={() => { onClose(); go("profile/settings"); }} className="mono flex min-h-[40px] items-center gap-2 text-[0.6rem] tracking-[0.14em] text-[var(--l-40)] transition-colors hover:text-[var(--noor)]">
+            <Settings2 size={12} /> PREFERENCES
+          </button>
+        </div>
+      </div>
+
       <div className="flex flex-col gap-2">
-        {NOTIFS.map((n, i) => {
-          const Icon = ICONS[n.kind] ?? Bell;
-          const fresh = !notifsRead && i < 3;
+        {items.map((n, i) => {
+          const Icon = KIND_ICONS[n.kind ?? ""] ?? Bell;
+          const fresh = !n.read;
+          const urgent = n.priority === "critical" || n.priority === "high";
           return (
             <motion.button
               key={n.id}
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.05, duration: DUR.glide, ease: EASE.rise }}
-              onClick={() => openNotif(n.kind)}
+              transition={{ delay: Math.min(i * 0.04, 0.4), duration: DUR.glide, ease: EASE.rise }}
+              onClick={() => openNotif(n)}
+              aria-label={`${n.title} — ${fresh ? "unread" : "read"}`}
               className="group flex items-start gap-4 rounded-[var(--r-md)] px-4 py-4 text-left transition-colors duration-300 hover:bg-[rgba(255,255,255,0.045)]"
               style={{
                 boxShadow: "inset 0 0 0 1px var(--l-06)",
                 background: fresh ? "linear-gradient(180deg, rgba(239,230,209,0.045), transparent)" : undefined,
               }}
             >
-              <span className="glass glass--veil mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full">
-                <Icon size={14} strokeWidth={1.6} color={n.kind === "noor" ? "var(--noor)" : n.kind === "live" ? "var(--live)" : "var(--l-60)"} />
+              <span
+                className="glass glass--veil mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
+                style={urgent && fresh ? { boxShadow: "inset 0 0 0 1px rgba(226,138,118,0.4)" } : undefined}
+              >
+                <Icon size={14} strokeWidth={1.6} color={n.kind === "noor" ? "var(--noor)" : n.kind === "live" || urgent ? "var(--live)" : "var(--l-60)"} />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline justify-between gap-3">
-                  <span className="text-[0.88rem] font-medium text-[var(--l-100)]">{n.title}</span>
+                  <span className={`text-[0.88rem] ${fresh ? "font-medium text-[var(--l-100)]" : "text-[var(--l-60)]"}`}>
+                    {n.title}
+                    {n.priority === "critical" && <span className="mono ml-2 text-[0.5rem] tracking-[0.14em] text-[var(--live)]">URGENT</span>}
+                  </span>
                   <span className="mono shrink-0 text-[0.56rem] text-[var(--l-20)]">{n.time}</span>
                 </span>
-                <span className="mt-1.5 block text-[0.8rem] leading-[1.6] text-[var(--l-40)]">{n.body}</span>
+                <span className={`mt-1.5 block text-[0.8rem] leading-[1.6] ${fresh ? "text-[var(--l-40)]" : "text-[var(--l-20)]"}`}>{n.body}</span>
+                <span className="mono mt-2 block text-[0.5rem] tracking-[0.14em] text-[var(--l-20)] opacity-0 transition-opacity duration-300 group-hover:opacity-100">
+                  {CATEGORY_META[n.category].label.toUpperCase()}{n.link ? " · OPEN →" : ""}
+                </span>
               </span>
               {fresh && <span className="mt-2 h-2 w-2 shrink-0 rounded-full" style={{ background: "var(--noor)", boxShadow: "0 0 10px rgba(239,230,209,0.7)" }} />}
             </motion.button>
           );
         })}
+
+        {items.length === 0 && (
+          <div className="mt-4">
+            <EmptyState
+              icon={CheckCheck}
+              title={activeFilter === "all" ? "The day is quiet" : `No ${CATEGORY_META[activeFilter as NotifCategory].label.toLowerCase()} letters yet`}
+              hint="Everything has been read. Noor will hold the next thing gently until you return."
+            />
+          </div>
+        )}
       </div>
-      {notifsRead && (
-        <div className="mt-6">
-          <EmptyState
-            icon={CheckCheck}
-            title="The day is quiet"
-            hint="Everything has been read. Noor will hold the next thing gently until you return."
-          />
-        </div>
-      )}
     </Sheet>
+  );
+}
+
+function FilterChip({ label, count, active, onClick }: { label: string; count: number; active: boolean; onClick: () => void }) {
+  return (
+    <button
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      className={`mono flex min-h-[38px] shrink-0 items-center gap-2 rounded-full border px-4 text-[0.56rem] tracking-[0.14em] transition-all duration-300 ${
+        active
+          ? "border-[rgba(239,230,209,0.45)] bg-[rgba(239,230,209,0.1)] text-[var(--noor)]"
+          : "border-[var(--l-10)] text-[var(--l-40)] hover:text-[var(--l-100)]"
+      }`}
+    >
+      {label.toUpperCase()}
+      {count > 0 && (
+        <span
+          className="flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 text-[0.5rem]"
+          style={{ background: active ? "rgba(239,230,209,0.85)" : "rgba(255,255,255,0.08)", color: active ? "#000" : "var(--l-60)" }}
+        >
+          {count}
+        </span>
+      )}
+    </button>
   );
 }
