@@ -19,7 +19,7 @@ import { NOOR_ANSWERS, NOOR_TOOLS } from "@/lib/data";
    inside it, the page behind holds its breath.
    ============================================================ */
 
-type Msg = { who: "you" | "noor"; text: string; sources?: string[] };
+type Msg = { who: "you" | "noor"; text: string; sources?: string[]; stream?: boolean };
 
 const ICONS: Record<string, React.ComponentType<{ size?: number; strokeWidth?: number; color?: string }>> = {
   book: BookOpen, calendar: Calendar, list: ListChecks, file: FileText, search: Search, lang: Languages,
@@ -41,14 +41,39 @@ function intentKey(q: string): string | undefined {
   return undefined;
 }
 
+/* module-level memory — Noor holds the sitting's conversation
+   across open/close; a fresh page is a fresh sitting */
+let sessionMsgs: Msg[] = [];
+
+/* where you came from — presence means noticing, not greeting alone */
+const ORIGIN_HINTS: Record<string, string> = {
+  home: "Your morning sits half-read on the table",
+  learn: "Lesson 12 waits where you rested — 22 minutes remain",
+  quran: "We were among the opening verses — the tafsīr notes are ready",
+  library: "The reader still holds your highlight from yesterday",
+  live: "The room opens at 20:00 — your seat is kept",
+  social: "Three voices you follow spoke today",
+  groups: "Your circle added two posts since fajr",
+  messages: "Maryam is typing — I can hold your reply's train of thought",
+  classroom: "Cohort 3 has a quiz waiting at the door",
+  profile: "Your streak is one night from a fortnight",
+};
+
 export default function NoorOverlay() {
-  const { noorOpen, setNoorOpen, user, noorState, setNoorState } = useIBAL();
-  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const { noorOpen, setNoorOpen, user, noorState, setNoorState, noorSeed, setNoorSeed, route } = useIBAL();
+  const [msgs, setMsgs] = useState<Msg[]>(() => sessionMsgs);
   const [input, setInput] = useState("");
   const [voice, setVoice] = useState(false);
+  const [lastKey, setLastKey] = useState<string | undefined>(undefined);
   const scrollRef = useRef<HTMLDivElement>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const modalRef = useModal(noorOpen, close);
+
+  /* a companion remembers the sitting: the conversation survives
+     her closing — within this visit, she holds the thread */
+  useEffect(() => {
+    if (msgs.length) sessionMsgs = msgs;
+  }, [msgs]);
 
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
@@ -56,17 +81,27 @@ export default function NoorOverlay() {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [msgs, noorState]);
 
+  /* a whisper's question arrives already written — you only send it */
+  useEffect(() => {
+    if (noorOpen && noorSeed) {
+      setInput(noorSeed);
+      setNoorSeed(null);
+    }
+  }, [noorOpen, noorSeed, setNoorSeed]);
+
   const ask = (q: string, key?: string) => {
     if (!q.trim()) return;
     setVoice(false);
+    const resolved = key ?? intentKey(q);
+    setLastKey(resolved);
     setMsgs((m) => [...m, { who: "you", text: q }]);
     setInput("");
     setNoorState("thinking");
-    const answer = NOOR_ANSWERS[key ?? intentKey(q) ?? "default"] ?? NOOR_ANSWERS.default;
+    const answer = NOOR_ANSWERS[resolved ?? "default"] ?? NOOR_ANSWERS.default;
     timers.current.push(
       setTimeout(() => {
         setNoorState("responding");
-        setMsgs((m) => [...m, { who: "noor", text: answer.text, sources: answer.sources }]);
+        setMsgs((m) => [...m, { who: "noor", text: answer.text, sources: answer.sources, stream: true }]);
         timers.current.push(setTimeout(() => setNoorState("idle"), 1800));
       }, 1400 + Math.random() * 700)
     );
@@ -138,7 +173,7 @@ export default function NoorOverlay() {
               {/* conversation field — every word is announced */}
               <div aria-live="polite" aria-atomic="false" ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
                 {voice && msgs.length === 0 && <VoiceMode onTranscript={(t) => ask(t)} onExit={() => setVoice(false)} />}
-                {msgs.length === 0 && !voice && <NoorHome onAsk={ask} name={user?.name.split(" ")[0] ?? "friend"} />}
+                {msgs.length === 0 && !voice && <NoorHome onAsk={ask} name={user?.name.split(" ")[0] ?? "friend"} route={route} />}
                 {msgs.length > 0 && (
                   <div className="flex flex-col gap-6">
                     {voice && <VoiceMode onTranscript={(t) => ask(t)} onExit={() => setVoice(false)} inline />}
@@ -163,13 +198,19 @@ export default function NoorOverlay() {
                           </div>
                         ) : (
                           <>
-                            <p className="max-w-[92%] whitespace-pre-line text-[0.94rem] leading-[1.85] text-[var(--l-80)]">{m.text}</p>
+                            <StreamedText text={m.text} stream={m.stream} />
                             {m.sources && (
                               <div className="flex flex-wrap gap-2">
                                 {m.sources.map((s) => (
                                   <span key={s} className="mono rounded-full border border-[rgba(239,230,209,0.22)] px-3 py-1 text-[0.54rem] tracking-[0.16em] text-[var(--noor-deep)]">{s}</span>
                                 ))}
                               </div>
+                            )}
+                            {i === msgs.length - 1 && noorState === "idle" && (
+                              <FollowUps
+                                onAsk={ask}
+                                chips={FOLLOW_UPS[lastKey ?? "default"] ?? FOLLOW_UPS.default}
+                              />
                             )}
                           </>
                         )}
@@ -232,19 +273,47 @@ export default function NoorOverlay() {
   );
 }
 
+/* ---- the noticing — one line that says: I know where you were -- */
+
+function OriginLine({ route }: { route: string }) {
+  const hint = ORIGIN_HINTS[route.split("/")[0]];
+  if (!hint) return null;
+  return (
+    <motion.p
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ delay: 0.6, duration: DUR.glide, ease: EASE.rise }}
+      className="mono mt-4 flex items-center gap-2.5 text-[0.56rem] tracking-[0.14em] text-[var(--noor)]"
+    >
+      <NoorDot size={6} /> {hint.toUpperCase()}
+    </motion.p>
+  );
+}
+
 /* ---- Noor home — capabilities before conversation ------------- */
 
-function NoorHome({ onAsk, name }: { onAsk: (q: string, key?: string) => void; name: string }) {
+/* the greeting knows what hour it is — presence, not script */
+function greeting(): string {
+  const h = new Date().getHours();
+  if (h < 5) return "The night is deep";
+  if (h < 12) return "Good morning";
+  if (h < 17) return "Good afternoon";
+  if (h < 21) return "Good evening";
+  return "The night is quiet";
+}
+
+function NoorHome({ onAsk, name, route }: { onAsk: (q: string, key?: string) => void; name: string; route: string }) {
   const [fade, setFade] = useState(false);
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: fade ? 0.35 : 1 }} transition={{ duration: 0.5 }} className="flex flex-col items-center">
       <NoorOrb size={148} state="idle" className="my-4" />
       <p className="serif mt-2 text-center text-[1.9rem] text-[var(--l-100)]">
-        Good, {name}. I have been reading beside you.
+        {greeting()}, {name}. I have been reading beside you.
       </p>
       <p className="mt-3 max-w-[46ch] text-center text-[0.92rem] leading-[1.8] text-[var(--l-40)]">
         Ask anything — a verse, a verb pattern, your week. I answer slowly, with sources, and never with noise.
       </p>
+      <OriginLine route={route} />
       <div className="mt-9 grid w-full grid-cols-2 gap-3 md:grid-cols-3">
         {NOOR_TOOLS.map((t, i) => {
           const Icon = ICONS[t.icon] ?? BookOpen;
@@ -263,6 +332,97 @@ function NoorHome({ onAsk, name }: { onAsk: (q: string, key?: string) => void; n
           );
         })}
       </div>
+    </motion.div>
+  );
+}
+
+/* ---- streamed speech — Noor's words arrive as light lands,
+   not all at once. Honours the stillness switch. */
+function StreamedText({ text, stream }: { text: string; stream?: boolean }) {
+  const reduce = useReducedMotion();
+  const [n, setN] = useState(stream && !reduce ? 0 : text.length);
+  const done = n >= text.length;
+
+  useEffect(() => {
+    if (!stream || reduce) { setN(text.length); return; }
+    const iv = setInterval(() => {
+      setN((x) => {
+        const next = x + 3;
+        if (next >= text.length) { clearInterval(iv); return text.length; }
+        return next;
+      });
+    }, 18);
+    return () => clearInterval(iv);
+  }, [text, stream, reduce]);
+
+  return (
+    <p
+      className="max-w-[92%] whitespace-pre-line text-[0.94rem] leading-[1.85] text-[var(--l-80)]"
+      aria-label={text}
+    >
+      {text.slice(0, n)}
+      {!done && (
+        <motion.span
+          animate={{ opacity: [1, 0.15, 1] }}
+          transition={{ duration: 0.9, repeat: Infinity, ease: "easeInOut" }}
+          className="ml-1 inline-block h-[0.9em] w-[2px] translate-y-[0.12em] rounded-full"
+          style={{ background: "var(--noor)", boxShadow: "0 0 8px rgba(239,230,209,0.6)" }}
+          aria-hidden
+        />
+      )}
+    </p>
+  );
+}
+
+/* ---- follow-ups — a good answer ends by opening a door -------- */
+
+const FOLLOW_UPS: Record<string, { label: string; ask: string; key?: string }[]> = {
+  quiz: [
+    { label: "Five questions this time", ask: "Generate five questions from al-Mulk", key: "quiz" },
+    { label: "Make them harder", ask: "Generate harder questions — exam level", key: "quiz" },
+    { label: "Quiz me on today's lesson only", ask: "Quiz me on lesson 12 only", key: "quiz" },
+  ],
+  plan: [
+    { label: "Move tomorrow earlier", ask: "Plan my week but move tomorrow's session earlier", key: "plan" },
+    { label: "Add a revision night", ask: "Plan my week with one revision night", key: "plan" },
+  ],
+  summarize: [
+    { label: "Turn it into flashcards", ask: "Turn the summary into flashcards", key: "sum" },
+    { label: "Shorter, one line", ask: "Summarise in one line", key: "summarize" },
+  ],
+  ayah: [
+    { label: "Show the Arabic with tafsīr", ask: "Explain the Arabic of this āyah with its tafsīr", key: "ayah" },
+    { label: "Where do the sources differ?", ask: "Where do the sources differ on this verse?", key: "research" },
+  ],
+  research: [
+    { label: "Format as citations", ask: "Format the sources as citations", key: "research" },
+    { label: "Find the disagreement", ask: "Where do the scholars disagree here?", key: "research" },
+  ],
+  default: [
+    { label: "Explain the second point", ask: "Explain the second point more slowly", key: "default" },
+    { label: "What do the sources differ on?", ask: "What do the sources differ on here?", key: "research" },
+    { label: "Keep this beside my notes", ask: "Keep this beside my notes for lesson 12", key: "doc" },
+  ],
+};
+
+function FollowUps({ chips, onAsk }: { chips: { label: string; ask: string; key?: string }[]; onAsk: (q: string, key?: string) => void }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: 0.6, duration: DUR.glide, ease: EASE.rise }}
+      className="flex flex-wrap gap-2 pt-1"
+      aria-label="Suggested next questions"
+    >
+      {chips.map((c) => (
+        <button
+          key={c.label}
+          onClick={() => onAsk(c.ask, c.key)}
+          className="glass glass--veil flex min-h-[38px] items-center rounded-full px-4 text-[0.74rem] text-[var(--l-60)] transition-all duration-300 hover:text-[var(--l-100)] active:scale-[0.98]"
+        >
+          {c.label}
+        </button>
+      ))}
     </motion.div>
   );
 }

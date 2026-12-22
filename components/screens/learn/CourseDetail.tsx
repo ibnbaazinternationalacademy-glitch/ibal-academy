@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { BadgeCheck, Lock, Play, Star } from "lucide-react";
 import { DUR, EASE } from "@/lib/motion";
@@ -18,6 +18,17 @@ export default function CourseDetail({ id }: { id: string }) {
   const { go, enrolled, enroll, saved, toggleSave, toast } = useIBAL();
   const course = COURSES.find((c) => c.id === id);
   const [tab, setTab] = useState("Overview");
+  const [wide, setWide] = useState(false);
+
+  /* the desk gets the curriculum as a permanent companion —
+     Udemy/Notion's law: the outline never leaves the screen */
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const on = () => setWide(mq.matches);
+    on();
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
 
   if (!course) {
     return (
@@ -40,7 +51,8 @@ export default function CourseDetail({ id }: { id: string }) {
   const lessons = course.id === "mulk" ? MULK_LESSONS : MULK_LESSONS.map((l, i) => ({ ...l, id: `${course.id}-l${l.n}`, state: (i < (course.currentLesson ?? 0) ? "done" : i === (course.currentLesson ?? 0) ? "current" : "locked") as "done" | "current" | "locked" }));
 
   return (
-    <div className="flex flex-col gap-9">
+    <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start lg:gap-12">
+      <div className="flex min-w-0 flex-col gap-9">
       <div className="flex items-center justify-between pt-1">
         <BackButton />
         <button
@@ -81,7 +93,7 @@ export default function CourseDetail({ id }: { id: string }) {
         </div>
       )}
 
-      <Tabs id="course" items={["Overview", "Curriculum", "Reviews"]} value={tab} onChange={setTab} />
+      <Tabs id="course" items={wide ? ["Overview", "Reviews"] : ["Overview", "Curriculum", "Reviews"]} value={tab} onChange={setTab} />
 
       {tab === "Overview" && (
         <motion.div {...rise} className="flex flex-col gap-6">
@@ -103,29 +115,9 @@ export default function CourseDetail({ id }: { id: string }) {
         </motion.div>
       )}
 
-      {tab === "Curriculum" && (
+      {tab === "Curriculum" && !wide && (
         <motion.div {...rise} className="flex flex-col gap-2.5">
-          {lessons.map((l) => {
-            const locked = l.state === "locked" && !isEnrolled;
-            return (
-              <button
-                key={l.id}
-                onClick={() => (locked ? toast("Finish the lesson before it to open this one", "ok") : go(`learn/lesson/${course.id}`))}
-                aria-disabled={locked}
-                className={`group flex min-h-[60px] items-center gap-4.5 rounded-[var(--r-md)] px-5 py-4 text-left transition-colors duration-300 ${locked ? "opacity-55" : "hover:bg-[rgba(255,255,255,0.045)] active:scale-[0.995]"}`}
-                style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}
-              >
-                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${l.state === "current" ? "glow-warm" : ""}`} style={{ background: "var(--s-3)" }}>
-                  {locked ? <Lock size={13} color="var(--l-20)" /> : l.state === "done" ? <span className="mono text-[0.6rem] text-[var(--ok)]">✓</span> : <Play size={12} color="var(--noor)" fill="var(--noor)" className="ml-0.5" />}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[0.9rem] font-medium text-[var(--l-100)]">{l.title}</span>
-                  <span className="mono mt-1 block text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">LESSON {l.n} · {l.min} MIN {l.state === "current" ? "· WHERE YOU RESTED" : ""}</span>
-                </span>
-                {l.state === "done" && <span className="mono shrink-0 text-[0.6rem] text-[var(--ok)]">DONE</span>}
-              </button>
-            );
-          })}
+          {lessons.map((l) => <LessonRow key={l.id} l={l} locked={l.state === "locked" && !isEnrolled} onOpen={() => (l.state === "locked" && !isEnrolled ? toast("Finish the lesson before it to open this one", "ok") : go(`learn/lesson/${course.id}`))} />)}
         </motion.div>
       )}
 
@@ -152,11 +144,14 @@ export default function CourseDetail({ id }: { id: string }) {
         </motion.div>
       )}
 
-      {/* enroll / continue */}
-      <div className="sticky bottom-24 z-30 lg:bottom-8">
-        <div className="pointer-events-none absolute inset-x-[-20px] bottom-[-20px] top-[-40px] bg-gradient-to-t from-[rgba(2,2,3,0.92)] via-[rgba(2,2,3,0.55)] to-transparent md:inset-x-[-32px]" aria-hidden />
-        {isEnrolled ? (
-          <div className="glass glass--prism rounded-[var(--r-lg)] p-5">
+      {/* enroll / continue — the fade bleeds by 20px; clip it (clip
+          keeps sticky alive, unlike hidden) so it never widens the column.
+          The card is opaque: content sliding beneath must never read
+          through and muddle the primary action. */}
+      <div className="sticky bottom-24 z-30 lg:bottom-8" style={{ overflowX: "clip" }}>
+        <div className="pointer-events-none absolute inset-x-[-20px] bottom-[-20px] top-[-40px] bg-gradient-to-t from-[rgba(2,2,3,0.95)] via-[rgba(2,2,3,0.6)] to-transparent md:inset-x-[-32px]" aria-hidden />
+                {isEnrolled ? (
+          <div className="rounded-[var(--r-lg)] p-5" style={{ background: "rgba(10,10,12,0.96)", boxShadow: "0 0 0 1px rgba(239,230,209,0.10), 0 24px 60px -24px rgba(0,0,0,0.9)", backdropFilter: "blur(22px)" }}>
             <div className="mb-3 flex items-baseline justify-between">
               <span className="mono text-[0.6rem] tracking-[0.16em] text-[var(--l-40)]">YOUR PROGRESS</span>
               <span className="serif italic text-[1.1rem] text-[var(--noor-deep)]">{course.progress ?? 0}%</span>
@@ -180,7 +175,60 @@ export default function CourseDetail({ id }: { id: string }) {
           </button>
         )}
       </div>
+      </div>
+
+      {/* ---- the desk's companion: the curriculum never leaves the screen */}
+      <aside
+        className="sticky top-24 hidden max-h-[calc(100dvh-140px)] flex-col overflow-y-auto rounded-[var(--r-lg)] lg:flex"
+        style={{ boxShadow: "inset 0 0 0 1px var(--l-06)", background: "rgba(255,255,255,0.015)" }}
+        aria-label="Curriculum"
+      >
+        <div className="sticky top-0 z-10 flex items-baseline justify-between px-5 pb-3 pt-5" style={{ background: "linear-gradient(180deg, rgba(2,2,3,0.94), rgba(2,2,3,0.8) 72%, transparent)" }}>
+          <p className="mono text-[0.6rem] tracking-[0.16em] text-[var(--l-40)]">CURRICULUM</p>
+          <p className="mono text-[0.56rem] tracking-[0.12em] text-[var(--l-20)]">{course.lessonsCount} LESSONS</p>
+        </div>
+        <div className="flex flex-col gap-1 px-3 pb-4">
+          {lessons.map((l) => (
+            <LessonRow
+              key={l.id}
+              l={l}
+              locked={l.state === "locked" && !isEnrolled}
+              compact
+              onOpen={() => (l.state === "locked" && !isEnrolled ? toast("Finish the lesson before it to open this one", "ok") : go(`learn/lesson/${course.id}`))}
+            />
+          ))}
+        </div>
+      </aside>
     </div>
+  );
+}
+
+/* ---- one lesson of the outline — shared by tab and desk rail ---- */
+
+function LessonRow({
+  l, locked, onOpen, compact = false,
+}: {
+  l: { id: string; n: number; title: string; min: number; state: "done" | "current" | "locked" };
+  locked: boolean;
+  onOpen: () => void;
+  compact?: boolean;
+}) {
+  return (
+    <button
+      onClick={onOpen}
+      aria-disabled={locked}
+      className={`group flex items-center gap-4 rounded-[var(--r-md)] text-left transition-colors duration-300 ${compact ? "min-h-[52px] px-3.5 py-2.5" : "min-h-[60px] px-5 py-4"} ${locked ? "opacity-55" : "hover:bg-[rgba(255,255,255,0.045)] active:scale-[0.995]"}`}
+      style={compact ? undefined : { boxShadow: "inset 0 0 0 1px var(--l-06)" }}
+    >
+      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${l.state === "current" ? "glow-warm" : ""}`} style={{ background: "var(--s-3)" }}>
+        {locked ? <Lock size={13} color="var(--l-20)" /> : l.state === "done" ? <span className="mono text-[0.6rem] text-[var(--ok)]">✓</span> : <Play size={12} color="var(--noor)" fill="var(--noor)" className="ml-0.5" />}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[0.9rem] font-medium text-[var(--l-100)]">{l.title}</span>
+        <span className="mono mt-1 block text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">LESSON {l.n} · {l.min} MIN {l.state === "current" ? "· WHERE YOU RESTED" : ""}</span>
+      </span>
+      {l.state === "done" && <span className="mono shrink-0 text-[0.6rem] text-[var(--ok)]">DONE</span>}
+    </button>
   );
 }
 

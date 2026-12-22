@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+  @page { size: 794px 1123px; margin: 0; }
+  html, body { margin: 0; padding: 0; background: #f7f6f4; }
+  .poster {
+    position: relative;
+    width: 794px; height: 1123px;
+    background: #f7f6f4;
+    font-family: "Inter", "Helvetica Neue", Arial, sans-serif;
+    color: #1f1e1c;
+  }
+  /* Layer 1 — grid at 2% opacity */
+  .grid {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(99,89,59,0.05) 0.5px, transparent 0.5px),
+      linear-gradient(90deg, rgba(99,89,59,0.05) 0.5px, transparent 0.5px);
+    background-size: 66px 66px;
+  }
+  /* Layer 2 — the thick vertical anchor line */
+  .anchor {
+    position: absolute;
+    left: 95px; top: 112px; height: 899px; width: 8px;
+    background: #63593b;
+  }
+  .content { position: absolute; left: 151px; }
+  .kicker {
+    top: 168px;
+    font-size: 15px; letter-spacing: 4px; text-transform: uppercase;
+    color: rgba(31,30,28,0.6); font-weight: 500;
+  }
+  .hero { top: 300px; }
+  .hero h1 { margin: 0; font-size: 96px; font-weight: 800; letter-spacing: 2px; line-height: 1; color: #1f1e1c; }
+  .hero h2 { margin: 18px 0 0 0; font-size: 30px; font-weight: 400; color: #887129; letter-spacing: 1px; }
+  .summary {
+    top: 560px; max-width: 476px;
+    font-size: 17px; line-height: 1.65; color: rgba(31,30,28,0.85); font-weight: 400;
+  }
+  .summary b { color: #63593b; font-weight: 600; }
+  .meta { top: 842px; font-size: 16px; line-height: 1.9; color: rgba(31,30,28,0.72); }
+  .meta .strong { color: #1f1e1c; font-weight: 600; }
+  @media screen {
+    html { background: #e8e7e5; }
+    body { transform-origin: top center; }
+  }
+</style>
+</head>
+<body>
+<div class="poster">
+  <div class="grid" aria-hidden="true"></div>
+  <div class="anchor" aria-hidden="true"></div>
+
+  <div class="content kicker">Product Experience Review · Sprint III</div>
+
+  <div class="content hero">
+    <h1>IBAL</h1>
+    <h2>The Experience Audit</h2>
+  </div>
+
+  <div class="content summary">
+    Every major surface — feed, shorts, live, classroom, chat, library, reader,
+    Qur&rsquo;an, learning, search, profile, settings — was captured, scored,
+    attacked and rebuilt against one question: <b>does it feel inevitable?</b>
+    Seven systemic failures and six real defects were found; each was redesigned,
+    re-tested across five form factors, and kept only when it won.
+  </div>
+
+  <div class="content meta">
+    <span class="strong">Design Laboratory — Lumen v1.0</span><br>
+    Reviewed and rebuilt in place · 22 routes, 5 form factors<br>
+    21 December 2025
+  </div>
+</div>
+</body>
+</html>

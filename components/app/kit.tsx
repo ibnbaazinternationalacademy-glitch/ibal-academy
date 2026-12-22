@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useId } from "react";
+import { createPortal } from "react-dom";
 import { motion, AnimatePresence, useDragControls, type PanInfo } from "framer-motion";
 import {
   AlertTriangle, ArrowLeft, ChevronRight, RefreshCw, Search, Sparkles, WifiOff,
@@ -116,11 +117,15 @@ export function Screen({
   children,
   pad = "px-5 pb-36 pt-2 md:px-8 lg:pb-16",
   wide = false,
+  full = false,
 }: {
   children: React.ReactNode;
   pad?: string;
   /* wide — the screen is granted a broader canvas on desktop */
   wide?: boolean;
+  /* full — the screen owns the whole canvas after the rail
+     (messaging: conversation fills the room, never floats) */
+  full?: boolean;
 }) {
   const { dir } = useIBAL();
   return (
@@ -129,7 +134,7 @@ export function Screen({
       initial="initial"
       animate="animate"
       exit="exit"
-      className={`mx-auto w-full ${wide ? "max-w-[720px] lg:max-w-[1120px]" : "max-w-[720px]"} ${pad}`}
+      className={`mx-auto w-full ${full ? "max-w-none" : wide ? "max-w-[720px] lg:max-w-[1120px]" : "max-w-[720px]"} ${pad}`}
     >
       {children}
     </motion.div>
@@ -213,38 +218,43 @@ export function Tabs({
   id: string;
 }) {
   return (
-    <div
-      role="tablist"
-      aria-label="Sections"
-      className="flex items-center gap-1 overflow-x-auto rounded-full border border-[var(--l-06)] bg-[var(--s-2)] p-1.5"
-      style={{ scrollbarWidth: "none" }}
-    >
-      {items.map((it) => {
-        const active = it === value;
-        return (
-          <button
-            key={it}
-            role="tab"
-            aria-selected={active}
-            onClick={() => onChange(it)}
-            className="relative min-h-[40px] shrink-0 rounded-full px-4.5 py-2 text-[0.8rem] font-medium transition-colors duration-300"
-            style={{ color: active ? "var(--l-100)" : "var(--l-40)" }}
-          >
-            {active && (
-              <motion.span
-                layoutId={`tab-${id}`}
-                transition={{ duration: DUR.glide, ease: EASE.rise }}
-                className="absolute inset-0 rounded-full"
-                style={{
-                  background: "linear-gradient(180deg, var(--s-5), var(--s-4))",
-                  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.14), 0 0 24px -8px rgba(239,230,209,0.35)",
-                }}
-              />
-            )}
-            <span className="relative">{it}</span>
-          </button>
-        );
-      })}
+    <div className="relative">
+      {/* scroll fades — a truncated tab is a lie; a fading edge invites the swipe */}
+      <span aria-hidden className="pointer-events-none absolute right-0 top-0 z-10 h-full w-8 bg-gradient-to-l from-[var(--s-2)] to-transparent" />
+      <span aria-hidden className="pointer-events-none absolute left-0 top-0 z-10 h-full w-8 bg-gradient-to-r from-[var(--s-2)] to-transparent" />
+      <div
+        role="tablist"
+        aria-label="Sections"
+        className="flex items-center gap-1 overflow-x-auto rounded-full border border-[var(--l-06)] bg-[var(--s-2)] p-1.5"
+        style={{ scrollbarWidth: "none" }}
+      >
+        {items.map((it) => {
+          const active = it === value;
+          return (
+            <button
+              key={it}
+              role="tab"
+              aria-selected={active}
+              onClick={() => onChange(it)}
+              className="relative min-h-[40px] shrink-0 rounded-full px-3.5 py-2 text-[0.8rem] font-medium transition-colors duration-300 sm:px-4.5"
+              style={{ color: active ? "var(--l-100)" : "var(--l-40)" }}
+            >
+              {active && (
+                <motion.span
+                  layoutId={`tab-${id}`}
+                  transition={{ duration: DUR.glide, ease: EASE.rise }}
+                  className="absolute inset-0 rounded-full"
+                  style={{
+                    background: "linear-gradient(180deg, var(--s-5), var(--s-4))",
+                    boxShadow: "inset 0 1px 0 rgba(255,255,255,0.14), 0 0 24px -8px rgba(239,230,209,0.35)",
+                  }}
+                />
+              )}
+              <span className="relative">{it}</span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -322,7 +332,7 @@ export function Ring({
 
 export function StatNum({ n, l, border = true }: { n: string; l: string; border?: boolean }) {
   return (
-    <div className={`flex flex-col items-center px-6 ${border ? "border-x border-[var(--l-06)]" : ""}`}>
+    <div className={`flex flex-col items-center px-3.5 first:pl-0 last:pr-0 sm:px-6 sm:first:pl-6 sm:last:pr-6 ${border ? "border-x border-[var(--l-06)]" : ""}`}>
       <span className="serif italic text-[1.5rem] text-[var(--noor-deep)]">{n}</span>
       <span className="mono mt-1 text-[0.54rem] tracking-[0.2em] text-[var(--l-20)]">{l}</span>
     </div>
@@ -404,7 +414,12 @@ export function Sheet({
 }) {
   const ref = useModal(open, onClose);
   const dragControls = useDragControls();
-  return (
+  /* portalled to the body — the sheet must cover every layer of
+     chrome (rail, whisper), not only the screens inside main */
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  if (!mounted) return null;
+  return createPortal(
     <AnimatePresence>
       {open && (
         <motion.div
@@ -450,7 +465,8 @@ export function Sheet({
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 }
 

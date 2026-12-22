@@ -1,35 +1,39 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { motion } from "framer-motion";
-import { BadgeCheck, Bookmark, Check, Heart, MessageCircle, MoreHorizontal, Music2, Send, Share2 } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { BadgeCheck, Bookmark, Check, ChevronDown, Heart, MessageCircle, MoreHorizontal, Music2, Send, Share2, X } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { Avatar, Chip } from "@/components/ui/controls";
 import { Sheet } from "@/components/app/kit";
+import ReactionBar, { type ReactionKey } from "@/components/lumen/ReactionBar";
 import { COMMENTS, PEOPLE, type Post } from "@/lib/data";
 
 /* ============================================================
    POST CARD — a voice at rest. Media is generated light,
    never an imported image. Actions answer with motion.
    Every control does what it says: the lesson opens, the
-   link copies, the reply joins the thread.
+   link copies, the reply joins the thread. Double-tap the
+   art and it answers with a heart of light.
    ============================================================ */
 
 export default function PostCard({ post, onProfile }: { post: Post; onProfile?: (id: string) => void }) {
-  const { likes, toggleLike, saved, toggleSave, go, toast, user } = useIBAL();
+  const { saved, toggleSave, reactions, setReaction, go, toast, user } = useIBAL();
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [shared, setShared] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [mediaBurst, setMediaBurst] = useState(0);
+  const lastTap = useRef(0);
+  const reduce = useReducedMotion();
 
   const isMe = post.author === "me";
   const person = isMe
     ? { name: user?.name ?? "You", initials: user?.initials ?? "—", verified: false }
     : PEOPLE[post.author] ?? { name: post.author, initials: post.author.slice(0, 2).toUpperCase(), verified: false };
 
-  const liked = !!likes[post.id];
   const isSaved = !!saved[post.id];
-  const likeCount = post.likes + (liked ? 1 : 0);
+  const myReaction = (reactions[post.id] as ReactionKey | undefined) ?? null;
 
   const share = async () => {
     try {
@@ -40,6 +44,16 @@ export default function PostCard({ post, onProfile }: { post: Post; onProfile?: 
     } catch {
       toast("Sharing is held back by the browser", "live");
     }
+  };
+
+  /* double-tap on media — the heart answers where the eye already is */
+  const tapMedia = () => {
+    const now = Date.now();
+    if (now - lastTap.current < 340) {
+      setMediaBurst((b) => b + 1);
+      if (!myReaction) setReaction(post.id, "loved");
+      lastTap.current = 0;
+    } else lastTap.current = now;
   };
 
   return (
@@ -86,21 +100,29 @@ export default function PostCard({ post, onProfile }: { post: Post; onProfile?: 
 
         <p className="mt-4 max-w-[62ch] text-[0.94rem] leading-[1.8] text-[var(--l-80)]">{post.body}</p>
 
-        {post.media?.kind === "audio" && <AudioAttachment />}
+        {post.media?.kind === "audio" && (
+          <div onClick={tapMedia} className="mt-4" title="Double-tap to love">
+            <AudioAttachment />
+          </div>
+        )}
         {post.media?.kind === "art" && (
-          <div className="mt-4 overflow-hidden rounded-[var(--r-md)]">
+          <div onClick={tapMedia} className="mt-4 cursor-default overflow-hidden rounded-[var(--r-md)]" title="Double-tap to love">
             <div className="relative h-44 w-full">
               <PostArt seed={post.media.seed} />
               <span className="mono absolute bottom-3 left-3.5 rounded-md bg-black/45 px-3 py-1.5 text-[0.56rem] tracking-[0.14em] text-[var(--l-80)] backdrop-blur-sm">
                 {post.media.label?.toUpperCase()}
               </span>
+              <MediaBurst k={mediaBurst} reduce={!!reduce} />
             </div>
           </div>
         )}
         {post.media?.kind === "verse" && (
-          <div className="mt-4 flex items-center justify-between rounded-[var(--r-md)] px-5 py-6" style={{ background: "linear-gradient(180deg, rgba(239,230,209,0.06), rgba(239,230,209,0.015))", boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.14)" }}>
-            <p className="ar text-[1.5rem] text-[var(--l-100)]">{post.media.ar}</p>
-            <span className="mono text-[0.56rem] tracking-[0.14em] text-[var(--l-20)]">{post.media.label?.toUpperCase()}</span>
+          <div onClick={tapMedia} className="mt-4 cursor-default" title="Double-tap to love">
+            <div className="relative flex items-center justify-between rounded-[var(--r-md)] px-5 py-6" style={{ background: "linear-gradient(180deg, rgba(239,230,209,0.06), rgba(239,230,209,0.015))", boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.14)" }}>
+              <p className="ar text-[1.5rem] text-[var(--l-100)]">{post.media.ar}</p>
+              <span className="mono text-[0.56rem] tracking-[0.14em] text-[var(--l-20)]">{post.media.label?.toUpperCase()}</span>
+              <MediaBurst k={mediaBurst} reduce={!!reduce} />
+            </div>
           </div>
         )}
         {post.lessonRef && (
@@ -117,17 +139,7 @@ export default function PostCard({ post, onProfile }: { post: Post; onProfile?: 
         )}
 
         <footer className="mt-5 flex items-center gap-2.5">
-          <button
-            onClick={() => toggleLike(post.id)}
-            className={`glass glass--veil flex min-h-[40px] items-center gap-2.5 rounded-full px-4 transition-all duration-300 hover:bg-[rgba(255,255,255,0.06)] active:scale-95 ${liked ? "glow-warm" : ""}`}
-            aria-label={liked ? "Unlike" : "Like"}
-            aria-pressed={liked}
-          >
-            <motion.span animate={liked ? { scale: [1, 1.35, 1] } : { scale: 1 }} transition={{ duration: 0.4, ease: EASE.breathe }}>
-              <Heart size={14} color={liked ? "var(--noor)" : "var(--l-60)"} fill={liked ? "var(--noor)" : "none"} />
-            </motion.span>
-            <span className="mono text-[0.64rem] text-[var(--l-60)]">{likeCount}</span>
-          </button>
+          <ReactionBar postId={post.id} total={post.likes} mine={myReaction} onReact={(k) => setReaction(post.id, k)} />
           <button
             onClick={() => setCommentsOpen(true)}
             className="glass glass--veil flex min-h-[40px] items-center gap-2.5 rounded-full px-4 transition-colors hover:bg-[rgba(255,255,255,0.06)] active:scale-95"
@@ -157,6 +169,34 @@ export default function PostCard({ post, onProfile }: { post: Post; onProfile?: 
 
       <CommentsSheet open={commentsOpen} onClose={() => setCommentsOpen(false)} post={post} />
     </>
+  );
+}
+
+/* the double-tap answer — one heart of light, rising and fading */
+function MediaBurst({ k, reduce }: { k: number; reduce: boolean }) {
+  return (
+    <AnimatePresence>
+      {k > 0 && (
+        <motion.span
+          key={k}
+          initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.4, y: 8 }}
+          animate={reduce ? { opacity: [0, 0.9, 0] } : { opacity: [0, 1, 0], scale: [0.4, 1.25, 1], y: [8, -6, -18] }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: reduce ? 0.9 : 1.1, ease: EASE.breathe }}
+          className="pointer-events-none absolute inset-0 m-auto flex h-16 w-16 items-center justify-center"
+          aria-hidden
+        >
+          <span
+            className="flex h-full w-full items-center justify-center rounded-full"
+            style={{ background: "rgba(2,2,3,0.35)", boxShadow: "0 0 40px 8px rgba(239,230,209,0.45), inset 0 0 0 1px rgba(239,230,209,0.5)" }}
+          >
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="var(--noor)" style={{ filter: "drop-shadow(0 0 10px rgba(239,230,209,0.8))" }}>
+              <path d="M12 21s-7.5-4.7-10-9.2C.6 8.6 2.6 5 6.1 5c2 0 3.6 1.1 4.4 2.7L12 9.5l1.5-1.8C14.3 6.1 15.9 5 17.9 5c3.5 0 5.5 3.6 4.1 6.8C19.5 16.3 12 21 12 21z" />
+            </svg>
+          </span>
+        </motion.span>
+      )}
+    </AnimatePresence>
   );
 }
 
@@ -199,9 +239,9 @@ function AudioAttachment() {
   const [playing, setPlaying] = useState(false);
   const bars = [3, 7, 5, 9, 6, 11, 8, 5, 10, 7, 4, 8, 6, 3, 7, 9, 5, 4, 8, 6, 3, 5, 7, 4];
   return (
-    <div className="mt-4 flex items-center gap-4 rounded-[var(--r-sm)] bg-[var(--s-2)] px-4.5 py-3.5" style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,0.07)" }}>
+    <div className="flex items-center gap-4 rounded-[var(--r-sm)] bg-[var(--s-2)] px-4.5 py-3.5" style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,0.07)" }}>
       <button
-        onClick={() => setPlaying(!playing)}
+        onClick={(e) => { e.stopPropagation(); setPlaying(!playing); }}
         className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-transform duration-300 hover:scale-105 active:scale-95"
         style={{ background: "var(--l-100)", boxShadow: "0 0 18px -4px rgba(239,230,209,0.5)" }}
         aria-label={playing ? "Pause reflection" : "Play reflection"}
@@ -231,7 +271,9 @@ function AudioAttachment() {
 
 /* ---- comments sheet ---------------------------------------------
    The thread belongs to the post: a deterministic slice of the
-   hall's voices, plus everything you add. */
+   hall's voices, each carrying its own small answers, plus
+   everything you add. Replies open in place; mentioning sets
+   the composer's intention. */
 
 type LiveComment = { id: string; author: string; time: string; body: string; likes: number };
 
@@ -244,23 +286,40 @@ function threadFor(postId: string, mine: LiveComment[]): LiveComment[] {
   return [...mine, ...picked];
 }
 
+/* one or two quiet answers under some voices — deterministic, honest */
+function repliesFor(commentId: string): LiveComment[] {
+  let h = 0;
+  for (let i = 0; i < commentId.length; i++) h = (h * 33 + commentId.charCodeAt(i)) >>> 0;
+  if (h % 3 === 0) return []; // not every voice gathers replies
+  const start = h % COMMENTS.length;
+  const count = 1 + (h % 2);
+  return Array.from({ length: count }, (_, i) => ({
+    ...COMMENTS[(start + i + 1) % COMMENTS.length],
+    id: `${commentId}-r${i}`,
+  }));
+}
+
 function CommentsSheet({ open, onClose, post }: { open: boolean; onClose: () => void; post: Post }) {
   const { user, toast, setNoorOpen } = useIBAL();
   const [text, setText] = useState("");
   const [mine, setMine] = useState<LiveComment[]>([]);
   const [likedComments, setLikedComments] = useState<Record<string, boolean>>({});
+  const [replyTo, setReplyTo] = useState<LiveComment | null>(null);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const inputRef = useRef<HTMLInputElement>(null);
 
   const thread = useMemo(() => threadFor(post.id, mine), [post.id, mine]);
 
   const submit = () => {
     if (!text.trim()) return;
+    const body = text.trim();
     setMine((m) => [
-      { id: `me-${Date.now()}`, author: "me", time: "now", body: text.trim(), likes: 0 },
+      { id: `me-${Date.now()}`, author: "me", time: "now", body, likes: 0 },
       ...m,
     ]);
     setText("");
-    toast("Your reply joined the conversation", "noor");
+    setReplyTo(null);
+    toast(replyTo ? "Your answer joined the thread" : "Your reply joined the conversation", "noor");
   };
 
   const draftWithNoor = () => {
@@ -279,15 +338,19 @@ function CommentsSheet({ open, onClose, post }: { open: boolean; onClose: () => 
     inputRef.current?.focus();
   };
 
+  const personOf = (author: string) =>
+    author === "me"
+      ? { name: user?.name ?? "You", initials: user?.initials ?? "—" }
+      : PEOPLE[author] ?? { name: author, initials: author.slice(0, 2).toUpperCase() };
+
   return (
     <Sheet open={open} onClose={onClose} title="Conversation">
       <div className="flex flex-col gap-6">
         {thread.map((c, i) => {
-          const isMine = c.author === "me";
-          const person = isMine
-            ? { name: user?.name ?? "You", initials: user?.initials ?? "—" }
-            : PEOPLE[c.author] ?? { name: c.author, initials: c.author.slice(0, 2).toUpperCase() };
+          const person = personOf(c.author);
           const cLiked = !!likedComments[c.id];
+          const replies = c.author === "me" ? [] : repliesFor(c.id);
+          const openReplies = !!expanded[c.id];
           return (
             <motion.div
               key={c.id}
@@ -313,12 +376,64 @@ function CommentsSheet({ open, onClose, post }: { open: boolean; onClose: () => 
                     <Heart size={12} fill={cLiked ? "var(--noor)" : "none"} /> {c.likes + (cLiked ? 1 : 0)}
                   </button>
                   <button
-                    onClick={() => { setText((t) => `@${person.name.split(" ")[0]} ${t}`); inputRef.current?.focus(); }}
+                    onClick={() => { setReplyTo(c); setText((t) => (t.startsWith(`@${person.name.split(" ")[0]} `) ? t : `@${person.name.split(" ")[0]} ${t}`)); inputRef.current?.focus(); }}
                     className="mono min-h-[36px] text-[0.62rem] tracking-[0.12em] text-[var(--l-20)] transition-colors hover:text-[var(--l-100)]"
                   >
                     REPLY
                   </button>
                 </div>
+
+                {/* the small answers beneath a voice */}
+                {replies.length > 0 && (
+                  <div className="mt-1">
+                    <button
+                      onClick={() => setExpanded((s) => ({ ...s, [c.id]: !s[c.id] }))}
+                      aria-expanded={openReplies}
+                      className="mono flex min-h-[36px] items-center gap-2 text-[0.6rem] tracking-[0.12em] text-[var(--noor-deep)] transition-colors hover:text-[var(--noor)]"
+                    >
+                      <ChevronDown size={11} className={`transition-transform duration-300 ${openReplies ? "rotate-180" : ""}`} />
+                      {openReplies ? "HIDE REPLIES" : `VIEW ${replies.length} ${replies.length === 1 ? "REPLY" : "REPLIES"}`}
+                    </button>
+                    <AnimatePresence initial={false}>
+                      {openReplies && (
+                        <motion.div
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: "auto", opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          transition={{ duration: DUR.glide, ease: EASE.rise }}
+                          className="overflow-hidden"
+                        >
+                          <div className="ml-1 flex flex-col gap-4 border-l pl-4" style={{ borderColor: "var(--l-06)" }}>
+                            {replies.map((r) => {
+                              const rp = personOf(r.author);
+                              const rLiked = !!likedComments[r.id];
+                              return (
+                                <div key={r.id} className="flex gap-3">
+                                  <Avatar initials={rp.initials} size={28} />
+                                  <div className="min-w-0 flex-1">
+                                    <p className="flex flex-wrap items-baseline gap-x-3">
+                                      <span className="text-[0.8rem] font-medium text-[var(--l-80)]">{rp.name}</span>
+                                      <span className="mono text-[0.54rem] tracking-[0.14em] text-[var(--l-20)]">{r.time.toUpperCase()}</span>
+                                    </p>
+                                    <p className="mt-1 max-w-[56ch] text-[0.82rem] leading-[1.65] text-[var(--l-40)]">{r.body}</p>
+                                    <button
+                                      onClick={() => setLikedComments((s) => ({ ...s, [r.id]: !s[r.id] }))}
+                                      className={`mono mt-1.5 flex min-h-[32px] items-center gap-2 text-[0.58rem] tracking-[0.12em] transition-colors ${rLiked ? "text-[var(--noor)]" : "text-[var(--l-20)] hover:text-[var(--noor)]"}`}
+                                      aria-label={rLiked ? "Unlike reply" : "Like reply"}
+                                      aria-pressed={rLiked}
+                                    >
+                                      <Heart size={10} fill={rLiked ? "var(--noor)" : "none"} /> {r.likes + (rLiked ? 1 : 0)}
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                )}
               </div>
             </motion.div>
           );
@@ -334,6 +449,27 @@ function CommentsSheet({ open, onClose, post }: { open: boolean; onClose: () => 
             DRAFT A REPLY WITH NOOR
           </button>
         </div>
+
+        {/* replying-to intention, removable */}
+        {replyTo && (
+          <motion.div
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="flex items-center gap-3 rounded-[var(--r-sm)] px-4 py-2.5"
+            style={{ background: "linear-gradient(180deg, rgba(239,230,209,0.05), transparent)", boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.14)" }}
+          >
+            <span className="mono flex-1 text-[0.58rem] tracking-[0.12em] text-[var(--l-40)]">
+              REPLYING TO {personOf(replyTo.author).name.toUpperCase()}
+            </span>
+            <button
+              onClick={() => { setReplyTo(null); setText((t) => t.replace(/^@\S+\s*/, "")); }}
+              className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--l-40)] transition-colors hover:bg-[rgba(255,255,255,0.05)] hover:text-[var(--l-100)]"
+              aria-label="Cancel reply"
+            >
+              <X size={12} />
+            </button>
+          </motion.div>
+        )}
 
         <div className="flex items-center gap-4">
           <Avatar initials={user?.initials ?? "—"} size={36} />

@@ -13,6 +13,7 @@ const LINKS = [
   ["Motion", "#motion"],
   ["Noor", "#noor"],
   ["Components", "#components"],
+  ["Lab", "#lab"],
 ];
 
 export default function TopBar() {

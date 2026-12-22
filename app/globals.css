@@ -8,6 +8,10 @@
 :root {
   color-scheme: dark;
 
+  /* the desktop rail's width — folded (68px) or full (220px);
+     the shell writes it, the canvas and header obey it */
+  --rail-w: 220px;
+
   /* ---- STRATA · layered OLED blacks --------------------------------
      Surfaces do not "have a color". They sit at a depth between
      the void and the light. Each stratum is nearer to illumination. */
@@ -286,6 +290,12 @@ body {
 @keyframes caret {
   0%, 45% { opacity: 1; }
   50%, 95% { opacity: 0.15; }
+}
+@keyframes live-rise {
+  0%   { transform: translate3d(0, 0, 0) scale(0.7); opacity: 0; }
+  12%  { opacity: 1; }
+  70%  { opacity: 0.9; }
+  100% { transform: translate3d(var(--drift, 0px), -190px, 0) scale(1); opacity: 0; }
 }
 
 .anim-breathe { animation: breathe 5.2s var(--ease-breathe) infinite; }

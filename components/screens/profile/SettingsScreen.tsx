@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useIBAL, type Role } from "@/lib/store";
 import { BackButton, Row, SectionTitle, Sheet, Toggle } from "@/components/app/kit";
 import {
-  Bell, Globe, Landmark, Moon, Palette, ScrollText, ShieldCheck, Sparkles, User, Volume2,
+  Bell, Globe, Landmark, Moon, Palette, ScrollText, ShieldCheck, Sparkles, Sunrise, User, Volume2, ALargeSmall,
 } from "lucide-react";
 
 /* ============================================================
@@ -13,9 +13,9 @@ import {
    ============================================================ */
 
 export default function SettingsScreen() {
-  const { user, toast, go, updateUser, reduceMotion, setReduceMotion, ambientOn, setAmbientOn } = useIBAL();
+  const { user, toast, go, updateUser, reduceMotion, setReduceMotion, ambientOn, setAmbientOn, textLarge, setTextLarge, notifs, setNotifs, celebrateSound, setCelebrateSound } = useIBAL();
   const [toggles, setToggles] = useState<Record<string, boolean>>({
-    quiet: true, notifPush: true, notifLive: true, arabicNumerals: true, audioVoice: true,
+    quiet: true, arabicNumerals: true, audioVoice: true,
   });
   const [privacyOpen, setPrivacyOpen] = useState(false);
 
@@ -24,9 +24,47 @@ export default function SettingsScreen() {
     toast(`${label} ${toggles[k] ? "off" : "on"}`, "ok");
   };
 
+  const flipNotif = (k: keyof typeof notifs, label: string) => {
+    setNotifs({ ...notifs, [k]: !notifs[k] });
+    toast(`${label} ${notifs[k] ? "off" : "on"}`, "ok");
+  };
+
   const setRole = (r: Role) => {
     updateUser({ role: r });
     toast(`IBAL now greets you as a ${r} — the school adjusts its doors`, "noor");
+  };
+
+  /* the desk keeps a map of the room — where you are, always lit */
+  const SECTIONS = [
+    { id: "account", label: "Account", icon: User },
+    { id: "appearance", label: "Appearance & sound", icon: Palette },
+    { id: "notifications", label: "Notifications", icon: Bell },
+    { id: "motion", label: "Motion & access", icon: ALargeSmall },
+    { id: "design", label: "Design", icon: Sparkles },
+  ] as const;
+  const [active, setActive] = useState<string>("account");
+
+  useEffect(() => {
+    const els = SECTIONS
+      .map((sec) => document.getElementById(`set-${sec.id}`))
+      .filter(Boolean) as HTMLElement[];
+    const io = new IntersectionObserver(
+      (entries) => {
+        const vis = entries
+          .filter((e) => e.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (vis[0]) setActive(vis[0].target.id.replace("set-", ""));
+      },
+      { rootMargin: "-15% 0px -65% 0px" },
+    );
+    els.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const jumpTo = (id: string) => {
+    setActive(id);
+    document.getElementById(`set-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   const flipMotion = () => {
@@ -40,20 +78,40 @@ export default function SettingsScreen() {
   };
 
   return (
-    <div className="flex flex-col gap-9 pt-1">
-      <div className="flex items-center justify-between">
+    <div className="flex flex-col gap-9 pt-1 lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:items-start lg:gap-14">
+      <div className="flex flex-col gap-4 lg:col-span-2">
         <BackButton to="profile" />
-        <span className="kicker">SETTINGS</span>
+        <h1 className="serif text-[length:var(--t-h2)] leading-tight text-[var(--l-100)]">Settings</h1>
       </div>
 
-      <section>
+      {/* the desk's map — every switch one glance away */}
+      <nav className="sticky top-24 hidden flex-col gap-1 lg:flex" aria-label="Settings sections">
+        {SECTIONS.map((sec) => (
+          <button
+            key={sec.id}
+            onClick={() => jumpTo(sec.id)}
+            aria-current={active === sec.id ? "true" : undefined}
+            className={`flex items-center gap-3 rounded-[var(--r-sm)] px-3.5 py-2.5 text-left text-[0.84rem] transition-colors duration-300 ${active === sec.id ? "bg-[rgba(255,255,255,0.05)] text-[var(--l-100)]" : "text-[var(--l-40)] hover:text-[var(--l-80)]"}`}
+          >
+            <sec.icon size={14} strokeWidth={1.6} color={active === sec.id ? "var(--noor)" : "var(--l-20)"} />
+            {sec.label}
+          </button>
+        ))}
+        <div className="hairline mt-4" />
+        <p className="mono mt-2 px-3.5 text-[0.54rem] leading-[1.9] tracking-[0.14em] text-[var(--l-20)]">
+          LUMEN V1.0<br />NOOR IS ALWAYS WITH YOU
+        </p>
+      </nav>
+
+      <div className="flex min-w-0 flex-col gap-9">
+      <section id="set-account">
         <SectionTitle kicker="WHO IBAL SERVES" title="Account" />
         <div className="flex flex-col gap-2.5">
           <Row icon={User} title={user?.name ?? "—"} meta={`${(user?.role ?? "student").toUpperCase()} · ${user?.arabicLevel.toUpperCase()}`} onClick={() => go("profile")} />
           <div className="glass glass--veil rounded-[var(--r-md)] px-5.5 py-4.5">
             <p className="mono mb-3.5 text-[0.6rem] tracking-[0.16em] text-[var(--l-40)]">ROLE</p>
             <div className="flex flex-wrap gap-2.5">
-              {(["student", "teacher", "creator", "institution"] as Role[]).map((r) => (
+              {(["student", "teacher", "creator", "institution", "admin"] as Role[]).map((r) => (
                 <button
                   key={r}
                   onClick={() => setRole(r)}
@@ -65,39 +123,49 @@ export default function SettingsScreen() {
               ))}
             </div>
             <p className="mono mt-3.5 text-[0.54rem] leading-[1.8] tracking-[0.12em] text-[var(--l-20)]">
-              THE CLASSROOM AND THE INSTITUTION OPEN THEIR DESKS TO MATCH
+              PREVIEW IBAL FROM THIS SEAT — CLASSROOM AND INSTITUTION ADAPT TO THE ROLE
             </p>
           </div>
         </div>
       </section>
 
-      <section>
+      <section id="set-appearance">
         <SectionTitle kicker="HOW LIGHT BEHAVES" title="Appearance & sound" />
         <div className="flex flex-col gap-2.5">
           <SwitchRow icon={Moon} label="Prayer-time quiet mode" note="The interface stills itself at the five hours" on={toggles.quiet} onFlip={() => flip("quiet", "Quiet mode")} />
           <SwitchRow icon={Palette} label="Ambient intensity" note="How strongly each room holds its hue" on={ambientOn} onFlip={flipAmbient} />
           <SwitchRow icon={ScrollText} label="Arabic numerals in dates" note="٢٠٢٦ rendered alongside 2026" on={toggles.arabicNumerals} onFlip={() => flip("arabicNumerals", "Arabic numerals")} />
           <SwitchRow icon={Volume2} label="Noor's voice" note="Spoken answers, not just written ones" on={toggles.audioVoice} onFlip={() => flip("audioVoice", "Noor's voice")} />
+          <SwitchRow
+            icon={Sparkles}
+            label="Celebration sound"
+            note="A two-note chime when the app celebrates — never by surprise"
+            on={celebrateSound}
+            onFlip={() => { setCelebrateSound(!celebrateSound); toast(celebrateSound ? "Celebrations keep their silence" : "A soft chime will answer the milestones", "noor"); }}
+          />
         </div>
       </section>
 
-      <section>
+      <section id="set-notifications">
         <SectionTitle kicker="WHEN IBAL MAY SPEAK" title="Notifications" />
         <div className="flex flex-col gap-2.5">
-          <SwitchRow icon={Bell} label="Push notifications" note="Only what is worth waking for" on={toggles.notifPush} onFlip={() => flip("notifPush", "Push notifications")} />
-          <SwitchRow icon={Bell} label="Live halaqah reminders" note="Ten minutes before the room opens" on={toggles.notifLive} onFlip={() => flip("notifLive", "Halaqah reminders")} />
+          <SwitchRow icon={Sunrise} label="Morning light" note="A verse with the fajr — never an alarm" on={notifs.morning} onFlip={() => flipNotif("morning", "Morning light")} />
+          <SwitchRow icon={Bell} label="Live gatherings" note="When something you follow goes live" on={notifs.live} onFlip={() => flipNotif("live", "Live gatherings")} />
+          <SwitchRow icon={Bell} label="Community" note="Replies, mentions, your group" on={notifs.community} onFlip={() => flipNotif("community", "Community")} />
+          <SwitchRow icon={Moon} label="Rest hours" note="21:00 → fajr · nobody disturbs study" on={notifs.rest} onFlip={() => flipNotif("rest", "Rest hours")} />
         </div>
       </section>
 
-      <section>
+      <section id="set-motion">
         <SectionTitle kicker="STILLNESS BY CHOICE" title="Motion & access" />
         <div className="flex flex-col gap-2.5">
+          <SwitchRow icon={ALargeSmall} label="Larger text" note="Letters grow; nothing else moves" on={textLarge} onFlip={() => { setTextLarge(!textLarge); toast(textLarge ? "Text returns to its measure" : "Text grows — honored everywhere", "noor"); }} />
           <SwitchRow icon={Moon} label="Reduce motion" note="The language stills; meaning remains" on={reduceMotion} onFlip={flipMotion} />
           <Row icon={Globe} title="Interface language" meta="ENGLISH · ARABIC BLENDED BY YOUR LEVEL" onClick={() => go("profile")} />
         </div>
       </section>
 
-      <section>
+      <section id="set-design">
         <SectionTitle kicker="THE FOUNDATION UNDER EVERYTHING" title="Design" />
         <div className="flex flex-col gap-2.5">
           <Row icon={Sparkles} title="Design Laboratory — Lumen v1.0" meta="THE LIVING SPECIFICATION · /DESIGN" onClick={() => window.open("/design", "_blank")} />
@@ -106,9 +174,10 @@ export default function SettingsScreen() {
         </div>
       </section>
 
-      <p className="mono pb-4 text-center text-[0.56rem] leading-[1.9] tracking-[0.2em] text-[var(--l-20)]">
+      <p className="mono pb-4 text-center text-[0.56rem] leading-[1.9] tracking-[0.2em] text-[var(--l-20)] lg:hidden">
         IBAL · LUMEN V1.0<br />NOOR IS ALWAYS WITH YOU
       </p>
+      </div>
 
       {/* privacy — a covenant stated plainly, not a slogan */}
       <Sheet open={privacyOpen} onClose={() => setPrivacyOpen(false)} title="Privacy, plainly">

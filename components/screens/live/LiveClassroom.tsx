@@ -1,233 +1,753 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { Hand, Mic, MicOff, Presentation, Radio, Send, Video, LogOut, BarChart3 } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  BarChart3, Camera, ChevronLeft, ChevronRight, FileText, Hand,
+  LayoutPanelLeft, Mic, MicOff, MonitorPlay, MonitorUp, Radio,
+  Send, Shield, Sparkles, Users, VideoOff, X,
+} from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
-import { LIVE_CHAT, PEOPLE, TEACHER_QUESTIONS } from "@/lib/data";
+import { PEOPLE, TEACHER_QUESTIONS } from "@/lib/data";
 import { Avatar } from "@/components/ui/controls";
+import type { ReactionKey } from "@/components/lumen/ReactionBar";
+import { chromeMotion, ImmersiveSheet, useImmersiveChrome } from "@/components/lumen/immersive/immersive";
+import LiveQA, { type QAItem } from "@/components/lumen/live/LiveQA";
+import LiveNotes, { type LiveNote } from "@/components/lumen/live/LiveNotes";
+import LiveNoor from "@/components/lumen/live/LiveNoor";
+import { LiveReactButton, ReactionLayer } from "@/components/lumen/live/LiveReactions";
+import PinnedMessage from "@/components/lumen/live/PinnedMessage";
+import LiveEnding from "@/components/lumen/live/LiveEnding";
+import ConnectionDot, { useLinkQuality } from "@/components/lumen/live/ConnectionDot";
+import HostTools, { type HostHand, type HostPoll, type StageSeat } from "@/components/lumen/live/HostTools";
 
 /* ============================================================
-   LIVE CLASSROOM — a gathering, held in light.
-   Student view: tiles, chat, raised hands, polls.
-   Teacher view: admits the waiting, reads the room, pins Noor.
+   LIVE CLASSROOM — a gathering, held in light. The immersive
+   form, promoted from the laboratory (experiments 06 & 07).
+
+   The lecture is the screen. No permanent bars, no reserved
+   rows: one floating pill (mobile) or desk (desktop) holds
+   every panel, chrome breathes with attention, and panels
+   arrive from below / the right, then leave when dismissed.
+   Presentation mode clears the desk entirely.
+
+   BORN IN /design (Lumen Laboratory v1.2 — Immersive Video
+   System) · APPROVED · PROMOTED TO PRODUCTION
    ============================================================ */
 
-const TILES = [
-  { id: "ya", n: "YUSUF A.", hand: false, mic: true },
-  { id: "so", n: "SARA O.", hand: true, mic: false },
-  { id: "od", n: "OMAR D.", hand: false, mic: false },
-  { id: "lt", n: "LINA T.", hand: false, mic: true },
+type PanelKey = "chat" | "qa" | "notes" | "noor" | "people";
+
+type ChatMsg = { id: string; who: string | null; text: string; t: string };
+
+const CHAT_SEED: ChatMsg[] = [
+  { id: "c1", who: "zm", text: "Salaam — is the recording kept for the week?", t: "14:04" },
+  { id: "c2", who: "so", text: "Yes, replay appears within the hour. Chapters too.", t: "14:05" },
+  { id: "c3", who: "ya", text: "The form VI example at 14:02 — could you repeat it?", t: "14:07" },
+  { id: "c4", who: "mk", text: "Repeating now — and Noor has pinned the scale to the class notes.", t: "14:08" },
+  { id: "c5", who: "noor", text: "I have kept the تَفَاعَلَ example at 14:02 in the key points.", t: "14:08" },
+  { id: "c6", who: "lt", text: "Beautiful — the mutual form finally makes sense.", t: "14:11" },
 ];
 
-const POLL = { q: "Which register of the water verse lands with you?", options: ["Literal mercy", "The light of revelation", "Both, held together"], votes: [34, 28, 61] as number[] };
+const SEATS_SEED: StageSeat[] = [
+  { id: "ya", n: "Yusuf A.", mic: true },
+  { id: "so", n: "Sara O.", mic: false },
+  { id: "od", n: "Omar D.", mic: false },
+  { id: "lt", n: "Lina T.", mic: true },
+];
+
+const HANDS_SEED: HostHand[] = [
+  { id: "so", n: "Sara Ouahbi", note: "Question on the salam exchange", min: 1 },
+];
+
+const POLL_SEED: HostPoll = {
+  q: "Which register of the water verse lands with you?",
+  options: ["Literal mercy", "The light of revelation", "Both, held together"],
+  votes: [34, 28, 61],
+  open: true,
+};
+
+const AMBIENT_WORDS: ReactionKey[] = ["amin", "loved", "beneficial", "beautiful"];
 
 export default function LiveClassroom() {
-  const { go, user, toast, setNoorOpen } = useIBAL();
-  const isTeacher = user?.role === "teacher";
+  const { go, user, toast, setNoorOpen, setNoorSeed } = useIBAL();
+  const isHost = user?.role === "teacher" || user?.role === "institution" || user?.role === "creator" || user?.role === "admin";
+  const link = useLinkQuality();
+
+  /* the room breathes with attention — idle and the interface
+     sinks into the dark, one touch and it returns */
+  const { visible: chrome, poke } = useImmersiveChrome(4200);
+
+  /* the host's side of the room — quiet authority, one drawer */
+  const [hostOpen, setHostOpen] = useState(false);
+  const [seats, setSeats] = useState<StageSeat[]>(SEATS_SEED);
+  const [hands, setHands] = useState<HostHand[]>(HANDS_SEED);
+  const [slowMode, setSlowMode] = useState(false);
+  const [poll, setPoll] = useState<HostPoll>(POLL_SEED);
+  const [audience, setAudience] = useState(34);
+
   const [mic, setMic] = useState(true);
   const [cam, setCam] = useState(false);
   const [share, setShare] = useState(false);
-  const [pollOpen, setPollOpen] = useState(true);
   const [hand, setHand] = useState(false);
-  const [chat, setChat] = useState(LIVE_CHAT);
-  const [chatDraft, setChatDraft] = useState("");
-  const [voted, setVoted] = useState<number | null>(null);
   const [waitCount, setWaitCount] = useState(3);
   const [elapsed, setElapsed] = useState(862);
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const [panel, setPanel] = useState<PanelKey | null>(null);   /* mobile sheet */
+  const [deskTab, setDeskTab] = useState<PanelKey>("chat");     /* desktop companion */
+  const [deskRight, setDeskRight] = useState(true);
+  const [deskLeft, setDeskLeft] = useState(false);
+  const [presenting, setPresenting] = useState(false);
+  const [resources, setResources] = useState(false);
+  const [ending, setEnding] = useState(false);
+
+  /* chat */
+  const [chat, setChat] = useState<ChatMsg[]>(CHAT_SEED);
+  const [chatDraft, setChatDraft] = useState("");
+  const chatRef = useRef<HTMLDivElement>(null);
+
+  /* reactions */
+  const [pulse, setPulse] = useState<{ id: number; k: ReactionKey } | null>(null);
+  const pulseId = useRef(0);
+
+  /* the room speaks on its own — quiet, occasional, alive */
+  useEffect(() => {
+    const iv = setInterval(() => {
+      if (document.hidden) return;
+      const k = AMBIENT_WORDS[Math.floor(Math.random() * AMBIENT_WORDS.length)];
+      setPulse({ id: ++pulseId.current, k });
+    }, 8200);
+    return () => clearInterval(iv);
+  }, []);
 
   useEffect(() => {
     const iv = setInterval(() => setElapsed((e) => e + 1), 1000);
     return () => clearInterval(iv);
   }, []);
 
+  /* the house breathes — souls arrive, souls step out */
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [chat]);
+    const iv = setInterval(() => {
+      if (document.hidden) return;
+      setAudience((a) => Math.max(28, Math.min(41, a + (Math.random() > 0.5 ? 1 : -1))));
+    }, 6400);
+    return () => clearInterval(iv);
+  }, []);
 
-  const mmss = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, "0")}`;
+  useEffect(() => {
+    chatRef.current?.scrollTo({ top: chatRef.current.scrollHeight, behavior: "smooth" });
+  }, [chat, panel, deskTab]);
+
+  const mmss = `${String(Math.floor(elapsed / 60)).padStart(2, "0")}:${String(elapsed % 60).padStart(2, "0")}`;
 
   const sendChat = () => {
-    if (!chatDraft.trim()) return;
-    setChat((c) => [...c, { id: `me-${c.length}`, who: "you", text: chatDraft }]);
+    const t = chatDraft.trim();
+    if (!t) return;
+    setChat((c) => [...c, { id: `me-${c.length}-${Date.now()}`, who: "you", text: t, t: mmss }]);
     setChatDraft("");
   };
 
-  const totalVotes = POLL.votes.reduce((a, b) => a + b, 0) + (voted !== null ? 1 : 0);
+  const fire = (k: ReactionKey) => {
+    setPulse({ id: ++pulseId.current, k });
+    toast(k === "amin" ? "Amīn — echoed through the room" : "Your word rose through the room", "noor");
+  };
 
-  return (
-    <div className="flex flex-col gap-5 pt-1">
-      {/* header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <span className="flex items-center gap-2.5 rounded-full border border-[rgba(226,138,118,0.4)] px-4 py-2">
-            <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full rounded-full opacity-60" style={{ background: "var(--live)", animation: "pulse-ring 1.6s ease-out infinite" }} />
-              <span className="relative inline-flex h-2 w-2 rounded-full" style={{ background: "var(--live)", boxShadow: "0 0 10px rgba(226,138,118,0.8)" }} />
-            </span>
-            <span className="mono text-[0.6rem] tracking-[0.2em] text-[var(--live)]">LIVE · {mmss}</span>
-          </span>
-          <h1 className="serif text-[1.4rem] text-[var(--l-100)]">Halaqah — Arabic Morphology</h1>
-        </div>
-        <span className="mono text-[0.6rem] tracking-[0.18em] text-[var(--l-20)]">34 GATHERED · RECORDING · {waitCount} WAITING</span>
-      </div>
+  const askNoor = () => {
+    setNoorSeed("We are in the live halaqah on Arabic morphology — Form V and VI. Explain the difference between تَفَعَّلَ and تَفَاعَلَ with one fresh example I can keep.");
+    setNoorOpen(true);
+  };
 
-      <div className="grid gap-5 lg:grid-cols-[1fr_300px]">
-        {/* stage */}
-        <div className="flex flex-col gap-4">
-          <div className="grid grid-cols-2 gap-3.5 md:grid-cols-3">
-            {/* host */}
-            <div className="relative col-span-2 flex aspect-[16/10] flex-col items-center justify-center rounded-[var(--r-md)] bg-[var(--s-2)]" style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,0.18), 0 0 0 1px rgba(239,230,209,0.22), 0 0 40px -14px rgba(239,230,209,0.28)" }}>
-              <Avatar initials="MK" size={56} tone="noor" />
-              <div className="absolute bottom-3 left-3.5 flex items-center gap-2.5">
-                <span className="mono rounded-md bg-black/45 px-2.5 py-1 text-[0.56rem] tracking-[0.14em] text-[var(--l-80)] backdrop-blur-sm">MARYAM K. — TEACHING{share ? " · YOUR SCREEN SHARED" : ""}</span>
-              </div>
-              <span className="mono absolute right-3.5 top-3 rounded-md bg-black/45 px-2.5 py-1 text-[0.54rem] tracking-[0.14em] text-[var(--live)] backdrop-blur-sm">REC</span>
-            </div>
-            {TILES.map((p) => (
-              <div key={p.id} className="relative flex aspect-[16/10] items-center justify-center rounded-[var(--r-md)] bg-[var(--s-2)]" style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,0.12)" }}>
-                <Avatar initials={p.id.toUpperCase()} size={40} />
-                <span className="mono absolute bottom-3 left-3 rounded-md bg-black/45 px-2.5 py-1 text-[0.54rem] tracking-[0.14em] text-[var(--l-40)] backdrop-blur-sm">{p.n}</span>
-                {p.hand && (
-                  <span className="absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-full" style={{ background: "rgba(216,184,120,0.16)", boxShadow: "0 0 0 1px rgba(216,184,120,0.4)" }}>
-                    <Hand size={12} color="var(--warn)" />
-                  </span>
-                )}
-                <span className="absolute bottom-3 right-3">{p.mic ? <Mic size={11} color="var(--ok)" /> : <MicOff size={11} color="var(--l-20)" />}</span>
-              </div>
-            ))}
-            {/* your seat — camera state is honest light */}
-            <div className={`relative flex aspect-[16/10] items-center justify-center rounded-[var(--r-md)] ${cam ? "bg-[var(--s-2)]" : "border border-dashed border-[var(--l-10)]"}`} style={cam ? { boxShadow: "inset 0 1px 0 rgba(255,255,255,0.14), 0 0 0 1px rgba(239,230,209,0.18)" } : undefined}>
-              {cam ? <Avatar initials={user?.initials ?? "—"} size={40} tone="noor" /> : <Video size={14} color="var(--l-20)" />}
-              <span className="mono absolute bottom-3 left-3 rounded-md bg-black/45 px-2.5 py-1 text-[0.54rem] tracking-[0.14em] text-[var(--l-40)] backdrop-blur-sm">YOU{hand ? " · HAND RAISED" : ""}</span>
-              <span className="absolute bottom-3 right-3">
-                {mic ? <Mic size={11} color="var(--ok)" /> : <MicOff size={11} color="var(--l-20)" />}
-              </span>
-              {hand && cam && (
-                <span className="absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-full" style={{ background: "rgba(216,184,120,0.16)", boxShadow: "0 0 0 1px rgba(216,184,120,0.4)" }}>
-                  <Hand size={12} color="var(--warn)" />
-                </span>
-              )}
-            </div>
-            <div className="flex aspect-[16/10] items-center justify-center rounded-[var(--r-md)] border border-dashed border-[var(--l-10)]">
-              <span className="mono text-[0.62rem] tracking-[0.18em] text-[var(--l-20)]">+29 GATHERED</span>
-            </div>
-          </div>
+  const leave = () => setEnding(true);
 
-          {/* teacher tools */}
-          {isTeacher && (
-            <div className="glass glass--veil rounded-[var(--r-md)] p-5">
-              <span className="kicker !text-[0.58rem]">HOST · THE ROOM OBEYS YOU</span>
-              <div className="mt-4 flex flex-wrap items-center gap-2.5">
-                <button onClick={() => { setWaitCount(0); toast("All waiting students admitted", "noor"); }} className="mono rounded-full border border-[rgba(239,230,209,0.3)] px-4.5 py-2.5 text-[0.6rem] tracking-[0.14em] text-[var(--noor)] transition-colors hover:bg-[rgba(239,230,209,0.08)]">
-                  ADMIT {waitCount} WAITING
-                </button>
-                {TEACHER_QUESTIONS.map((q) => (
-                  <span key={q.id} className="flex max-w-[300px] items-center gap-2.5 rounded-full px-4.5 py-2.5" style={{ background: "var(--s-3)", boxShadow: "inset 0 0 0 1px var(--l-06)" }}>
-                    <span className="mono shrink-0 text-[0.56rem] text-[var(--noor-deep)]">{q.who.toUpperCase()}</span>
-                    <span className="truncate text-[0.74rem] text-[var(--l-40)]">{q.text}</span>
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
+  const totalVotes = poll ? poll.votes.reduce((a, b) => a + b, 0) : 0;
+  const [voted, setVoted] = useState<number | null>(null);
 
-          {/* controls */}
-          <div className="glass glass--prism flex flex-wrap items-center gap-2.5 rounded-full px-3.5 py-3">
-            <button onClick={() => setMic(!mic)} className={`glass glass--veil flex h-11 items-center gap-2.5 rounded-full px-5 transition-all duration-300 hover:bg-[rgba(255,255,255,0.07)] ${mic ? "glow-warm" : ""}`}>
-              {mic ? <Mic size={15} color="var(--noor)" /> : <MicOff size={15} color="var(--l-40)" />}
-              <span className="mono text-[0.6rem] tracking-[0.14em] text-[var(--l-60)]">{mic ? "YOU" : "MUTED"}</span>
-            </button>
-            {[
-              { icon: Video, label: cam ? "CAMERA ON" : "CAMERA OFF", act: () => { setCam(!cam); toast(cam ? "Camera rests — your seat stays" : "Camera on — the room can see you", "ok"); }, on: cam, pressed: cam },
-              { icon: Hand, label: hand ? "LOWER HAND" : "RAISE HAND", act: () => { setHand(!hand); toast(hand ? "Hand lowered" : "Your hand is raised — the teacher sees", "noor"); }, on: hand, pressed: hand },
-              { icon: Presentation, label: share ? "STOP SHARING" : "SHARE", act: () => { setShare(!share); toast(share ? "Screen sharing ended" : "Your screen is shared with the room", "noor"); }, on: share, pressed: share },
-              { icon: BarChart3, label: "POLL", act: () => setPollOpen(!pollOpen), on: pollOpen, pressed: pollOpen },
-              { icon: Radio, label: "NOOR", act: () => setNoorOpen(true), on: false, pressed: false },
-            ].map((b) => (
-              <button key={b.label} onClick={b.act} aria-label={b.label} aria-pressed={b.pressed} title={b.label} className={`glass glass--veil relative flex h-11 w-11 items-center justify-center rounded-full transition-all duration-300 hover:scale-105 hover:bg-[rgba(255,255,255,0.07)] active:scale-95 ${b.on ? "glow-warm" : ""}`}>
-                <b.icon size={15} color={b.on ? "var(--warn)" : "var(--l-60)"} strokeWidth={1.6} />
-              </button>
-            ))}
-            <button onClick={() => { toast("You left quietly — the replay will wait", "ok"); go("live"); }} className="ml-auto flex h-11 items-center gap-2.5 rounded-full border border-[rgba(226,138,118,0.4)] px-5 transition-all duration-300 hover:bg-[rgba(226,138,118,0.1)]">
-              <LogOut size={14} color="var(--live)" />
-              <span className="mono text-[0.6rem] tracking-[0.16em] text-[var(--live)]">LEAVE</span>
-            </button>
-          </div>
-        </div>
+  const openPanel = (k: PanelKey) => { setPanel(k); poke(); };
+  const openDesk = (k: PanelKey) => { setDeskTab(k); setDeskRight(true); poke(); };
 
-        {/* side: chat + poll */}
-        <div className="flex flex-col gap-4">
-          {/* chat */}
-          <div className="glass grain flex h-[340px] flex-col rounded-[var(--r-md)]">
-            <span className="kicker border-b border-[var(--l-06)] px-5 pb-3 pt-4 !text-[0.58rem]">ROOM CHAT · EN + AR</span>
-            <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-5 py-4" style={{ scrollbarWidth: "none" }}>
-              <AnimatePresence initial={false}>
-                {chat.map((c) => (
-                  <motion.div key={c.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: DUR.glide, ease: EASE.rise }} className="flex items-start gap-3">
-                    <Avatar initials={c.who === "you" ? user?.initials ?? "—" : c.who.toUpperCase()} size={26} />
-                    <div className="min-w-0">
-                      <p className="mono text-[0.54rem] tracking-[0.12em] text-[var(--l-20)]">{c.who === "you" ? "YOU" : PEOPLE[c.who]?.name.toUpperCase() ?? c.who.toUpperCase()}</p>
-                      <p className="mt-0.5 text-[0.82rem] leading-[1.6] text-[var(--l-60)]">{c.text}</p>
-                    </div>
-                  </motion.div>
-                ))}
-              </AnimatePresence>
-            </div>
-            <div className="flex items-center gap-2.5 border-t border-[var(--l-06)] px-4 py-3">
-              <input
-                value={chatDraft}
-                onChange={(e) => setChatDraft(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) sendChat(); }}
-                placeholder="Speak into the room…"
-                aria-label="Room chat"
-                className="min-w-0 flex-1 bg-transparent px-1 py-1 text-[1rem] text-[var(--l-100)] outline-none placeholder:text-[var(--l-20)]"
-              />
-              <button
-                onClick={sendChat}
-                disabled={!chatDraft.trim()}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-all disabled:opacity-30"
-                style={{ background: chatDraft.trim() ? "var(--noor)" : "transparent" }}
-                aria-label="Send to room"
+  /* ---- shared bodies — one truth, two rooms ------------------ */
+
+  const chatBody = (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div ref={chatRef} className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pr-1" style={{ scrollbarWidth: "none" }}>
+        <AnimatePresence initial={false}>
+          {chat.map((c) => {
+            const mine = c.who === "you";
+            const noor = c.who === "noor";
+            const person = c.who && c.who !== "you" && c.who !== "noor" ? PEOPLE[c.who] : null;
+            return (
+              <motion.div
+                key={c.id}
+                initial={{ opacity: 0, y: 10, filter: "blur(4px)" }}
+                animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                transition={{ duration: DUR.glide, ease: EASE.rise }}
+                className="flex items-start gap-3"
               >
-                <Send size={14} color={chatDraft.trim() ? "var(--s-2)" : "var(--l-20)"} />
-              </button>
-            </div>
-          </div>
-
-          {/* poll */}
-          {pollOpen && (
-          <div className="glass glass--veil grain rounded-[var(--r-md)] p-5">
-            <span className="kicker !text-[0.58rem]">POLL · OPEN</span>
-            <p className="mt-3 text-[0.9rem] leading-[1.6] text-[var(--l-100)]">{POLL.q}</p>
-            <div className="mt-4 flex flex-col gap-2.5">
-              {POLL.options.map((opt, i) => {
-                const votes = POLL.votes[i] + (voted === i ? 1 : 0);
-                const pct = Math.round((votes / totalVotes) * 100);
-                return (
-                  <button
-                    key={opt}
-                    onClick={() => { if (voted === null) { setVoted(i); toast("Your vote joined the room", "ok"); } }}
-                    className="relative overflow-hidden rounded-[var(--r-sm)] px-4 py-3 text-left"
-                    style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}
-                  >
-                    {voted !== null && (
-                      <motion.span initial={{ width: 0 }} animate={{ width: `${pct}%` }} transition={{ duration: 1, ease: EASE.rise }} className="absolute inset-y-0 left-0" style={{ background: "rgba(239,230,209,0.10)" }} />
-                    )}
-                    <span className="relative flex items-center justify-between">
-                      <span className="text-[0.84rem]" style={{ color: voted === i ? "var(--noor)" : "var(--l-60)" }}>{opt}</span>
-                      {voted !== null && <span className="mono text-[0.6rem] text-[var(--l-40)]">{pct}%</span>}
+                <span className="shrink-0 pt-0.5">
+                  {noor ? (
+                    <span className="flex h-[26px] w-[26px] items-center justify-center rounded-full" style={{ background: "rgba(183,169,216,0.12)", boxShadow: "inset 0 0 0 1px rgba(183,169,216,0.3)" }}>
+                      <Sparkles size={11} color="var(--aura-violet)" />
                     </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          )}
-        </div>
+                  ) : (
+                    <Avatar initials={mine ? user?.initials ?? "—" : person?.initials ?? c.who?.slice(0, 2).toUpperCase() ?? "—"} size={26} tone={mine ? "noor" : "default"} />
+                  )}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="mono flex items-baseline gap-2 text-[0.52rem] tracking-[0.14em]" style={{ color: noor ? "var(--aura-violet)" : "var(--l-20)" }}>
+                    <span>{noor ? "NOOR" : mine ? "YOU" : person?.name.toUpperCase() ?? c.who?.toUpperCase()}</span>
+                    <span className="text-[var(--l-20)]">{c.t}</span>
+                  </p>
+                  <p className={`mt-0.5 text-[0.84rem] leading-[1.62] ${noor ? "text-[var(--l-80)]" : "text-[var(--l-60)]"}`} style={noor ? { color: "rgba(226,222,244,0.9)" } : undefined}>{c.text}</p>
+                </div>
+              </motion.div>
+            );
+          })}
+        </AnimatePresence>
+      </div>
+      <div className="mt-3 flex items-center gap-2.5 border-t border-[var(--l-06)] pt-3">
+        <input
+          value={chatDraft}
+          onChange={(e) => setChatDraft(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) sendChat(); }}
+          placeholder="Speak into the room…"
+          aria-label="Room chat"
+          className="min-w-0 flex-1 bg-transparent py-2 text-[1rem] text-[var(--l-100)] outline-none placeholder:text-[var(--l-20)]"
+        />
+        <button
+          onClick={sendChat}
+          disabled={!chatDraft.trim()}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-all disabled:opacity-30"
+          style={{ background: chatDraft.trim() ? "var(--noor)" : "transparent" }}
+          aria-label="Send to room"
+        >
+          <Send size={14} color={chatDraft.trim() ? "var(--s-2)" : "var(--l-20)"} />
+        </button>
       </div>
     </div>
+  );
+
+  /* the poll rides with the queue — the room asked, the room answers */
+  const pollCard = poll ? (
+    <div className="mb-4">
+      <span className="kicker !text-[0.56rem]">POLL · OPEN TO THE ROOM</span>
+      <p className="mt-3 text-[0.92rem] leading-[1.6] text-[var(--l-100)]">{poll.q}</p>
+      <div className="mt-4 flex flex-col gap-2.5" role="group" aria-label="Poll options">
+        {poll.options.map((opt, i) => {
+          const votes = poll.votes[i] + (voted === i ? 1 : 0);
+          const pct = Math.round((votes / (totalVotes + (voted !== null ? 1 : 0))) * 100);
+          return (
+            <button
+              key={opt}
+              onClick={() => { if (voted === null) { setVoted(i); setPoll((pl) => (pl ? { ...pl, votes: pl.votes.map((v, j) => (j === i ? v + 1 : v)) } : pl)); toast("Your vote joined the room", "ok"); } }}
+              aria-pressed={voted === i}
+              className="relative min-h-[48px] overflow-hidden rounded-[var(--r-sm)] px-4 py-3 text-left"
+              style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}
+            >
+              {voted !== null && (
+                <motion.span initial={{ width: 0 }} animate={{ width: `${pct}%` }} transition={{ duration: 1, ease: EASE.rise }} className="absolute inset-y-0 left-0" style={{ background: "rgba(239,230,209,0.10)" }} />
+              )}
+              <span className="relative flex items-center justify-between">
+                <span className="text-[0.86rem]" style={{ color: voted === i ? "var(--noor)" : "var(--l-60)" }}>{opt}</span>
+                {voted !== null && <span className="mono text-[0.6rem] text-[var(--l-40)]">{pct}%</span>}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {voted !== null && <p className="mono mt-4 text-[0.54rem] tracking-[0.14em] text-[var(--l-20)]">RESULTS CLOSE WHEN THE HOST LOCKS THE POLL</p>}
+    </div>
+  ) : (
+    <div className="mb-4 flex flex-col items-center justify-center gap-3 py-6 text-center">
+      <BarChart3 size={18} color="var(--l-20)" />
+      <p className="mono text-[0.56rem] leading-[1.9] tracking-[0.14em] text-[var(--l-20)]">NO POLL IN THE ROOM.<br />THE HOST MAY ASK ONE FROM THE DRAWER.</p>
+    </div>
+  );
+
+  const qaBody = (
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto" style={{ scrollbarWidth: "none" }}>
+      {pollCard}
+      <LiveQA elapsedLabel={mmss} userName={user?.name} isTeacher={isHost} onToast={(t, tone) => toast(t, tone)} />
+    </div>
+  );
+
+  const notesBody = (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <LiveNotes elapsed={elapsed} height="flex-1" onToast={(t, tone) => toast(t, tone)} />
+    </div>
+  );
+
+  const noorBody = (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <LiveNoor elapsed={elapsed} height="flex-1" onAsk={askNoor} />
+    </div>
+  );
+
+  /* the people of the room — seats, your seat, the quiet listeners */
+  const peopleBody = (compact: boolean) => (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className={`flex min-h-0 flex-1 flex-col ${compact ? "gap-2" : "gap-2.5"} overflow-y-auto`} style={{ scrollbarWidth: "none" }}>
+        {seats.map((p) => (
+          <div key={p.id} className="flex items-center gap-3.5 rounded-[var(--r-md)] px-4 py-3" style={p.spotlight
+            ? { background: "rgba(239,230,209,0.07)", boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.24)" }
+            : { background: "rgba(255,255,255,0.05)" }}>
+            <Avatar initials={p.id.toUpperCase()} size={36} tone={p.spotlight ? "noor" : "default"} />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[0.85rem] text-[var(--l-100)]">{p.n}</p>
+              <p className="mono text-[0.48rem] tracking-[0.14em] text-[var(--l-20)]">
+                {p.spotlight ? "SPOTLIT" : "SEATED"}{p.cohost ? " · CO-HOST" : ""}
+              </p>
+            </div>
+            {p.mic ? <Mic size={13} color="var(--ok)" aria-label="Mic on" /> : <MicOff size={13} color="var(--l-20)" aria-label="Muted" />}
+          </div>
+        ))}
+        {/* your seat — honest light */}
+        <div className="flex items-center gap-3.5 rounded-[var(--r-md)] px-4 py-3" style={cam
+          ? { background: "rgba(239,230,209,0.06)", boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.2)" }
+          : { background: "rgba(255,255,255,0.05)" }}>
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full">
+            {cam ? <Avatar initials={user?.initials ?? "—"} size={36} tone="noor" /> : <VideoOff size={14} color="var(--l-20)" />}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[0.85rem] text-[var(--l-100)]">{user?.name ?? "You"}<span className="mono ml-2 text-[0.5rem] tracking-[0.14em] text-[var(--noor-deep)]">YOU</span></p>
+            <p className="mono text-[0.48rem] tracking-[0.14em] text-[var(--l-20)]">{mic ? "MIC ON" : "MUTED"} · {cam ? "CAMERA ON" : "CAMERA OFF"}</p>
+          </div>
+          {hand && <Hand size={13} color="var(--noor)" aria-label="Your hand is raised" />}
+          {!mic && <MicOff size={13} color="var(--l-20)" aria-label="You are muted" />}
+        </div>
+        <p className="mono py-2 text-center text-[0.5rem] tracking-[0.16em] text-[var(--l-20)]">+{audience - seats.length - 1} QUIET LISTENERS</p>
+      </div>
+    </div>
+  );
+
+  const sheetBody = (k: PanelKey) => {
+    if (k === "chat") return chatBody;
+    if (k === "qa") return qaBody;
+    if (k === "notes") return notesBody;
+    if (k === "noor") return noorBody;
+    return peopleBody(false);
+  };
+
+  const sheetHead = (label: string) => (
+    <div className="flex shrink-0 items-center justify-between px-5 pb-3 pt-4" style={{ borderBottom: "1px solid var(--l-06)" }}>
+      <span className="kicker !text-[0.56rem]">{label}</span>
+      <button onClick={() => { setPanel(null); poke(); }} className="mono flex min-h-[40px] items-center gap-1.5 rounded-full px-3 text-[0.54rem] tracking-[0.16em] text-[var(--l-40)] transition-colors hover:text-[var(--l-100)]" aria-label="Close panel">
+        <X size={13} /> CLOSE
+      </button>
+    </div>
+  );
+
+  const SHEET_LABELS: Record<PanelKey, string> = {
+    chat: "ROOM CHAT",
+    qa: "THE QUEUE & THE POLL",
+    notes: "YOUR NOTES · STAMPED",
+    noor: "NOOR · LISTENING QUIETLY",
+    people: `THE ROOM · ${audience} GATHERED`,
+  };
+
+  /* ---- the canvas — the lecture is the screen ---------------- */
+
+  const canvas = (
+    <div
+      className={`absolute inset-0 overflow-hidden ${deskLeft && !presenting ? "lg:left-[232px]" : "left-0"} ${deskRight && !presenting ? "lg:right-[324px]" : "right-0"}`}
+      style={{ transitionProperty: "left, right", transitionDuration: "420ms", transitionTimingFunction: "cubic-bezier(0.16,1,0.3,1)" }}
+    >
+      {/* the generative stage — same light as the laboratory */}
+      <div aria-hidden className="absolute inset-0" style={{ background: "radial-gradient(52% 68% at 50% 26%, rgba(239,230,209,0.10), transparent 72%), radial-gradient(40% 50% at 82% 84%, rgba(183,169,216,0.08), transparent 70%), linear-gradient(180deg, var(--s-3), var(--s-void))" }} />
+      <div aria-hidden className="grain absolute inset-0" />
+      <div aria-hidden className="absolute left-[12%] top-[16%] h-[52%] w-[24%] rounded-t-full border border-[rgba(255,255,255,0.06)]" />
+
+      {/* the teacher, centre stage */}
+      <div className="absolute left-1/2 top-[40%] -translate-x-1/2 -translate-y-1/2 text-center">
+        <motion.span animate={{ opacity: [0.85, 1, 0.85] }} transition={{ duration: 3.4, repeat: Infinity, ease: "easeInOut" }} className="block">
+          <span className="mx-auto flex h-[88px] w-[88px] items-center justify-center rounded-full text-[1.3rem] font-medium text-[var(--l-80)]"
+            style={{ background: "linear-gradient(180deg, var(--s-4), var(--s-2))", boxShadow: "0 0 0 1px rgba(239,230,209,0.28), 0 0 60px -8px rgba(239,230,209,0.4)" }}
+            aria-hidden>
+            MK
+          </span>
+        </motion.span>
+        <p className="serif mt-5 text-[1.35rem] text-[var(--l-100)]">Maryam Khalil</p>
+        <p className="mono mt-2 text-[0.54rem] tracking-[0.24em] text-[var(--l-40)]">TEACHING · THE SCALES OF THE VERB</p>
+        {share && <p className="mono mt-3 text-[0.56rem] tracking-[0.16em] text-[var(--warn)]">YOUR SCREEN IS SHARED WITH THE ROOM</p>}
+      </div>
+
+      {/* the room's words rising through the stage */}
+      <ReactionLayer pulse={pulse} />
+
+      {/* rec — the one permanent lamp */}
+      <span className="absolute left-4 top-4 z-10 flex items-center gap-2.5 rounded-full px-3.5 py-2.5 lg:left-5 lg:top-5" style={{ background: "rgba(0,0,0,0.4)", backdropFilter: "blur(10px)" }}>
+        <span className="h-1.5 w-1.5 rounded-full" style={{ background: "var(--live)", boxShadow: "0 0 8px var(--live)", animation: "breathe 2.4s ease-in-out infinite" }} aria-hidden />
+        <span className="mono text-[0.54rem] tracking-[0.16em] text-[var(--live)]">LIVE · {mmss}</span>
+      </span>
+
+      {/* presentation mode — the quiet label */}
+      <AnimatePresence>
+        {presenting && chrome && (
+          <motion.p {...chromeMotion(true)} className="mono absolute bottom-24 left-1/2 z-10 -translate-x-1/2 rounded-full px-4 py-2 text-[0.5rem] tracking-[0.2em] text-[var(--l-20)]" style={{ background: "rgba(0,0,0,0.35)" }}>
+            PRESENTATION · MOVE TO RESTORE THE DESK
+          </motion.p>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+
+  /* ---- the title — part of the chrome, honest to readers -----
+     It sits beneath the permanent rec lamp, never over it. */
+
+  const titleBar = (
+    <motion.div {...chromeMotion(chrome)} className="absolute left-4 top-[62px] z-10 flex min-w-0 items-center gap-3 lg:left-5 lg:top-[66px]">
+      <h1 className="serif max-w-[60vw] truncate text-[1.05rem] text-[var(--l-100)] lg:max-w-[34ch]">Halaqah — Arabic Morphology</h1>
+    </motion.div>
+  );
+
+  return (
+    <div
+      className={`relative h-[calc(100dvh-4rem)] w-full overflow-hidden bg-[var(--s-void)] rounded-none lg:h-[calc(100vh-7rem)] lg:rounded-[var(--r-lg)]`}
+      style={{ boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.07), 0 40px 90px -50px rgba(0,0,0,0.9)" }}
+      onPointerMove={() => { if (presenting) { setPresenting(false); poke(); } }}
+      onClick={(e) => {
+        const t = e.target as HTMLElement;
+        if (t.closest("button, input, [role=dialog], [role=tab]")) return;
+        poke();
+      }}
+      role="application"
+      aria-label="Live classroom — the gathering, held in light"
+    >
+      {canvas}
+      {titleBar}
+
+      {/* ============ top-right chrome — state, link, leave ======== */}
+      <motion.div {...chromeMotion(chrome)} className="absolute right-4 top-4 z-20 flex items-center gap-2 lg:right-5 lg:top-5">
+        {hand && (
+          <span className="mono flex items-center gap-1.5 rounded-full px-3 py-2.5 text-[0.5rem] tracking-[0.14em]" style={{ background: "rgba(0,0,0,0.4)", color: "var(--noor)", backdropFilter: "blur(10px)" }}>
+            <Hand size={11} /> YOUR HAND
+          </span>
+        )}
+        {share && (
+          <span className="mono hidden items-center gap-1.5 rounded-full px-3 py-2.5 text-[0.5rem] tracking-[0.14em] sm:flex" style={{ background: "rgba(0,0,0,0.4)", color: "var(--warn)", backdropFilter: "blur(10px)" }}>
+            <MonitorUp size={11} /> SHARING
+          </span>
+        )}
+        <span className="mono flex items-center gap-1.5 rounded-full px-3 py-2.5 text-[0.5rem] tracking-[0.14em] text-[var(--l-40)]" style={{ background: "rgba(0,0,0,0.4)", backdropFilter: "blur(10px)" }}>
+          <span className="h-1.5 w-1.5 rounded-full" style={{ background: link === "steady" ? "var(--ok)" : "var(--warn)" }} aria-hidden /> {audience} GATHERED
+        </span>
+        {/* the word palette — opens downward from the top edge */}
+        <div className="hidden lg:block">
+          <LiveReactButton direction="down" onReact={fire} />
+        </div>
+        <button
+          onClick={leave}
+          className="mono flex h-11 items-center gap-2 rounded-full px-4 text-[0.56rem] tracking-[0.16em] text-[var(--live)] transition-all duration-300 hover:bg-[rgba(226,138,118,0.08)] active:scale-[0.97]"
+          style={{ background: "rgba(0,0,0,0.4)", boxShadow: "inset 0 0 0 1px rgba(226,138,118,0.3)", backdropFilter: "blur(10px)" }}
+          aria-label="Leave the room"
+        >
+          <Radio size={13} /> LEAVE
+        </button>
+      </motion.div>
+
+      {/* ============ the host admits — floating, chrome-bound ===== */}
+      {isHost && waitCount > 0 && (
+        <motion.div {...chromeMotion(chrome, -8)} className="absolute inset-x-4 bottom-[186px] z-10 lg:inset-x-auto lg:bottom-[168px] lg:left-1/2 lg:w-[min(560px,80%)] lg:-translate-x-1/2">
+          <div className="glass glass--prism flex flex-wrap items-center justify-between gap-3 rounded-[var(--r-md)] px-4 py-3">
+            <span className="mono text-[0.58rem] tracking-[0.16em] text-[var(--l-60)]">{waitCount} WAITING AT THE DOOR</span>
+            <button onClick={() => { setWaitCount(0); toast("All waiting students admitted", "noor"); }} className="mono rounded-full px-4 py-2 text-[0.58rem] tracking-[0.14em] text-[var(--noor)] transition-colors hover:bg-[rgba(239,230,209,0.08)]" style={{ boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.3)" }}>
+              ADMIT ALL
+            </button>
+          </div>
+        </motion.div>
+      )}
+
+      {/* ============ pinned — floats above the controls ========== */}
+      <motion.div {...chromeMotion(chrome && !presenting, -8)} className="absolute inset-x-4 bottom-[126px] z-10 lg:inset-x-auto lg:bottom-[92px] lg:left-1/2 lg:-translate-x-1/2">
+        <PinnedMessage by="Maryam K." text="The scale everyone asks about — تَفَاعَلَ — is pinned to your notes at 14:02." />
+      </motion.div>
+
+      {/* ============ MOBILE — the one pill, the sheets ============ */}
+      <motion.div {...chromeMotion(chrome, 10)} className="absolute inset-x-0 bottom-5 z-10 flex justify-center px-4 lg:hidden">
+        <div className="glass glass--prism flex items-center gap-0.5 rounded-full px-2 py-2" style={{ boxShadow: "0 24px 50px -20px rgba(0,0,0,0.85), inset 0 0 0 1px rgba(255,255,255,0.09)" }}>
+          <PillButton label="Room chat" icon={Send} active={panel === "chat"} onClick={() => openPanel("chat")} />
+          <PillButton label="Questions and poll" icon={Hand} active={panel === "qa"} onClick={() => openPanel("qa")} />
+          <PillButton
+            label={mic ? "Mute microphone" : "Unmute microphone"}
+            icon={mic ? Mic : MicOff}
+            active={mic}
+            onClick={() => { setMic((m) => !m); toast(mic ? "Your mic rests — the room still hears the teacher" : "Your mic is live", "ok"); poke(); }}
+          />
+          <PillButton label="Raise your hand" icon={Hand} active={hand} onClick={() => { setHand((h) => !h); toast(hand ? "Hand lowered" : "Your hand is raised — the teacher sees", "noor"); poke(); }} />
+          <PillButton label="Your notes" icon={FileText} active={panel === "notes"} onClick={() => openPanel("notes")} />
+          <PillButton label="Ask Noor" icon={Sparkles} active={panel === "noor"} onClick={() => openPanel("noor")} accent />
+          <PillButton label="Participants" icon={Users} active={panel === "people"} onClick={() => openPanel("people")} />
+          {isHost && <PillButton label="Host tools" icon={Shield} active={hostOpen} onClick={() => { setHostOpen(true); poke(); }} />}
+        </div>
+      </motion.div>
+
+      {/* the panels — arrive from below, leave when dismissed */}
+      <ImmersiveSheet open={panel !== null} onClose={() => { setPanel(null); poke(); }} label="Classroom panel">
+        {panel && (
+          <div className="flex max-h-full min-h-0 flex-col">
+            {sheetHead(SHEET_LABELS[panel])}
+            <div className="min-h-0 flex-1 overflow-hidden px-5 pb-4 pt-3">{sheetBody(panel)}</div>
+          </div>
+        )}
+      </ImmersiveSheet>
+
+      {/* ============ DESKTOP — the lecture workspace ============== */}
+      {/* left — the room, optional */}
+      <AnimatePresence initial={false}>
+        {deskLeft && !presenting && (
+          <motion.aside
+            key="left"
+            initial={{ opacity: 0, x: -34, filter: "blur(8px)" }}
+            animate={{ opacity: 1, x: 0, filter: "blur(0px)" }}
+            exit={{ opacity: 0, x: -26, filter: "blur(6px)", transition: { duration: 0.2 } }}
+            transition={{ duration: DUR.glide, ease: EASE.rise }}
+            className="absolute inset-y-0 left-0 z-20 hidden w-[232px] flex-col border-r border-[rgba(255,255,255,0.06)] bg-[rgba(2,2,3,0.82)] lg:flex"
+            style={{ backdropFilter: "blur(18px)" }}
+            aria-label="Participants panel"
+          >
+            <div className="flex items-center justify-between px-4 pb-2 pt-4">
+              <span className="kicker !text-[0.54rem]">THE ROOM · {audience}</span>
+              <button onClick={() => { setDeskLeft(false); poke(); }} className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--l-40)] transition-colors hover:bg-[rgba(255,255,255,0.07)] hover:text-[var(--l-100)]" aria-label="Collapse participants">
+                <ChevronLeft size={15} />
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 px-3 pb-4">{peopleBody(true)}</div>
+          </motion.aside>
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {!deskLeft && chrome && !presenting && (
+          <motion.button
+            {...chromeMotion(true)}
+            onClick={() => { setDeskLeft(true); poke(); }}
+            className="mono absolute left-0 top-4 z-10 hidden h-11 items-center gap-2 rounded-r-full bg-[rgba(0,0,0,0.4)] px-3 text-[0.52rem] tracking-[0.16em] text-[var(--l-40)] transition-colors hover:text-[var(--l-100)] lg:flex"
+            style={{ backdropFilter: "blur(10px)" }}
+            aria-label="Show participants"
+          >
+            <Users size={13} /> <ChevronRight size={12} />
+          </motion.button>
+        )}
+      </AnimatePresence>
+
+      {/* right — the companion */}
+      <AnimatePresence initial={false}>
+        {deskRight && !presenting && (
+          <motion.aside
+            key="right"
+            initial={{ opacity: 0, x: 40, filter: "blur(8px)" }}
+            animate={{ opacity: 1, x: 0, filter: "blur(0px)" }}
+            exit={{ opacity: 0, x: 30, filter: "blur(6px)", transition: { duration: 0.2 } }}
+            transition={{ duration: DUR.glide, ease: EASE.rise }}
+            className="absolute inset-y-0 right-0 z-20 hidden w-[324px] flex-col border-l border-[rgba(255,255,255,0.06)] bg-[rgba(2,2,3,0.82)] lg:flex"
+            style={{ backdropFilter: "blur(18px)" }}
+            aria-label="Chat, queue, notes and Noor"
+          >
+            <div className="flex items-center justify-between px-4 pb-1 pt-4">
+              <div className="flex items-center gap-1" role="tablist" aria-label="Companion panels">
+                {([
+                  { k: "chat", l: "CHAT" },
+                  { k: "qa", l: "QUEUE" },
+                  { k: "notes", l: "NOTES" },
+                  { k: "noor", l: "NOOR" },
+                ] as const).map((t) => (
+                  <button
+                    key={t.k}
+                    role="tab"
+                    aria-selected={deskTab === t.k}
+                    onClick={() => { setDeskTab(t.k); poke(); }}
+                    className={`mono rounded-full px-3 py-2 text-[0.54rem] tracking-[0.16em] transition-all duration-300 ${deskTab === t.k ? "text-[var(--noor)]" : "text-[var(--l-40)] hover:text-[var(--l-80)]"}`}
+                    style={deskTab === t.k ? { background: "rgba(239,230,209,0.08)", boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.25)" } : {}}
+                  >
+                    {t.l}
+                  </button>
+                ))}
+              </div>
+              <button onClick={() => { setDeskRight(false); poke(); }} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--l-40)] transition-colors hover:bg-[rgba(255,255,255,0.07)] hover:text-[var(--l-100)]" aria-label="Collapse companion panel">
+                <ChevronRight size={15} />
+              </button>
+            </div>
+            <div className="flex min-h-0 flex-1 flex-col px-4 pb-4 pt-2">
+              {deskTab === "chat" && chatBody}
+              {deskTab === "qa" && qaBody}
+              {deskTab === "notes" && notesBody}
+              {deskTab === "noor" && noorBody}
+            </div>
+          </motion.aside>
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {!deskRight && chrome && !presenting && (
+          <motion.button
+            {...chromeMotion(true)}
+            onClick={() => { setDeskRight(true); poke(); }}
+            className="mono absolute right-0 top-4 z-10 hidden h-11 items-center gap-2 rounded-l-full bg-[rgba(0,0,0,0.4)] px-3 text-[0.52rem] tracking-[0.16em] text-[var(--l-40)] transition-colors hover:text-[var(--l-100)] lg:flex"
+            style={{ backdropFilter: "blur(10px)" }}
+            aria-label="Show chat, queue, notes and Noor"
+          >
+            <Sparkles size={13} /> <ChevronLeft size={12} />
+          </motion.button>
+        )}
+      </AnimatePresence>
+
+      {/* resources — the teacher's table, on request */}
+      <AnimatePresence>
+        {resources && !presenting && (
+          <ImmersiveSheet open onClose={() => setResources(false)} label="The teacher's table" side="right">
+            <div className="flex max-h-full min-h-0 flex-col">
+              <div className="flex shrink-0 items-center justify-between px-5 pb-3 pt-4" style={{ borderBottom: "1px solid var(--l-06)" }}>
+                <span className="kicker !text-[0.56rem]">TEACHER&apos;S TABLE · TONIGHT&apos;S MATERIALS</span>
+                <button onClick={() => setResources(false)} aria-label="Close resources" className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--l-40)] hover:bg-[rgba(255,255,255,0.06)]"><X size={13} /></button>
+              </div>
+              <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-5 py-4">
+                {[
+                  { t: "Scales Reference Deck — Forms V & VI", k: "PDF · 8 pages" },
+                  { t: "Tonight's whiteboard (kept live)", k: "BOARD · updating" },
+                  { t: "Session 14 — Noor's running summary", k: "NOTES · auto-generated" },
+                ].map((r) => (
+                  <button key={r.t} onClick={() => toast("Opened beside the class — nothing interrupted", "noor")} className="rounded-[var(--r-sm)] px-4 py-3.5 text-left transition-colors hover:bg-[rgba(255,255,255,0.05)]" style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}>
+                    <p className="text-[0.82rem] leading-[1.5] text-[var(--l-80)]">{r.t}</p>
+                    <p className="mono mt-1.5 text-[0.5rem] tracking-[0.16em] text-[var(--noor-deep)]">{r.k.toUpperCase()}</p>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </ImmersiveSheet>
+        )}
+      </AnimatePresence>
+
+      {/* bottom — the floating desk */}
+      <motion.div {...chromeMotion(chrome && !presenting, 12)} className="absolute bottom-5 left-1/2 z-30 hidden -translate-x-1/2 lg:block">
+        <div className="glass glass--prism flex items-center gap-1 rounded-full px-2.5 py-2.5" style={{ boxShadow: "0 30px 60px -24px rgba(0,0,0,0.9), inset 0 0 0 1px rgba(255,255,255,0.1)" }}>
+          <DeskButton label={mic ? "Mute microphone" : "Unmute microphone"} active={mic} onClick={() => { setMic((m) => !m); poke(); }}>
+            {mic ? <Mic size={16} strokeWidth={1.7} /> : <MicOff size={16} strokeWidth={1.7} />}
+          </DeskButton>
+          <DeskButton label={cam ? "Camera rests" : "Camera on"} active={cam} onClick={() => { setCam((c) => !c); toast(cam ? "Camera rests — your seat stays" : "Camera on — the room can see you", "ok"); poke(); }}>
+            {cam ? <Camera size={16} strokeWidth={1.7} /> : <VideoOff size={16} strokeWidth={1.7} />}
+          </DeskButton>
+          <DeskButton label="Raise your hand" active={hand} onClick={() => { setHand((h) => !h); toast(hand ? "Hand lowered" : "Your hand is raised — the teacher sees", "noor"); poke(); }}>
+            <Hand size={16} strokeWidth={1.7} />
+          </DeskButton>
+          <DeskButton label={share ? "Stop sharing your screen" : "Share your screen"} active={share} onClick={() => { setShare((s) => !s); toast(share ? "Screen sharing ended" : "Your screen is shared with the room", "noor"); poke(); }}>
+            <MonitorUp size={16} strokeWidth={1.7} />
+          </DeskButton>
+          <span className="mx-1 h-6 w-px bg-[var(--l-06)]" aria-hidden />
+          <DeskButton label="Show participants" active={deskLeft} onClick={() => { setDeskLeft((o) => !o); poke(); }}>
+            <Users size={16} strokeWidth={1.7} />
+          </DeskButton>
+          <DeskButton label="Room chat" active={deskRight && deskTab === "chat"} onClick={() => openDesk("chat")}>
+            <Send size={16} strokeWidth={1.7} />
+          </DeskButton>
+          <DeskButton label="Your notes" active={deskRight && deskTab === "notes"} onClick={() => openDesk("notes")}>
+            <FileText size={16} strokeWidth={1.7} />
+          </DeskButton>
+          <DeskButton label="The teacher's table" active={resources} onClick={() => { setResources((r) => !r); poke(); }}>
+            <LayoutPanelLeft size={16} strokeWidth={1.7} />
+          </DeskButton>
+          {isHost && (
+            <DeskButton label="Host tools" active={hostOpen} onClick={() => { setHostOpen(true); poke(); }}>
+              <Shield size={16} strokeWidth={1.7} />
+            </DeskButton>
+          )}
+          <span className="mx-1 h-6 w-px bg-[var(--l-06)]" aria-hidden />
+          <DeskButton label="Presentation mode — clear the desk" active={presenting} onClick={() => { setPresenting(true); poke(); }}>
+            <MonitorPlay size={16} strokeWidth={1.7} />
+          </DeskButton>
+        </div>
+      </motion.div>
+
+      {/* the ending — the circle closes */}
+      <LiveEnding
+        open={ending}
+        onClose={() => { setEnding(false); go("live"); }}
+        title="Halaqah — Arabic Morphology"
+        minutes={46}
+        points={9}
+        notes={3}
+        onReplay={() => { setEnding(false); go("live/replay"); }}
+        onToast={(t, tone) => toast(t, tone)}
+      />
+
+      {/* the host's drawer — the room's authority, softly held */}
+      {isHost && (
+        <HostTools
+          open={hostOpen}
+          onClose={() => setHostOpen(false)}
+          audience={audience}
+          waiting={waitCount}
+          hands={hands}
+          stage={seats}
+          chat={chat.map((c) => ({ id: c.id, who: c.who, text: c.text }))}
+          slowMode={slowMode}
+          poll={poll}
+          onToast={(t, tone) => toast(t, tone)}
+          onAdmitHand={(id) => {
+            const h = hands.find((x) => x.id === id);
+            setHands((hs) => hs.filter((x) => x.id !== id));
+            if (h && !seats.some((x) => x.id === id)) setSeats((ss) => [...ss, { id: h.id, n: h.n, mic: false }]);
+            toast(`${h?.n ?? "They"} stepped onto the stage — mic held closed until you open it`, "noor");
+          }}
+          onLowerHand={(id) => setHands((hs) => hs.filter((x) => x.id !== id))}
+          onSpotlight={(id) => {
+            setSeats((ss) => ss.map((x) => ({ ...x, spotlight: x.id === id ? !x.spotlight : false })));
+            toast("The stage holds one light high", "noor");
+          }}
+          onPromote={(id) => {
+            setSeats((ss) => ss.map((x) => (x.id === id ? { ...x, cohost: !x.cohost } : x)));
+            toast("They keep the door with you now", "noor");
+          }}
+          onMuteStage={(id) => {
+            setSeats((ss) => ss.map((x) => (x.id === id ? { ...x, mic: !x.mic } : x)));
+            toast("Their mic answered you", "noor");
+          }}
+          onRemoveStage={(id) => {
+            setSeats((ss) => ss.filter((x) => x.id !== id));
+            toast("Brought back to the seats — with salaam", "noor");
+          }}
+          onDeleteMsg={(id) => setChat((cs) => cs.filter((c) => c.id !== id))}
+          onMuteAuthor={(who) => toast(`${who.toUpperCase()} may listen again in ten minutes`, "noor")}
+          onSlowMode={(v) => { setSlowMode(v); toast(v ? "The room speaks one word at a time" : "The room speaks freely again", "noor"); }}
+          onLaunchPoll={(np) => { setPoll({ ...np, votes: np.options.map(() => 0), open: true }); toast("The room was asked", "noor"); }}
+          onClosePoll={() => setPoll(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+/* ---- the mobile pill button — 44px, a thumb's reach ---------- */
+
+function PillButton({
+  label, icon: Icon, onClick, active, accent,
+}: {
+  label: string; icon: typeof Mic; onClick: () => void; active?: boolean; accent?: boolean;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      aria-label={label}
+      aria-pressed={active}
+      className="flex h-11 w-11 items-center justify-center rounded-full transition-all duration-300 hover:bg-[rgba(255,255,255,0.08)] active:scale-[0.94]"
+      style={active ? { background: "rgba(239,230,209,0.1)", color: "var(--noor)", boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.3)" } : accent ? { color: "var(--noor-deep)" } : { color: "var(--l-60)" }}
+    >
+      <Icon size={16} strokeWidth={1.7} aria-hidden />
+    </button>
+  );
+}
+
+/* ---- the desk button — 44px, the desktop control ------------- */
+
+function DeskButton({
+  label, onClick, active, children,
+}: {
+  label: string; onClick: () => void; active?: boolean; children: React.ReactNode;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      aria-label={label}
+      aria-pressed={active}
+      className="flex h-11 w-11 items-center justify-center rounded-full transition-all duration-300 hover:bg-[rgba(255,255,255,0.08)] active:scale-[0.94]"
+      style={active ? { background: "rgba(239,230,209,0.1)", color: "var(--noor)", boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.3)" } : { color: "var(--l-60)" }}
+    >
+      {children}
+    </button>
   );
 }

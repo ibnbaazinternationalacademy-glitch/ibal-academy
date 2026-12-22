@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, ArrowRight, Check, RotateCcw, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, RotateCcw, Sparkles, X } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { QUIZ } from "@/lib/data";
 import { BackButton, LightBar, Ring } from "@/components/app/kit";
+import { celebrate } from "@/lib/celebrate";
 
 /* ============================================================
    QUIZ — understanding, measured gently.
@@ -38,6 +39,29 @@ export default function QuizScreen() {
       setDone(true);
       const s = nextAnswers.reduce((acc, a, i) => acc + (a === QUIZ[i].correct ? 1 : 0), 0);
       toast(`${s} of ${QUIZ.length} — kept in your record`, "noor");
+      const p = Math.round((s / QUIZ.length) * 100);
+      if (p >= 75) {
+        /* mastery is met with light, not with a score alone */
+        celebrate({
+          eyebrow: `QUIZ · ${s} OF ${QUIZ.length} UNDERSTOOD`,
+          title: p >= 90 ? "The verse reads you back now." : "The verse is yours now.",
+          lines: [
+            "Every answer stands in your record with its explanation beside it — kept by Noor, ready for revision night.",
+          ],
+          actions: [
+            { label: "See the record", onClick: () => {}, primary: true },
+            { label: "Back to lesson", onClick: () => go("learn/lesson/mulk") },
+          ],
+          share: {
+            id: "quiz",
+            eyebrow: "MASTERY, MEASURED GENTLY",
+            title: p >= 90 ? "The verse reads you back now" : "The verse is yours now",
+            sub: "Every answer kept with its explanation — ready for revision night.",
+            stat: `${p}%`,
+            statLabel: "UNDERSTOOD · AL-MULK",
+          },
+        });
+      }
     } else {
       setIdx(idx + 1);
     }
@@ -55,7 +79,18 @@ export default function QuizScreen() {
       <AnimatePresence mode="wait">
         {!done ? (
           <motion.div key={`q${idx}`} initial={{ opacity: 0, x: 30, filter: "blur(8px)" }} animate={{ opacity: 1, x: 0, filter: "blur(0px)" }} exit={{ opacity: 0, x: -24, filter: "blur(6px)", transition: { duration: 0.2, ease: EASE.swift } }} transition={{ duration: DUR.glide, ease: EASE.rise }} className="mt-10 flex flex-1 flex-col">
-            <div className="mb-8"><LightBar value={(idx / QUIZ.length) * 100} /></div>
+            <div className="mb-8 flex items-center gap-2" role="progressbar" aria-valuemin={1} aria-valuemax={QUIZ.length} aria-valuenow={idx + 1} aria-label={`Question ${idx + 1} of ${QUIZ.length}`}>
+              {QUIZ.map((_, i) => (
+                <span
+                  key={i}
+                  className="h-1 flex-1 rounded-full transition-all duration-500"
+                  style={{
+                    background: i < idx ? "var(--noor)" : i === idx ? "linear-gradient(90deg, rgba(239,230,209,0.4), rgba(239,230,209,0.95))" : "rgba(255,255,255,0.10)",
+                    boxShadow: i <= idx ? "0 0 10px -2px rgba(239,230,209,0.5)" : "none",
+                  }}
+                />
+              ))}
+            </div>
             <span className="mono text-[0.6rem] tracking-[0.2em] text-[var(--l-20)]">QUESTION {idx + 1} OF {QUIZ.length}</span>
             <h1 className="serif mt-4 max-w-[24em] text-[length:var(--t-h3)] leading-[1.35] text-[var(--l-100)] md:text-[1.65rem]">{q.q}</h1>
 
@@ -104,10 +139,12 @@ export default function QuizScreen() {
               <button
                 onClick={next}
                 disabled={picked === null}
-                className="flex w-full items-center justify-center gap-3 rounded-full py-3.5 text-[0.9rem] font-medium text-black transition-all duration-300 disabled:opacity-30"
-                style={{ background: "var(--l-100)", boxShadow: picked !== null ? "0 0 30px -8px rgba(239,230,209,0.5)" : "none" }}
+                className="flex w-full items-center justify-center gap-3 rounded-full py-3.5 text-[0.9rem] font-medium transition-all duration-300"
+                style={picked !== null
+                  ? { background: "var(--l-100)", color: "var(--s-2)", boxShadow: "0 0 30px -8px rgba(239,230,209,0.5)" }
+                  : { color: "var(--l-20)", boxShadow: "inset 0 0 0 1px var(--l-10)" }}
               >
-                {idx + 1 >= QUIZ.length ? "Finish" : "Next"} <ArrowRight size={15} />
+                {picked === null ? "Choose an answer to continue" : idx + 1 >= QUIZ.length ? "Finish" : "Next"} <ArrowRight size={15} />
               </button>
             </div>
           </motion.div>
@@ -133,6 +170,31 @@ export default function QuizScreen() {
               <button onClick={() => setNoorOpen(true)} className="flex items-center gap-2.5 rounded-full border border-[rgba(239,230,209,0.3)] px-6 py-2.5 text-[0.84rem] text-[var(--noor)] transition-colors hover:bg-[rgba(239,230,209,0.1)]">
                 <Sparkles size={13} /> Review with Noor
               </button>
+            </div>
+
+            {/* the record — every question, what you chose, what stands */}
+            <div className="mt-14 w-full max-w-[620px] text-left">
+              <p className="mono mb-4 text-[0.6rem] tracking-[0.16em] text-[var(--l-40)]">THE RECORD · KEPT BY NOOR</p>
+              <div className="flex flex-col gap-2.5">
+                {QUIZ.map((q, qi) => {
+                  const chosen = answers[qi] ?? -1;
+                  const right = chosen === q.correct;
+                  return (
+                    <div key={qi} className="glass glass--veil rounded-[var(--r-md)] px-5 py-4">
+                      <p className="flex items-start gap-3 text-[0.88rem] leading-[1.6] text-[var(--l-80)]">
+                        <span className="mono mt-0.5 shrink-0 text-[0.6rem] text-[var(--l-20)]">{String(qi + 1).padStart(2, "0")}</span>
+                        <span className="min-w-0 flex-1">{q.q}</span>
+                        {right ? <Check size={14} color="var(--ok)" className="mt-1 shrink-0" /> : <X size={14} color="var(--warn)" className="mt-1 shrink-0" />}
+                      </p>
+                      <p className="mono mt-2.5 pl-8 text-[0.56rem] tracking-[0.1em]" style={{ color: right ? "var(--ok)" : "var(--warn)" }}>
+                        {right
+                          ? `YOU ANSWERED · ${q.options[chosen].toUpperCase()}`
+                          : `YOU ANSWERED · ${chosen >= 0 ? q.options[chosen].toUpperCase() : "—"} · THE TRUTH · ${q.options[q.correct].toUpperCase()}`}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </motion.div>
         )}

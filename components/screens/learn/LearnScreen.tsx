@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import { GraduationCap, Radio } from "lucide-react";
 import { DUR, EASE } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
+import { usePullToRefresh } from "@/components/app/gestures";
 import { CATEGORIES, COURSES, LIVE, PEOPLE } from "@/lib/data";
 import { Avatar, Chip } from "@/components/ui/controls";
 import { CoverArt, EmptyState, LightBar, SearchBar, SectionTitle } from "@/components/app/kit";
@@ -15,7 +16,11 @@ import { CoverArt, EmptyState, LightBar, SearchBar, SectionTitle } from "@/compo
    ============================================================ */
 
 export default function LearnScreen() {
-  const { go, enrolled, toast } = useIBAL();
+  const { go, enrolled, toast, user } = useIBAL();
+  const { indicator: pullHint } = usePullToRefresh(async () => {
+    await new Promise((r) => setTimeout(r, 900));
+    toast("Your studies renewed — the shelves were dusted", "noor");
+  });
   const [cat, setCat] = useState("All");
   const [notified, setNotified] = useState<Record<string, boolean>>({});
 
@@ -23,7 +28,22 @@ export default function LearnScreen() {
   const myCourses = COURSES.filter((c) => enrolled[c.id]);
   const liveSoon = LIVE.filter((l) => l.status !== "live");
 
+  /* the week as it stands — done days glow, today breathes, the
+     rest wait. Sunday keeps its rest; knowledge also breathes. */
+  const goalMinutes = user?.goalMinutes ?? 30;
+  const todayIdx = (new Date().getDay() + 6) % 7; // Monday first
+  const todayMinutes = Math.round(goalMinutes * 0.6);
+  const DAY_LABELS = ["M", "T", "W", "T", "F", "S", "S"];
+  const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const WEEK = DAY_LABELS.map((label, i) => ({
+    label,
+    day: DAY_NAMES[i],
+    state: i < todayIdx ? "done" : i === todayIdx ? "today" : "coming",
+  }));
+
   return (
+    <>
+    {pullHint}
     <div className="flex flex-col gap-11 pt-2">
       <div>
         <span className="kicker">THE LEARNING ECOSYSTEM</span>
@@ -31,6 +51,52 @@ export default function LearnScreen() {
       </div>
 
       <SearchBar placeholder="Search the whole library of lessons…" onOpen={() => go("learn")} />
+
+      {/* the week, measured in light — a plan you can see, not a promise in a drawer */}
+      <section>
+        <div className="glass glass--veil rounded-[var(--r-md)] px-5 py-4.5">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-1.5 sm:gap-2.5">
+              {WEEK.map((d, i) => (
+                <div key={`${d.day}-${i}`} className="flex w-[38px] flex-col items-center gap-2">
+                  <span
+                    className={`flex h-9 w-9 items-center justify-center rounded-full text-[0.62rem] font-medium transition-all ${
+                      d.state === "done" ? "text-black" : d.state === "today" ? "text-[var(--noor)]" : "text-[var(--l-20)]"}`}
+                    style={
+                      d.state === "done"
+                        ? { background: "var(--l-100)", boxShadow: "0 0 14px -2px rgba(239,230,209,0.4)" }
+                        : d.state === "today"
+                          ? { boxShadow: "inset 0 0 0 1.5px rgba(239,230,209,0.55), 0 0 18px -6px rgba(239,230,209,0.5)" }
+                          : { boxShadow: "inset 0 0 0 1px var(--l-10)" }
+                    }
+                    aria-current={d.state === "today" ? "date" : undefined}
+                  >
+                    {d.state === "done" ? "✓" : d.label}
+                  </span>
+                  <span className={`mono text-[0.48rem] tracking-[0.1em] ${d.state === "today" ? "text-[var(--noor)]" : "text-[var(--l-20)]"}`}>
+                    {d.state === "today" ? "TODAY" : d.day.toUpperCase()}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <div className="min-w-[180px] flex-1 sm:max-w-[240px]">
+              <div className="mono mb-2 flex justify-between text-[0.54rem] tracking-[0.12em] text-[var(--l-40)]">
+                <span>TODAY'S PORTION</span>
+                <span>{Math.round((todayMinutes / goalMinutes) * 100)}%</span>
+              </div>
+              <LightBar value={Math.min(100, (todayMinutes / goalMinutes) * 100)} />
+              <p className="mono mt-2.5 text-[0.54rem] tracking-[0.1em] text-[var(--l-20)]">
+                LESSON 12 · HALF REMAINS · TWO REVISION CARDS AFTER
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* on a desk: your path and discovery hold the centre,
+          the week's gatherings rest at hand in the rail */}
+      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-12">
+      <div className="flex min-w-0 flex-col gap-11">
 
       {/* continue learning */}
       {myCourses.length > 0 && (
@@ -133,8 +199,10 @@ export default function LearnScreen() {
           </div>
         )}
       </section>
+      </div>
 
-      {/* upcoming live */}
+      {/* upcoming live — the rail of seats */}
+      <aside className="lg:sticky lg:top-6">
       <section>
         <SectionTitle kicker="SEATS STILL OPEN" title="Upcoming halaqahs" action="All live" onAction={() => go("live")} />
         <div className="flex flex-col gap-3">
@@ -150,6 +218,9 @@ export default function LearnScreen() {
           ))}
         </div>
       </section>
+      </aside>
+      </div>
     </div>
+    </>
   );
 }

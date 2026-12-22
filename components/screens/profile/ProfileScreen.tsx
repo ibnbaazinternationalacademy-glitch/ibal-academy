@@ -3,15 +3,19 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
 import {
-  Award, BadgeCheck, BookOpen, CalendarCheck, Flame, GraduationCap, Mic, Moon,
-  Scroll, Settings, Share2, Sparkles, ScrollText,
+  Award, BadgeCheck, BookOpen, CalendarCheck, Flame, GraduationCap, Mic, Moon, Radio,
+  Scroll, Settings, Share2, Sparkles, ScrollText, Users,
 } from "lucide-react";
 import { DUR, EASE } from "@/lib/motion";
 import { useIBAL, type Role } from "@/lib/store";
 import { ACHIEVEMENTS, CERTIFICATES, LIBRARY, MULK_LESSONS, POSTS } from "@/lib/data";
+import { NUR_LEVELS, levelFor, nurFrom } from "@/lib/progress";
 import { Avatar } from "@/components/ui/controls";
 import { BackButton, EmptyState, LightBar, Ring, Sheet, StatNum, Tabs } from "@/components/app/kit";
 import PostCard from "@/components/screens/social/PostCard";
+import { ShareCardSheet } from "@/components/lumen/ShareCard";
+import { InviteSheet } from "@/components/lumen/Invite";
+import type { ShareSpec } from "@/lib/celebrate";
 
 /* ============================================================
    PROFILE — identity held in light: streak, achievements,
@@ -25,6 +29,7 @@ const ROLE_LABELS: Record<Role, string> = {
   teacher: "TEACHER — A CLASSROOM HELD IN LIGHT",
   creator: "CREATOR — KNOWLEDGE WORTH SHARING",
   institution: "INSTITUTION — BAYT AL-ʿULŪM",
+  admin: "SUPER ADMIN — THE WHOLE CAMPUS, KEPT",
 };
 
 const ACH_ICONS: Record<string, React.ComponentType<{ size?: number; color?: string; strokeWidth?: number }>> = {
@@ -40,6 +45,8 @@ export default function ProfileScreen() {
   const { user, go, saved, likes, follows, enrolled, myPosts, toast } = useIBAL();
   const [tab, setTab] = useState("Achievements");
   const [certOpen, setCertOpen] = useState<(typeof CERTIFICATES)[number] | null>(null);
+  const [cardSpec, setCardSpec] = useState<ShareSpec | null>(null);
+  const [inviteOpen, setInviteOpen] = useState(false);
 
   /* everything here is counted, not invented */
   const savedPostIds = Object.keys(saved).filter((id) => POSTS.some((p) => p.id === id));
@@ -51,6 +58,22 @@ export default function ProfileScreen() {
   const friendsCount = Object.keys(follows).length;
   const todayPct = Math.min(100, Math.round((18 / (user?.goalMinutes ?? 30)) * 100));
   const mySavedPosts = POSTS.filter((p) => savedPostIds.includes(p.id));
+
+  /* the journey of light — one honest arithmetic over the record */
+  const nur = nurFrom({
+    lessonsDone,
+    courses: courseCount,
+    streakDays: 12,
+    certificates: CERTIFICATES.length,
+    achievements: ACHIEVEMENTS.length,
+    saved: savedCount,
+    posts: myPosts.length,
+    following: friendsCount,
+  });
+  const prog = levelFor(nur);
+
+  /* the teacher's desk — a real teacher's surface, not a reskinned student */
+  const isTeacher = user?.role === "teacher";
 
   return (
     <div className="flex flex-col gap-9 pt-1">
@@ -65,6 +88,10 @@ export default function ProfileScreen() {
         </button>
       </div>
 
+      {/* on a desk: the self holds the left, the work holds the right */}
+      <div className="lg:grid lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start lg:gap-12 lg:row-start-1">
+      <div className="flex min-w-0 flex-col gap-9 lg:sticky lg:top-6 lg:self-start">
+
       {/* identity */}
       <motion.section initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: DUR.rise, ease: EASE.rise }} className="glass glass--prism grain relative overflow-hidden rounded-[var(--r-xl)] p-7 text-center md:p-9">
         <div aria-hidden className="absolute inset-x-0 top-0 h-44" style={{ background: "radial-gradient(70% 100% at 50% 0%, rgba(239,230,209,0.10), transparent 75%)" }} />
@@ -78,10 +105,14 @@ export default function ProfileScreen() {
           </p>
 
           <div className="mt-7 flex items-center justify-center">
+            {/* counted, never invented — a number that is still zero
+                does not deserve headline status */}
             <StatNum n="12" l="DAY STREAK" border={false} />
-            <StatNum n={String(lessonsDone)} l="LESSONS" />
-            <StatNum n={String(courseCount)} l="COURSES" />
-            <StatNum n={friendsCount >= 1000 ? `${(friendsCount / 1000).toFixed(1)}K` : String(friendsCount)} l="FOLLOWING" />
+            {lessonsDone > 0 && <StatNum n={String(lessonsDone)} l={lessonsDone === 1 ? "LESSON" : "LESSONS"} />}
+            {courseCount > 0 && <StatNum n={String(courseCount)} l={courseCount === 1 ? "COURSE" : "COURSES"} />}
+            {friendsCount > 0 && (
+              <StatNum n={friendsCount >= 1000 ? `${(friendsCount / 1000).toFixed(1)}K` : String(friendsCount)} l="FOLLOWING" />
+            )}
           </div>
 
           <div className="mt-8 flex w-full flex-wrap items-center justify-center gap-8 rounded-[var(--r-md)] px-6 py-5" style={{ background: "rgba(255,255,255,0.03)", boxShadow: "inset 0 0 0 1px var(--l-06)" }}>
@@ -100,8 +131,103 @@ export default function ProfileScreen() {
               <p className="serif italic mt-1 text-[1.3rem] text-[var(--noor-deep)]">al-Mulk 3 / 5</p>
             </div>
           </div>
+
+          {/* the journey of light — five lamps, one honest arithmetic */}
+          <div className="mt-4 w-full rounded-[var(--r-md)] px-6 py-5 text-left" style={{ background: "rgba(255,255,255,0.03)", boxShadow: "inset 0 0 0 1px var(--l-06)" }}>
+            <div className="flex flex-wrap items-baseline justify-between gap-3">
+              <div>
+                <p className="mono text-[0.56rem] tracking-[0.16em] text-[var(--l-40)]">THE JOURNEY OF LIGHT</p>
+                <p className="serif italic mt-1 text-[1.3rem] text-[var(--noor-deep)]">
+                  {prog.level.name} <span className="ar not-italic text-[1.1rem] text-[var(--l-40)]">· {prog.level.ar}</span>
+                </p>
+              </div>
+              <p className="mono text-[0.54rem] tracking-[0.16em] text-[var(--l-40)]"><span className="text-[var(--noor-deep)]">{nur}</span> NŪR · {prog.level.note.toUpperCase()}</p>
+            </div>
+            <div className="mt-4 flex items-end gap-2" aria-hidden>
+              {NUR_LEVELS.map((lv, i) => (
+                <div key={lv.at} className="flex min-w-0 flex-1 flex-col gap-1.5">
+                  <span
+                    className="h-1 rounded-full transition-colors duration-500"
+                    style={{ background: i <= prog.index ? "var(--noor)" : "var(--l-08)", boxShadow: i <= prog.index ? "0 0 8px rgba(239,230,209,0.5)" : "none" }}
+                  />
+                  <span className="ar truncate text-center text-[0.72rem]" style={{ color: i <= prog.index ? "var(--noor-deep)" : "var(--l-20)" }}>{lv.ar}</span>
+                </div>
+              ))}
+            </div>
+            <p className="mono mt-3 text-[0.5rem] tracking-[0.14em] text-[var(--l-20)]">
+              {prog.next
+                ? `${prog.pct}% TOWARD ${prog.next.name.toUpperCase()} · ${prog.toNext} NŪR TO GO`
+                : "THE FIVE LAMPS BURN — KEEP THE LIGHT BURNING"}
+            </p>
+          </div>
+
+          {/* the growth loop begins here — one lamp lights another */}
+          <button
+            onClick={() => setInviteOpen(true)}
+            className="glass glass--veil mt-5 flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-full text-[0.84rem] text-[var(--l-100)] transition-all hover:bg-[rgba(255,255,255,0.08)] active:scale-[0.99]"
+          >
+            <Sparkles size={13} color="var(--noor)" /> Invite someone to walk beside you
+          </button>
         </div>
       </motion.section>
+      </div>
+
+      <div className="flex min-w-0 flex-col gap-8 lg:col-start-2 lg:row-start-1">
+
+      {/* the teacher's desk — its own ecosystem, not a reskin */}
+      {isTeacher && (
+        <motion.section initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: DUR.rise, ease: EASE.rise }} className="glass glass--prism grain rounded-[var(--r-xl)] p-6.5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <span className="kicker !text-[0.6rem]">THE TEACHING DESK</span>
+              <h2 className="serif mt-2 text-[1.5rem] text-[var(--l-100)]">Your classroom, held in light</h2>
+            </div>
+            <div className="flex items-center">
+              <StatNum n="34" l="STUDENTS" border={false} />
+              <StatNum n="4" l="CLASSES" />
+              <StatNum n="92%" l="ATTENDANCE" />
+            </div>
+          </div>
+          <div className="mt-5 flex flex-col gap-2.5">
+            <div className="flex items-center gap-4 rounded-[var(--r-md)] px-4.5 py-3.5" style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}>
+              <Radio size={14} color="var(--live)" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[0.88rem] text-[var(--l-100)]">Morphology halaqah — Forms V &amp; VI</span>
+                <span className="mono mt-0.5 block text-[0.52rem] tracking-[0.12em] text-[var(--l-20)]">TONIGHT · 20:00 · THE HALL OF LETTERS</span>
+              </span>
+              <button onClick={() => go("live/waiting")} className="mono min-h-[44px] shrink-0 rounded-full border border-[rgba(239,230,209,0.3)] px-4 text-[0.56rem] tracking-[0.14em] text-[var(--noor)] transition-colors hover:bg-[rgba(239,230,209,0.08)]">
+                OPEN ROOM
+              </button>
+            </div>
+            <div className="flex items-center gap-4 rounded-[var(--r-md)] px-4.5 py-3.5" style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}>
+              <Users size={14} color="var(--noor)" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[0.88rem] text-[var(--l-100)]">Bring your cohort's colleagues into IBAL</span>
+                <span className="mono mt-0.5 block text-[0.52rem] tracking-[0.12em] text-[var(--l-20)]">TEACHERS AND INSTITUTIONS ANSWER WITHIN A DAY</span>
+              </span>
+              <button onClick={() => setInviteOpen(true)} className="mono min-h-[44px] shrink-0 rounded-full border border-[rgba(239,230,209,0.3)] px-4 text-[0.56rem] tracking-[0.14em] text-[var(--noor)] transition-colors hover:bg-[rgba(239,230,209,0.08)]">
+                INVITE
+              </button>
+            </div>
+          </div>
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-[var(--r-md)] px-4.5 py-3.5" style={{ background: "rgba(239,230,209,0.05)", boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.16)" }}>
+            <p className="text-[0.84rem] text-[var(--l-80)]">Your first live class — the room was full, and the words are kept.</p>
+            <button
+              onClick={() => setCardSpec({
+                id: "first-live",
+                eyebrow: "A TEACHER'S MILESTONE",
+                title: "Hosted the first live class",
+                sub: "The Hall of Letters was full; every word is kept for every student.",
+                stat: "34",
+                statLabel: "HEARTS GATHERED",
+              })}
+              className="mono flex min-h-[44px] items-center gap-2 rounded-full border border-[rgba(239,230,209,0.3)] px-4 text-[0.56rem] tracking-[0.14em] text-[var(--noor)] transition-colors hover:bg-[rgba(239,230,209,0.08)]"
+            >
+              <Share2 size={11} /> MAKE THE CARD
+            </button>
+          </div>
+        </motion.section>
+      )}
 
       <Tabs id="profile" items={["Achievements", "Certificates", "Saved", "Posts"]} value={tab} onChange={setTab} />
 
@@ -115,8 +241,15 @@ export default function ProfileScreen() {
                 initial={{ opacity: 0, scale: 0.85 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ delay: i * 0.05, duration: DUR.glide, ease: EASE.rise }}
-                className="glass grain flex flex-col items-center rounded-[var(--r-md)] p-4 text-center"
+                className="glass grain group relative flex flex-col items-center rounded-[var(--r-md)] p-4 text-center"
               >
+                <button
+                  onClick={() => setCardSpec({ id: `ach-${a.id}`, eyebrow: "AN ACHIEVEMENT KEPT", title: a.label, sub: a.note.charAt(0).toUpperCase() + a.note.slice(1) + " — counted by the record, not the mood.", statLabel: "IBAL · KEPT IN LIGHT" })}
+                  aria-label={`Make a share card for ${a.label}`}
+                  className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full text-[var(--l-20)] opacity-0 transition-all hover:bg-[rgba(255,255,255,0.07)] hover:text-[var(--noor)] focus-visible:opacity-100 group-hover:opacity-100 max-lg:opacity-100"
+                >
+                  <Share2 size={11} />
+                </button>
                 <span className="flex h-11 w-11 items-center justify-center rounded-full glow-warm" style={{ background: "rgba(239,230,209,0.08)" }}>
                   <Icon size={16} color="var(--noor)" />
                 </span>
@@ -216,24 +349,48 @@ export default function ProfileScreen() {
         </div>
       )}
 
-      {/* certificate — held in light, not a dead link */}
+      {/* the two quiet doors — one card, one invitation */}
+      <ShareCardSheet open={!!cardSpec} onClose={() => setCardSpec(null)} spec={cardSpec} />
+      <InviteSheet open={inviteOpen} onClose={() => setInviteOpen(false)} />
+
+      {/* certificate — a document held in light, not a dead link */}
+      </div>
+      </div>
+
       <Sheet open={certOpen !== null} onClose={() => setCertOpen(null)} title={certOpen ? certOpen.title : "Certificate"}>
         {certOpen && (
           <div className="flex flex-col gap-5">
-            <div className="glass glass--prism grain relative overflow-hidden rounded-[var(--r-lg)] px-7 py-9 text-center">
-              <div aria-hidden className="absolute inset-x-0 top-0 h-32" style={{ background: "radial-gradient(60% 100% at 50% 0%, rgba(239,230,209,0.12), transparent 75%)" }} />
+            <div
+              className="grain relative overflow-hidden rounded-[var(--r-lg)] px-7 py-10 text-center"
+              style={{
+                background: "linear-gradient(180deg, var(--s-2), var(--s-void))",
+                boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.4), inset 0 0 0 9px rgba(2,2,3,0.92), inset 0 0 0 10px rgba(239,230,209,0.22), 0 30px 90px -30px rgba(0,0,0,0.9)",
+              }}
+            >
+              {/* corner light — quiet, architectural */}
+              <div aria-hidden className="absolute inset-0" style={{ background: "radial-gradient(52% 40% at 50% 0%, rgba(239,230,209,0.10), transparent 70%)" }} />
               <div className="relative">
-                <p className="mono text-[0.56rem] tracking-[0.24em] text-[var(--l-40)]">THIS CERTIFIES THAT</p>
-                <p className="serif mt-4 text-[1.8rem] text-[var(--l-100)]">{user?.name}</p>
-                <p className="ar mt-1 text-[1.1rem] text-[var(--l-40)]">{user?.ar}</p>
-                <div className="hairline mx-auto my-5 w-40" />
-                <p className="text-[0.9rem] leading-[1.8] text-[var(--l-60)]">
+                <p className="mono text-[0.56rem] tracking-[0.3em] text-[var(--noor-deep)]">IBAL · CERTIFICATE OF COMPLETION</p>
+                <p className="mono mt-6 text-[0.54rem] tracking-[0.24em] text-[var(--l-40)]">THIS CERTIFIES THAT</p>
+                <p className="serif mt-3.5 text-[1.9rem] leading-tight text-[var(--l-100)]">{user?.name}</p>
+                <p className="ar mt-1.5 text-[1.15rem] text-[var(--l-40)]">{user?.ar}</p>
+                <div className="mx-auto my-6 flex items-center gap-4" aria-hidden>
+                  <span className="hairline w-16" />
+                  <NoorSealDot />
+                  <span className="hairline w-16" />
+                </div>
+                <p className="text-[0.92rem] leading-[1.85] text-[var(--l-60)]">
                   has completed <span className="font-medium text-[var(--l-100)]">{certOpen.title}</span> with {certOpen.issuer}, {certOpen.note.toLowerCase()}.
                 </p>
-                <p className="mono mt-5 text-[0.56rem] tracking-[0.2em] text-[var(--noor-deep)]">{certOpen.issuer.toUpperCase()} · {certOpen.date.toUpperCase()}</p>
-                <span className="mx-auto mt-6 flex h-16 w-16 items-center justify-center rounded-full glow-warm" style={{ background: "rgba(239,230,209,0.08)" }}>
+                <div className="mono mt-7 flex flex-wrap items-center justify-center gap-x-7 gap-y-2.5 text-[0.54rem] tracking-[0.18em] text-[var(--l-40)]">
+                  <span>{certOpen.issuer.toUpperCase()}</span>
+                  <span>{certOpen.date.toUpperCase()}</span>
+                  <span style={{ color: "var(--noor-deep)" }}>ID · {certId(certOpen.id, user?.name ?? "")}</span>
+                </div>
+                <span className="mx-auto mt-7 flex h-16 w-16 items-center justify-center rounded-full glow-warm" style={{ background: "rgba(239,230,209,0.08)" }} aria-hidden>
                   <Award size={24} color="var(--noor)" />
                 </span>
+                <p className="mono mt-3.5 text-[0.5rem] tracking-[0.2em] text-[var(--l-20)]">VERIFIED ON THE LIGHT LEDGER · NOOR WITNESSED EVERY LESSON</p>
               </div>
             </div>
             <button
@@ -254,5 +411,28 @@ export default function ProfileScreen() {
         )}
       </Sheet>
     </div>
+  );
+}
+
+/* the certificate's identity — deterministic, legible, honest */
+function certId(id: string, name: string): string {
+  let h = 0;
+  const seed = id + "|" + name;
+  for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
+  const block = (n: number) => String(h % Math.pow(36, n)).padStart(n, "0").replace(/[^0-9A-Z]/gi, "X").toUpperCase().slice(0, n);
+  return `IBAL-26-${block(4)}-${block(4)}`;
+}
+
+/* the seal — one breathing dot of light between two rules */
+function NoorSealDot() {
+  return (
+    <span
+      className="anim-breathe inline-block h-2.5 w-2.5 rounded-full"
+      style={{
+        background: "radial-gradient(circle at 35% 30%, #ffffff, var(--noor) 55%, rgba(217,198,155,0.6) 100%)",
+        boxShadow: "0 0 14px rgba(239,230,209,0.7)",
+      }}
+      aria-hidden
+    />
   );
 }

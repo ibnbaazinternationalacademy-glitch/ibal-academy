@@ -4,6 +4,7 @@ import {
   createContext, useContext, useEffect, useMemo, useRef, useState, useCallback,
 } from "react";
 import type { Post } from "@/lib/data";
+import type { ReactionKey } from "@/components/lumen/ReactionBar";
 
 /* ============================================================
    IBAL STORE — state, router and the quiet services of the OS.
@@ -11,7 +12,10 @@ import type { Post } from "@/lib/data";
    has a parent and every back gesture returns along the light.
    ============================================================ */
 
-export type Role = "student" | "teacher" | "creator" | "institution";
+export type Role = "student" | "teacher" | "creator" | "institution" | "admin";
+
+/* the gentle taps — every notice asks permission first */
+export type NotifPrefs = { morning: boolean; live: boolean; community: boolean; rest: boolean };
 
 export type User = {
   name: string;
@@ -21,9 +25,23 @@ export type User = {
   interests: string[];
   arabicLevel: string;
   goalMinutes: number;
+  institution: string | null;
+  intention: string;
 };
 
 export type Toast = { id: number; text: string; tone: "ok" | "noor" | "live" };
+
+/* the media that travels with you — audio keeps playing while you browse */
+export type MediaTrack = { id: string; title: string; sub: string };
+export type NowPlaying = {
+  track: MediaTrack;
+  initials: string;
+  kind: "lesson" | "replay" | "quran";
+  pos: number;
+  dur: number;
+  playing: boolean;
+  queue: MediaTrack[];
+};
 
 /* route lineage — every pushed screen knows its parent */
 const LINEAGE: Record<string, string | null> = {
@@ -34,7 +52,7 @@ const LINEAGE: Record<string, string | null> = {
   groups: "home", "groups/detail": "groups",
   classroom: "home", library: "home", "library/reader": "library",
   "quran/surah": "quran", profile: "home", "profile/settings": "profile",
-  institution: "home",
+  institution: "home", messages: null, "messages/thread": "messages",
 };
 
 const ROOTS = ["home", "social", "learn", "quran"];
@@ -67,7 +85,7 @@ type Ctx = {
   hydrated: boolean;
   user: User | null;
   onboarded: boolean;
-  completeOnboarding: (u: User) => void;
+  completeOnboarding: (u: User, opts?: { sample?: boolean }) => void;
   /* router */
   route: string;
   dir: NavDir;
@@ -83,6 +101,12 @@ type Ctx = {
   toggleSave: (id: string, label?: string) => void;
   likes: Record<string, boolean>;
   toggleLike: (id: string, n?: number) => void;
+  /* reactions — words, not numbers; one chosen word per post */
+  reactions: Record<string, ReactionKey>;
+  setReaction: (id: string, k: ReactionKey | null) => void;
+  /* a question Noor already carries — written before you arrive */
+  noorSeed: string | null;
+  setNoorSeed: (q: string | null) => void;
   follows: Record<string, boolean>;
   toggleFollow: (id: string, name?: string) => void;
   enrolled: Record<string, boolean>;
@@ -100,6 +124,20 @@ type Ctx = {
   setReduceMotion: (v: boolean) => void;
   ambientOn: boolean;
   setAmbientOn: (v: boolean) => void;
+  textLarge: boolean;
+  setTextLarge: (v: boolean) => void;
+  notifs: NotifPrefs;
+  setNotifs: (n: NotifPrefs) => void;
+  celebrateSound: boolean;
+  setCelebrateSound: (v: boolean) => void;
+  /* media — the companion that keeps speaking as you walk */
+  nowPlaying: NowPlaying | null;
+  playMedia: (t: { id: string; title: string; sub: string; initials: string; kind: NowPlaying["kind"]; pos?: number; dur: number; queue?: MediaTrack[] }) => void;
+  toggleMedia: () => void;
+  seekMedia: (pos: number) => void;
+  tickMedia: () => void;
+  playQueueIndex: (i: number) => void;
+  closeMedia: () => void;
   updateUser: (patch: Partial<User>) => void;
   /* toasts */
   toasts: Toast[];
@@ -115,6 +153,12 @@ export function useIBAL(): Ctx {
   return ctx;
 }
 
+/* the laboratory's hook — the design page has no provider, so
+   lab demos degrade gracefully instead of crashing */
+export function useIBALSafe(): Ctx | null {
+  return useContext(IBALCtx);
+}
+
 const LS_KEY = "ibal.state.v1";
 
 const DEFAULT_USER: User = {
@@ -125,6 +169,8 @@ const DEFAULT_USER: User = {
   interests: ["Tafsīr", "Arabic"],
   arabicLevel: "reading",
   goalMinutes: 30,
+  institution: null,
+  intention: "understand",
 };
 
 export function IBALProvider({ children }: { children: React.ReactNode }) {
@@ -136,6 +182,8 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
   const [noorOpen, setNoorOpen] = useState(false);
   const [saved, setSaved] = useState<Record<string, boolean>>({});
   const [likes, setLikes] = useState<Record<string, boolean>>({});
+  const [reactions, setReactions] = useState<Record<string, ReactionKey>>({});
+  const [noorSeed, setNoorSeed] = useState<string | null>(null);
   const [follows, setFollows] = useState<Record<string, boolean>>({});
   const [enrolled, setEnrolled] = useState<Record<string, boolean>>({ mulk: true, sarf: true });
   const [myPosts, setMyPosts] = useState<Post[]>([]);
@@ -143,6 +191,10 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
   const [noorState, setNoorState] = useState<"idle" | "thinking" | "responding">("idle");
   const [reduceMotion, setReduceMotion] = useState(false);
   const [ambientOn, setAmbientOn] = useState(true);
+  const [textLarge, setTextLarge] = useState(false);
+  const [notifs, setNotifs] = useState<NotifPrefs>({ morning: true, live: true, community: true, rest: true });
+  const [celebrateSound, setCelebrateSound] = useState(false);
+  const [nowPlaying, setNowPlaying] = useState<NowPlaying | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastId = useRef(0);
   const dirRef = useRef<NavDir>("root");
@@ -161,10 +213,12 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
             name: String(u.name),
             initials: typeof u.initials === "string" && u.initials ? u.initials.slice(0, 2).toUpperCase() : "IB",
             ar: typeof u.ar === "string" ? u.ar : "",
-            role: ["student", "teacher", "creator", "institution"].includes(u.role) ? u.role : "student",
+            role: ["student", "teacher", "creator", "institution", "admin"].includes(u.role) ? u.role : "student",
             interests: Array.isArray(u.interests) ? u.interests.filter((x: unknown) => typeof x === "string") : [],
             arabicLevel: typeof u.arabicLevel === "string" ? u.arabicLevel : "reading",
             goalMinutes: typeof u.goalMinutes === "number" && u.goalMinutes > 0 ? u.goalMinutes : 30,
+            institution: typeof u.institution === "string" && u.institution.trim() ? u.institution : null,
+            intention: typeof u.intention === "string" && u.intention.trim() ? u.intention : "understand",
           });
         }
         const rec = (v: unknown) =>
@@ -172,9 +226,42 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
         const e = rec(s?.enrolled); if (e) setEnrolled(e);
         const sv = rec(s?.saved); if (sv) setSaved(sv);
         const f = rec(s?.follows); if (f) setFollows(f);
+        const recs = s?.reactions;
+        if (recs && typeof recs === "object" && !Array.isArray(recs)) {
+          const rx: Record<string, ReactionKey> = {};
+          for (const [k, v] of Object.entries(recs as Record<string, unknown>)) {
+            if (v === "loved" || v === "amin" || v === "beneficial" || v === "beautiful") rx[k] = v;
+          }
+          if (Object.keys(rx).length) setReactions(rx);
+        }
         if (Array.isArray(s?.myPosts)) setMyPosts(s.myPosts.filter((p: Post) => p && typeof p.id === "string" && typeof p.body === "string"));
         if (typeof s?.reduceMotion === "boolean") setReduceMotion(s.reduceMotion);
         if (typeof s?.ambientOn === "boolean") setAmbientOn(s.ambientOn);
+        if (typeof s?.textLarge === "boolean") setTextLarge(s.textLarge);
+        if (typeof s?.celebrateSound === "boolean") setCelebrateSound(s.celebrateSound);
+        const nt = s?.notifs;
+        if (nt && typeof nt === "object" && !Array.isArray(nt)) {
+          setNotifs({
+            morning: nt.morning !== false,
+            live: nt.live !== false,
+            community: nt.community !== false,
+            rest: nt.rest !== false,
+          });
+        }
+        /* smart resume — what you were listening to is still here,
+           paused exactly where you left it */
+        const np = s?.nowPlaying;
+        if (np && np.track && typeof np.track.id === "string" && typeof np.pos === "number") {
+          setNowPlaying({
+            track: { id: String(np.track.id), title: String(np.track.title ?? "Recording"), sub: String(np.track.sub ?? "") },
+            initials: typeof np.initials === "string" && np.initials ? np.initials.slice(0, 2).toUpperCase() : "IB",
+            kind: np.kind === "replay" || np.kind === "quran" ? np.kind : "lesson",
+            pos: Math.max(0, Number(np.pos)),
+            dur: typeof np.dur === "number" && np.dur > 0 ? np.dur : 600,
+            playing: false, /* a returning hand resumes deliberately */
+            queue: Array.isArray(np.queue) ? np.queue.filter((q: MediaTrack) => q && typeof q.id === "string") : [],
+          });
+        }
       }
     } catch { /* first run */ }
     const h = window.location.hash.replace(/^#\/?/, "");
@@ -188,9 +275,9 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!hydrated) return;
     try {
-      localStorage.setItem(LS_KEY, JSON.stringify({ user, enrolled, saved, follows, myPosts, reduceMotion, ambientOn }));
+      localStorage.setItem(LS_KEY, JSON.stringify({ user, enrolled, saved, follows, myPosts, reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound, nowPlaying }));
     } catch { /* private mode */ }
-  }, [hydrated, user, enrolled, saved, follows, myPosts, reduceMotion, ambientOn]);
+  }, [hydrated, user, enrolled, saved, follows, myPosts, reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound, nowPlaying]);
 
   /* ---- router: hash is the source of truth ----
      A route ref mirrors state synchronously, so direction is always
@@ -252,8 +339,56 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     setToasts((t) => t.filter((x) => x.id !== id));
   }, []);
 
-  const completeOnboarding = useCallback((u: User) => {
+  /* ---- media: play, pause, seek, queue, close ---------------- */
+  const playMedia = useCallback((t: { id: string; title: string; sub: string; initials: string; kind: NowPlaying["kind"]; pos?: number; dur: number; queue?: MediaTrack[] }) => {
+    setNowPlaying({
+      track: { id: t.id, title: t.title, sub: t.sub },
+      initials: t.initials, kind: t.kind,
+      pos: t.pos ?? 0, dur: t.dur,
+      playing: true,
+      queue: t.queue ?? [],
+    });
+  }, []);
+
+  const toggleMedia = useCallback(() => {
+    setNowPlaying((np) => (np ? { ...np, playing: !np.playing } : np));
+  }, []);
+
+  const seekMedia = useCallback((pos: number) => {
+    setNowPlaying((np) => (np ? { ...np, pos: Math.max(0, Math.min(np.dur, pos)) } : np));
+  }, []);
+
+  const tickMedia = useCallback(() => {
+    setNowPlaying((np) => {
+      if (!np || !np.playing) return np;
+      if (np.pos + 1 >= np.dur) {
+        /* the track ends — the queue hands you onward, then rests */
+        if (np.queue.length) {
+          const [next, ...rest] = np.queue;
+          return {
+            track: next, initials: next.title.slice(0, 2).toUpperCase(), kind: np.kind,
+            pos: 0, dur: np.dur, playing: true, queue: rest,
+          };
+        }
+        return { ...np, pos: np.dur, playing: false };
+      }
+      return { ...np, pos: np.pos + 1 };
+    });
+  }, []);
+
+  const playQueueIndex = useCallback((i: number) => {
+    setNowPlaying((np) => {
+      if (!np || i < 0 || i >= np.queue.length) return np;
+      const [next, ...rest] = np.queue.slice(i);
+      return { track: next, initials: next.title.slice(0, 2).toUpperCase(), kind: np.kind, pos: 0, dur: np.dur, playing: true, queue: rest };
+    });
+  }, []);
+
+  const closeMedia = useCallback(() => setNowPlaying(null), []);
+
+  const completeOnboarding = useCallback((u: User, opts?: { sample?: boolean }) => {
     setUser(u);
+    if (opts?.sample === false) setEnrolled({}); /* a clean start — the shelf stays empty */
     routeRef.current = "home";
     setRoute("home");
     setDir("root");
@@ -271,6 +406,15 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
 
   const toggleLike = useCallback((id: string) => {
     setLikes((s) => ({ ...s, [id]: !s[id] }));
+  }, []);
+
+  const setReaction = useCallback((id: string, k: ReactionKey | null) => {
+    setReactions((s) => {
+      const next = { ...s };
+      if (k) next[id] = k;
+      else delete next[id];
+      return next;
+    });
   }, []);
 
   const toggleFollow = useCallback(
@@ -310,6 +454,8 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       noorOpen, setNoorOpen,
       saved, toggleSave,
       likes, toggleLike,
+      reactions, setReaction,
+      noorSeed, setNoorSeed,
       follows, toggleFollow,
       enrolled, enroll,
       myPosts, addPost,
@@ -317,12 +463,19 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       noorState, setNoorState,
       reduceMotion, setReduceMotion,
       ambientOn, setAmbientOn,
+      textLarge, setTextLarge,
+      notifs, setNotifs,
+      celebrateSound, setCelebrateSound,
+      nowPlaying, playMedia, toggleMedia, seekMedia, tickMedia, playQueueIndex, closeMedia,
       updateUser,
       toasts, toast, dismissToast,
     }),
     [hydrated, user, completeOnboarding, route, dir, go, back, searchOpen, noorOpen,
-      saved, toggleSave, likes, toggleLike, follows, toggleFollow, enrolled, enroll,
+      saved, toggleSave, likes, toggleLike, reactions, setReaction, noorSeed,
+      follows, toggleFollow, enrolled, enroll,
       myPosts, addPost, notifsRead, markNotifsRead, noorState, reduceMotion, ambientOn,
+      textLarge, notifs, celebrateSound,
+      nowPlaying, playMedia, toggleMedia, seekMedia, tickMedia, playQueueIndex, closeMedia,
       updateUser, toasts, toast, dismissToast]
   );
 

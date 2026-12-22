@@ -1,2 +1,6 @@
 skills/
 node_modules/
+.next/
+tsconfig.tsbuildinfo
+tool-results/
+qa-*.png

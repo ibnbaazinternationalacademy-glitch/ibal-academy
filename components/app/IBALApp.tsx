@@ -2,36 +2,66 @@
 
 import { AnimatePresence, MotionConfig } from "framer-motion";
 import { useEffect } from "react";
+import dynamic from "next/dynamic";
 import { IBALProvider, useIBAL, baseRoute } from "@/lib/store";
 import Ambient from "./Ambient";
 import Shell from "./Shell";
 import NoorOverlay from "./NoorOverlay";
+import NoorWhisper from "@/components/lumen/NoorWhisper";
+import MiniPlayer from "@/components/app/MiniPlayer";
+import CelebrationHost from "@/components/lumen/CelebrationHost";
 import { Screen, Toaster } from "./kit";
+import { useEdgeSwipeBack } from "@/components/app/gestures";
 import { NoorDot } from "@/components/noor/NoorOrb";
 
-import EntryFlow from "@/components/screens/entry/EntryFlow";
 import HomeScreen from "@/components/screens/home/HomeScreen";
-import SocialScreen from "@/components/screens/social/SocialScreen";
-import CreatorProfile from "@/components/screens/social/CreatorProfile";
-import ReelsScreen from "@/components/screens/social/ReelsScreen";
-import LearnScreen from "@/components/screens/learn/LearnScreen";
-import CourseDetail from "@/components/screens/learn/CourseDetail";
-import LessonScreen from "@/components/screens/learn/LessonScreen";
-import QuizScreen from "@/components/screens/learn/QuizScreen";
-import LiveScreen from "@/components/screens/live/LiveScreen";
-import WaitingRoom from "@/components/screens/live/WaitingRoom";
-import LiveClassroom from "@/components/screens/live/LiveClassroom";
-import ReplayScreen from "@/components/screens/live/ReplayScreen";
-import GroupsScreen from "@/components/screens/groups/GroupsScreen";
-import GroupDetail from "@/components/screens/groups/GroupDetail";
-import ClassroomScreen from "@/components/screens/classroom/ClassroomScreen";
-import LibraryScreen from "@/components/screens/library/LibraryScreen";
-import ReaderScreen from "@/components/screens/library/ReaderScreen";
-import QuranScreen from "@/components/screens/quran/QuranScreen";
-import SurahScreen from "@/components/screens/quran/SurahScreen";
-import ProfileScreen from "@/components/screens/profile/ProfileScreen";
-import SettingsScreen from "@/components/screens/profile/SettingsScreen";
-import InstitutionScreen from "@/components/screens/institution/InstitutionScreen";
+
+/* ============================================================
+   THE HEAVY ROOMS TRAVEL LIGHT.
+   Deep screens (rooms, readers, sūrahs, profiles) arrive on
+   their own — the first screen paints before they exist. Each
+   falls back to the boot veil: a breathing dot, never a blank.
+   ============================================================ */
+
+const Lazy = (p: () => Promise<{ default: React.ComponentType<any> }>) =>
+  dynamic(p, { ssr: false, loading: () => <ScreenBreath /> });
+
+function ScreenBreath() {
+  return (
+    <div className="flex min-h-[50vh] items-center justify-center">
+      <div className="anim-breathe"><NoorDot size={10} /></div>
+    </div>
+  );
+}
+
+/* First paint carries exactly one screen — Home, the room most
+   hands land in. The entry flow (new visitors) and every other
+   tab arrive on demand, warmed in the idle beats below. */
+const EntryFlow = Lazy(() => import("@/components/screens/entry/EntryFlow"));
+const SocialScreen = Lazy(() => import("@/components/screens/social/SocialScreen"));
+const LearnScreen = Lazy(() => import("@/components/screens/learn/LearnScreen"));
+const LiveScreen = Lazy(() => import("@/components/screens/live/LiveScreen"));
+const GroupsScreen = Lazy(() => import("@/components/screens/groups/GroupsScreen"));
+const ClassroomScreen = Lazy(() => import("@/components/screens/classroom/ClassroomScreen"));
+const LibraryScreen = Lazy(() => import("@/components/screens/library/LibraryScreen"));
+const QuranScreen = Lazy(() => import("@/components/screens/quran/QuranScreen"));
+const ProfileScreen = Lazy(() => import("@/components/screens/profile/ProfileScreen"));
+const MessagesTwoPane = Lazy(() => import("@/components/screens/chat/TwoPane"));
+
+const CreatorProfile = Lazy(() => import("@/components/screens/social/CreatorProfile"));
+const ReelsScreen = Lazy(() => import("@/components/screens/social/ReelsScreen"));
+const CourseDetail = Lazy(() => import("@/components/screens/learn/CourseDetail"));
+const LessonScreen = Lazy(() => import("@/components/screens/learn/LessonScreen"));
+const QuizScreen = Lazy(() => import("@/components/screens/learn/QuizScreen"));
+const WaitingRoom = Lazy(() => import("@/components/screens/live/WaitingRoom"));
+const LiveClassroom = Lazy(() => import("@/components/screens/live/LiveClassroom"));
+const ReplayScreen = Lazy(() => import("@/components/screens/live/ReplayScreen"));
+const GroupDetail = Lazy(() => import("@/components/screens/groups/GroupDetail"));
+const ReaderScreen = Lazy(() => import("@/components/screens/library/ReaderScreen"));
+const SurahScreen = Lazy(() => import("@/components/screens/quran/SurahScreen"));
+const SettingsScreen = Lazy(() => import("@/components/screens/profile/SettingsScreen"));
+const InstitutionScreen = Lazy(() => import("@/components/screens/institution/InstitutionScreen"));
+const ThreadScreen = Lazy(() => import("@/components/screens/chat/ThreadScreen"));
 
 /* ============================================================
    IBAL — the application root.
@@ -56,6 +86,7 @@ function renderScreen(route: string, param: string | undefined) {
   if (route.startsWith("live/waiting")) return <WaitingRoom />;
   if (route.startsWith("live/room")) return <LiveClassroom />;
   if (route.startsWith("live/replay")) return <ReplayScreen />;
+  if (route.startsWith("messages/thread")) return <MessagesTwoPane><ThreadScreen id={param} /></MessagesTwoPane>;
   if (route.startsWith("groups/detail")) return <GroupDetail id={param ?? "g1"} />;
   if (route.startsWith("library/reader")) return <ReaderScreen id={param ?? "b2"} />;
   if (route.startsWith("quran/surah")) return <SurahScreen n={Number(param ?? 1)} />;
@@ -70,23 +101,60 @@ function renderScreen(route: string, param: string | undefined) {
     case "classroom": return <ClassroomScreen />;
     case "library": return <LibraryScreen />;
     case "profile": return <ProfileScreen />;
+    case "messages": return <MessagesTwoPane />;
     case "institution": return <InstitutionScreen />;
     default: return <HomeScreen />;
   }
 }
 
 /* routes granted the wide canvas on desktop — where grids, not
-   prose, fill the screen. Prose surfaces (home, social) keep the
-   720 reading column on purpose. */
-const WIDE_ROUTES = new Set(["learn", "library", "quran", "groups", "classroom", "institution", "live"]);
+   prose, fill the screen. Prose surfaces (home, social, courses,
+   the reader, sūrahs, the waiting room) keep the 720 column on
+   purpose. The live room and the replay are canvases — wide. */
+const WIDE_ROUTES = new Set([
+  "home", "learn", "library", "social", "quran", "groups", "classroom", "institution", "live",
+  "learn/course", "live/room", "live/replay", "messages", "messages/thread", "social/reels",
+  "profile", "profile/settings", "groups/detail",
+]);
+
+/* routes that own the whole canvas after the rail — messaging is
+   one of them: a conversation fills the room, never floats in a
+   centered column (Discord's law, Telegram's law) */
+const FULL_ROUTES = new Set(["messages", "messages/thread"]);
+
+/* routes that own every pixel — the immersive rooms are
+   edge-to-edge (reels, the live room, the thread carry their
+   own chrome); the reading rooms keep the measure but not the
+   shell — their own headers arrive with safe-area padding */
+const SCREEN_PAD: Record<string, string> = {
+  "live/room": "px-0 pb-0 pt-0 lg:px-8 lg:py-6",
+  "messages/thread": "px-0 pb-0 pt-0",
+  "messages": "px-0 pb-0 pt-0",
+  "social/reels": "px-0 pb-0 pt-0",
+  "library/reader": "px-5 pb-40 pt-[max(18px,env(safe-area-inset-top))] md:px-8 lg:pb-16 lg:pt-8",
+  "quran/surah": "px-5 pb-40 pt-[max(18px,env(safe-area-inset-top))] md:px-8 lg:pb-16 lg:pt-8",
+  "learn/lesson": "px-5 pb-40 pt-[max(18px,env(safe-area-inset-top))] md:px-8 lg:pb-16 lg:pt-8",
+};
+
+/* the six focused experiences — the shell rests while you are
+   inside them; the two reading sanctuaries silence even the
+   desktop rail, because reading has no sidebar */
+const CHROMELESS = ["live/room", "messages/thread", "social/reels", "library/reader", "quran/surah", "learn/lesson"];
+const FOCUS = ["library/reader", "quran/surah"];
 
 function Root() {
-  const { hydrated, onboarded, route, reduceMotion, toast } = useIBAL();
+  const { hydrated, onboarded, route, reduceMotion, textLarge, toast } = useIBAL();
+  const { indicator: edgeHint } = useEdgeSwipeBack();
 
   /* the stillness setting applies itself the moment it flips */
   useEffect(() => {
     document.documentElement.classList.toggle("lumen-still", reduceMotion);
   }, [reduceMotion]);
+
+  /* larger text — chosen at the door, honored everywhere */
+  useEffect(() => {
+    document.documentElement.style.fontSize = textLarge ? "112.5%" : "";
+  }, [textLarge]);
 
   /* a guest arrives on a borrowed lamp — say so once, kindly */
   useEffect(() => {
@@ -94,6 +162,48 @@ function Root() {
     window.addEventListener("ibal:guest", onGuest);
     return () => window.removeEventListener("ibal:guest", onGuest);
   }, [toast]);
+
+  /* once the first room is warm, invite the others quietly —
+     by the time a hand reaches for them, they are already lit */
+  useEffect(() => {
+    if (!onboarded || typeof window === "undefined") return;
+    /* beats 1–2: the rooms a thumb reaches in seconds —
+       the tabs themselves, then the deepest screens */
+    const warm = () => {
+      import("@/components/screens/social/SocialScreen");
+      import("@/components/screens/learn/LearnScreen");
+      import("@/components/screens/quran/QuranScreen");
+      import("@/components/screens/library/LibraryScreen");
+      import("@/components/screens/live/LiveScreen");
+      import("@/components/screens/groups/GroupsScreen");
+      import("@/components/screens/classroom/ClassroomScreen");
+      import("@/components/screens/profile/ProfileScreen");
+      import("@/components/screens/chat/TwoPane");
+      import("@/components/screens/social/ReelsScreen");
+      import("@/components/screens/live/WaitingRoom");
+      import("@/components/screens/library/ReaderScreen");
+      import("@/components/screens/quran/SurahScreen");
+    };
+    const later = () => {
+      import("@/components/screens/live/LiveClassroom");
+      import("@/components/screens/live/ReplayScreen");
+      import("@/components/screens/social/CreatorProfile");
+      import("@/components/screens/learn/CourseDetail");
+      import("@/components/screens/learn/LessonScreen");
+      import("@/components/screens/learn/QuizScreen");
+      import("@/components/screens/groups/GroupDetail");
+      import("@/components/screens/profile/SettingsScreen");
+      import("@/components/screens/institution/InstitutionScreen");
+      import("@/components/screens/chat/ThreadScreen");
+    };
+    const idle = (fn: () => void) => {
+      if ("requestIdleCallback" in window) (window as Window & { requestIdleCallback: (cb: () => void) => number }).requestIdleCallback(fn);
+      else setTimeout(fn, 1600);
+    };
+    idle(warm);
+    const t = setTimeout(later, 3200);
+    return () => clearTimeout(t);
+  }, [onboarded]);
 
   if (!hydrated) return <BootVeil />;
   if (!onboarded)
@@ -111,13 +221,24 @@ function Root() {
     <>
       <Ambient />
       <Shell />
-      <main className="relative z-10 pt-16 lg:pl-[220px]">
+      <main
+        className={`relative z-10 transition-[padding] duration-[420ms] ${
+          CHROMELESS.some((c) => route.startsWith(c))
+            ? "pt-0"
+            : "pt-[max(20px,env(safe-area-inset-top))] lg:pt-14"
+        } ${FOCUS.some((c) => route.startsWith(c)) ? "" : "lg:pl-[var(--rail-w,220px)]"}`}
+        style={{ transitionTimingFunction: "cubic-bezier(0.16, 1, 0.3, 1)" }}
+      >
         <AnimatePresence mode="popLayout" initial={false}>
-          <Screen key={route} wide={WIDE_ROUTES.has(baseRoute(route))}>{renderScreen(route, param)}</Screen>
+          <Screen key={route} wide={WIDE_ROUTES.has(baseRoute(route))} full={FULL_ROUTES.has(baseRoute(route))} pad={SCREEN_PAD[baseRoute(route)]}>{renderScreen(route, param)}</Screen>
         </AnimatePresence>
       </main>
       <NoorOverlay />
+      <NoorWhisper />
       <Toaster />
+      <MiniPlayer />
+      <CelebrationHost />
+      {edgeHint}
     </>
   );
 }

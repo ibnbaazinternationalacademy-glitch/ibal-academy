@@ -3,14 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  Bookmark, Captions, Check, Maximize, Pause, Play, RotateCcw, Settings, Sparkles, StickyNote,
+  ArrowLeft, ArrowRight, Bookmark, Captions, Check, Lock, Maximize, Pause, Play, RotateCcw, Settings, Sparkles, StickyNote,
 } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
+import { ListenButton } from "@/components/app/MiniPlayer";
 import { COURSES, MULK_LESSONS, PEOPLE, TRANSCRIPT } from "@/lib/data";
 import { Avatar } from "@/components/ui/controls";
 import { BackButton, EmptyState, LightBar, Tabs } from "@/components/app/kit";
-import { Chip } from "@/components/ui/controls";
+import { celebrate } from "@/lib/celebrate";
 
 /* ============================================================
    LESSON — the video room. Controls rest on glass; progress is
@@ -18,9 +19,12 @@ import { Chip } from "@/components/ui/controls";
    ============================================================ */
 
 export default function LessonScreen({ id }: { id: string }) {
-  const { go, toast, setNoorOpen, saved, toggleSave } = useIBAL();
+  const { go, toast, setNoorOpen, saved, toggleSave, nowPlaying, playMedia } = useIBAL();
   const course = COURSES.find((c) => c.id === id);
-  const lesson = MULK_LESSONS.find((l) => l.state === "current") ?? MULK_LESSONS[0];
+  const lessonIdx = Math.max(0, MULK_LESSONS.findIndex((l) => l.state === "current"));
+  const lesson = MULK_LESSONS[lessonIdx];
+  const prevLesson = lessonIdx > 0 ? MULK_LESSONS[lessonIdx - 1] : null;
+  const nextLesson = lessonIdx < MULK_LESSONS.length - 1 ? MULK_LESSONS[lessonIdx + 1] : null;
   const [playing, setPlaying] = useState(false);
   const [tab, setTab] = useState("Transcript");
   const [t, setT] = useState(26);
@@ -33,6 +37,7 @@ export default function LessonScreen({ id }: { id: string }) {
     { t: "04:53", text: "Two registers at once — literal mercy and revelation. Mercy precedes the rain it…" },
   ]);
   const [noteDraft, setNoteDraft] = useState("");
+  const [flipped, setFlipped] = useState<Record<number, boolean>>({});
 
   /* the lesson breathes forward while playing — at the speed you chose */
   useEffect(() => {
@@ -40,6 +45,20 @@ export default function LessonScreen({ id }: { id: string }) {
     const iv = setInterval(() => setT((x) => Math.min(98, x + 0.4 * speed)), 300);
     return () => clearInterval(iv);
   }, [playing, completed, speed]);
+
+  /* the room listens to the keyboard — space answers, arrows walk */
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.code === "Space") { e.preventDefault(); setPlaying((p) => !p); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); setT((x) => Math.max(0, x - 6)); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); setT((x) => Math.min(98, x + 6)); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const activeLine = TRANSCRIPT.reduce((acc, cur, i) => {
     const pct = (i + 1) / TRANSCRIPT.length;
@@ -55,6 +74,30 @@ export default function LessonScreen({ id }: { id: string }) {
   const complete = () => {
     setCompleted(true);
     setPlaying(false);
+    /* the ceremony — completion as light, shareable as a card.
+       A deliberate act fires every time; the engine only silences
+       the ambient joys. */
+    celebrate({
+      eyebrow: `LESSON ${lesson.n} OF ${course?.lessonsCount ?? 0} · COMPLETE`,
+      title: "The verse is settling in.",
+      lines: [
+        "Twelve nights of light now stand behind you. Your notes are kept, and Noor has drafted three revision cards from this lesson.",
+      ],
+      actions: [
+        { label: "Take the quiz", onClick: () => go("learn/quiz"), primary: true },
+        ...(nextLesson
+          ? [{ label: "Next lesson", onClick: () => { setCompleted(true); setT(0); setPlaying(false); setTab("Transcript"); } }]
+          : [{ label: "Back to course", onClick: () => go(`learn/course/${course?.id ?? "mulk"}`) }]),
+      ],
+      share: {
+        id: "lesson",
+        eyebrow: "A LESSON COMPLETE",
+        title: "The verse is settling in",
+        sub: "Twelve nights of light stand behind you — the Night Sūrah, kept.",
+        stat: String(lesson.n),
+        statLabel: `OF ${course?.lessonsCount ?? 0} LESSONS · AL-MULK`,
+      },
+    });
     toast(`Lesson ${lesson.n} complete — twelve nights now`, "noor");
   };
 
@@ -95,7 +138,6 @@ export default function LessonScreen({ id }: { id: string }) {
     <div className="flex flex-col gap-7 pt-1">
       <div className="flex items-center justify-between">
         <BackButton to={`learn/course/${course.id}`} />
-        <Chip tone="noor">{course.title.toUpperCase()}</Chip>
       </div>
 
       {/* ---- the scene ---- */}
@@ -112,13 +154,31 @@ export default function LessonScreen({ id }: { id: string }) {
           <div className="absolute left-[14%] top-[18%] h-[46%] w-[26%] rounded-t-full border border-[rgba(255,255,255,0.07)]" />
           <div className="absolute left-[19%] top-[30%] h-[34%] w-[16%] rounded-t-full bg-[var(--s-3)]" style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,0.14)" }} />
 
-          {/* lesson identity */}
-          <div className="absolute inset-x-0 top-0 flex items-start justify-between p-4.5">
-            <Chip>LESSON {lesson.n} · {lesson.title.toUpperCase()}</Chip>
-            <button onClick={() => setNoorOpen(true)} className="glass glass--veil flex items-center gap-2.5 rounded-full px-4 py-2 transition-colors hover:bg-[rgba(255,255,255,0.07)]">
-              <Sparkles size={12} color="var(--noor)" />
-              <span className="mono text-[0.58rem] tracking-[0.14em] text-[var(--l-80)]">NOOR NOTES · 3</span>
-            </button>
+          {/* the scene carries only what serves the watching —
+              identity lives in the title block below */}
+          <div className="absolute right-4.5 top-4.5 flex shrink-0 items-center gap-2">
+              <ListenButton
+                label="Listen"
+                className="!bg-black/30 backdrop-blur-sm"
+                onClick={() => {
+                  const resume = nowPlaying?.track.id === `lesson-${course?.id ?? id}-${lesson.n}` && nowPlaying.pos > 0;
+                  playMedia({
+                    id: `lesson-${course?.id ?? id}-${lesson.n}`,
+                    title: `Lesson ${lesson.n} — ${lesson.title}`,
+                    sub: course?.title ?? "Course audio",
+                    initials: (course?.teacher ?? "AH").toUpperCase().slice(0, 2),
+                    kind: "lesson",
+                    pos: resume ? nowPlaying!.pos : Math.round((t / 100) * 982),
+                    dur: 982,
+                    queue: (nextLesson ? [{ id: `lesson-${course?.id ?? id}-${nextLesson.n}`, title: `Lesson ${nextLesson.n} — ${nextLesson.title}`, sub: course?.title ?? "Course audio" }] : []),
+                  });
+                  toast(resume ? `Resuming from ${Math.floor((nowPlaying?.pos ?? 0) / 60)}:${String((nowPlaying?.pos ?? 0) % 60).padStart(2, "0")}` : "Listening — it walks with you now", "noor");
+                }}
+              />
+              <button onClick={() => setNoorOpen(true)} className="glass glass--veil flex items-center gap-2.5 rounded-full px-4 py-2 transition-colors hover:bg-[rgba(255,255,255,0.07)]">
+                <Sparkles size={12} color="var(--noor)" />
+                <span className="mono text-[0.58rem] tracking-[0.14em] text-[var(--l-80)]">NOOR NOTES · 3</span>
+              </button>
           </div>
 
           {/* center play */}
@@ -138,19 +198,22 @@ export default function LessonScreen({ id }: { id: string }) {
             )}
           </AnimatePresence>
 
-          {/* completion veil */}
+          {/* completion veil — replay after the celebration has passed */}
           <AnimatePresence>
-            {completed && (
+            {completed && !celebrate && (
               <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="absolute inset-0 flex flex-col items-center justify-center bg-black/60 backdrop-blur-sm">
-                <motion.span initial={{ scale: 0.5 }} animate={{ scale: 1 }} transition={{ duration: DUR.glide, ease: EASE.rise }} className="flex h-16 w-16 items-center justify-center rounded-full glow-warm" style={{ background: "rgba(239,230,209,0.12)" }}>
-                  <Check size={26} color="var(--noor)" />
-                </motion.span>
-                <p className="serif mt-5 text-[1.4rem] text-[var(--l-100)]">Lesson complete</p>
-                <p className="mono mt-2 text-[0.6rem] tracking-[0.16em] text-[var(--l-40)]">NOOR KEPT YOUR NOTES · NEXT UNLOCKS TONIGHT</p>
-                <div className="mt-6 flex gap-3">
-                  <button onClick={() => go("learn/quiz")} className="rounded-full px-6 py-2.5 text-[0.84rem] font-medium text-black" style={{ background: "var(--l-100)" }}>Take the quiz</button>
-                  <button onClick={() => go("learn")} className="glass glass--veil rounded-full px-6 py-2.5 text-[0.84rem] text-[var(--l-100)]">Back to course</button>
-                </div>
+                <motion.button
+                  initial={{ scale: 0.9 }}
+                  animate={{ scale: 1 }}
+                  whileHover={{ scale: 1.04 }}
+                  onClick={() => { setCompleted(false); setT(0); setPlaying(true); }}
+                  className="flex h-16 w-16 items-center justify-center rounded-full transition-transform"
+                  style={{ background: "rgba(239,230,209,0.12)", boxShadow: "0 0 0 1px rgba(239,230,209,0.4), 0 0 40px -8px rgba(239,230,209,0.4)" }}
+                  aria-label="Watch again"
+                >
+                  <RotateCcw size={24} color="var(--noor)" />
+                </motion.button>
+                <p className="mono mt-5 text-[0.6rem] tracking-[0.18em] text-[var(--l-40)]">COMPLETED · WATCH AGAIN WHENEVER THE LIGHT CALLS</p>
               </motion.div>
             )}
           </AnimatePresence>
@@ -229,6 +292,12 @@ export default function LessonScreen({ id }: { id: string }) {
         </div>
       </motion.div>
 
+      {/* the lesson's name — real type, not a chip burned into the video */}
+      <div className="flex flex-col gap-2.5">
+        <span className="kicker">LESSON {lesson.n} · {lesson.min} MIN · {course.title.toUpperCase()}</span>
+        <h1 className="serif max-w-[30ch] text-[length:var(--t-h2)] leading-[1.15] text-[var(--l-100)]">{lesson.title}</h1>
+      </div>
+
       {/* teacher strip — the real teacher of this course */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <button onClick={() => go(`social/profile/${course.teacher}`)} className="flex items-center gap-3.5 text-left">
@@ -306,28 +375,109 @@ export default function LessonScreen({ id }: { id: string }) {
 
       {/* inline noor */}
       {tab === "Noor" && (
-        <div className="glass glass--prism grain rounded-[var(--r-lg)] p-6">
-          <div className="flex items-center gap-4">
-            <NoorMarkInline />
-            <p className="text-[0.95rem] font-medium text-[var(--l-100)]">Noor is reading this lesson beside you</p>
+        <div className="flex flex-col gap-5">
+          <div className="glass glass--prism grain rounded-[var(--r-lg)] p-6">
+            <div className="flex items-center gap-4">
+              <NoorMarkInline />
+              <p className="text-[0.95rem] font-medium text-[var(--l-100)]">Noor is reading this lesson beside you</p>
+            </div>
+            <p className="mt-4 text-[0.92rem] leading-[1.85] text-[var(--l-60)]">
+              “In verse 12, the sūrah gives water as the sign of life — classical mufassirūn read it as both literal mercy and the light of revelation. Three sources cited: al-Ṭabarī, al-Qurṭubī, Ibn Kathīr.”
+            </p>
+            <div className="mono mt-4 flex flex-wrap gap-2">
+              {["AL-ṬABARĪ", "AL-QURṬUBĪ", "IBN KATHĪR"].map((s) => (
+                <span key={s} className="rounded-full border border-[rgba(239,230,209,0.22)] px-3 py-1 text-[0.54rem] tracking-[0.16em] text-[var(--noor-deep)]">{s}</span>
+              ))}
+            </div>
+            <div className="mt-6 flex flex-wrap gap-2.5">
+              {["Summarise this lesson", "Generate a quiz", "Explain āyah 34 in Arabic"].map((s) => (
+                <button key={s} onClick={() => setNoorOpen(true)} className="glass glass--veil rounded-full px-4.5 py-2.5 text-[0.78rem] text-[var(--l-60)] transition-all hover:text-[var(--l-100)]">
+                  {s}
+                </button>
+              ))}
+            </div>
           </div>
-          <p className="mt-4 text-[0.92rem] leading-[1.85] text-[var(--l-60)]">
-            “In verse 12, the sūrah gives water as the sign of life — classical mufassirūn read it as both literal mercy and the light of revelation. Three sources cited: al-Ṭabarī, al-Qurṭubī, Ibn Kathīr.”
-          </p>
-          <div className="mono mt-4 flex flex-wrap gap-2">
-            {["AL-ṬABARĪ", "AL-QURṬUBĪ", "IBN KATHĪR"].map((s) => (
-              <span key={s} className="rounded-full border border-[rgba(239,230,209,0.22)] px-3 py-1 text-[0.54rem] tracking-[0.16em] text-[var(--noor-deep)]">{s}</span>
-            ))}
-          </div>
-          <div className="mt-6 flex flex-wrap gap-2.5">
-            {["Summarise this lesson", "Generate a quiz", "Explain āyah 34 in Arabic"].map((s) => (
-              <button key={s} onClick={() => setNoorOpen(true)} className="glass glass--veil rounded-full px-4.5 py-2.5 text-[0.78rem] text-[var(--l-60)] transition-all hover:text-[var(--l-100)]">
-                {s}
-              </button>
-            ))}
+
+          {/* AI-generated revision — three cards, turned by hand */}
+          <div>
+            <p className="mono mb-4 text-[0.6rem] tracking-[0.16em] text-[var(--l-40)]">REVISION · GENERATED FROM THIS LESSON · TURN EACH CARD</p>
+            <div className="grid gap-3.5 sm:grid-cols-3">
+              {FLASHCARDS.map((f, i) => {
+                const isFlipped = !!flipped[i];
+                return (
+                  <button
+                    key={i}
+                    onClick={() => setFlipped((s) => ({ ...s, [i]: !s[i] }))}
+                    aria-pressed={isFlipped}
+                    className="glass glass--veil group relative flex min-h-[172px] flex-col justify-between rounded-[var(--r-md)] p-5 text-left transition-all duration-300 hover:bg-[rgba(255,255,255,0.05)]"
+                  >
+                    <AnimatePresence mode="wait" initial={false}>
+                      {isFlipped ? (
+                        <motion.div
+                          key="back"
+                          initial={{ opacity: 0, rotateX: -35, filter: "blur(6px)" }}
+                          animate={{ opacity: 1, rotateX: 0, filter: "blur(0px)" }}
+                          exit={{ opacity: 0, rotateX: 35, filter: "blur(6px)", transition: { duration: 0.14 } }}
+                          transition={{ duration: DUR.glide, ease: EASE.rise }}
+                          className="flex min-h-[132px] flex-col justify-between"
+                        >
+                          <p className="text-[0.86rem] leading-[1.7] text-[var(--l-80)]">{f.a}</p>
+                          <span className="mono mt-3 text-[0.52rem] tracking-[0.14em] text-[var(--noor-deep)]">{f.ref} · TAP TO TURN BACK</span>
+                        </motion.div>
+                      ) : (
+                        <motion.div
+                          key="front"
+                          initial={{ opacity: 0, rotateX: -35, filter: "blur(6px)" }}
+                          animate={{ opacity: 1, rotateX: 0, filter: "blur(0px)" }}
+                          exit={{ opacity: 0, rotateX: 35, filter: "blur(6px)", transition: { duration: 0.14 } }}
+                          transition={{ duration: DUR.glide, ease: EASE.rise }}
+                          className="flex min-h-[132px] flex-col justify-between"
+                        >
+                          <p className="text-[0.9rem] leading-[1.65] text-[var(--l-100)]">{f.q}</p>
+                          <span className="mono mt-3 text-[0.52rem] tracking-[0.14em] text-[var(--l-20)]">TAP TO REVEAL</span>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}
+
+      {/* lesson walk — the season moves in both directions */}
+      <nav className="grid gap-2.5 sm:grid-cols-2" aria-label="Lesson navigation">
+        {prevLesson ? (
+          <button
+            onClick={() => { setCompleted(false); setT(0); setPlaying(false); setTab("Transcript"); toast(`Lesson ${prevLesson.n} — ${prevLesson.title}`, "ok"); }}
+            className="glass glass--veil flex min-h-[64px] items-center gap-3.5 rounded-[var(--r-md)] px-5 py-4 text-left transition-colors hover:bg-[rgba(255,255,255,0.05)] active:scale-[0.99]"
+          >
+            <ArrowLeft size={14} color="var(--l-40)" className="shrink-0" />
+            <span className="min-w-0">
+              <span className="mono block text-[0.52rem] tracking-[0.14em] text-[var(--l-20)]">PREVIOUS · LESSON {prevLesson.n}</span>
+              <span className="mt-1 block truncate text-[0.86rem] font-medium text-[var(--l-80)]">{prevLesson.title}</span>
+            </span>
+          </button>
+        ) : <span aria-hidden className="hidden sm:block" />}
+        {nextLesson && (
+          <button
+            onClick={() => {
+              if (!completed) { toast("Finish this lesson first — the next one waits its turn", "ok"); return; }
+              setCompleted(false); setT(0); setPlaying(false); setTab("Transcript"); toast(`Lesson ${nextLesson.n} — ${nextLesson.title}`, "ok");
+            }}
+            className={`glass glass--veil flex min-h-[64px] items-center justify-end gap-3.5 rounded-[var(--r-md)] px-5 py-4 text-right transition-colors ${completed ? "hover:bg-[rgba(255,255,255,0.05)]" : "opacity-60"} active:scale-[0.99]`}
+          >
+            <span className="min-w-0">
+              <span className="mono flex items-center justify-end gap-2 text-[0.52rem] tracking-[0.14em] text-[var(--l-20)]">
+                NEXT · LESSON {nextLesson.n} {completed ? "· UNLOCKED" : <Lock size={9} />}
+              </span>
+              <span className="mt-1 block truncate text-[0.86rem] font-medium text-[var(--l-80)]">{nextLesson.title}</span>
+            </span>
+            <ArrowRight size={14} color={completed ? "var(--noor)" : "var(--l-20)"} className="shrink-0" />
+          </button>
+        )}
+      </nav>
 
       {/* mark complete */}
       {!completed && (
@@ -338,6 +488,10 @@ export default function LessonScreen({ id }: { id: string }) {
           <Check size={15} /> Mark lesson complete
         </button>
       )}
+
+      <p className="mono hidden text-center text-[0.54rem] tracking-[0.16em] text-[var(--l-20)] md:block">
+        SPACE PLAYS · ← → WALK THE LESSON
+      </p>
     </div>
   );
 }
@@ -353,3 +507,23 @@ function NoorMarkInline() {
     />
   );
 }
+
+/* Noor's revision — three honest questions a viewer should be able
+   to answer after this lesson; the answers carry their sources. */
+const FLASHCARDS = [
+  {
+    q: "What two registers does verse 12 hold at once?",
+    a: "Literal mercy — water — and the light of revelation, descending like rain on ground that could not grow without it.",
+    ref: "AL-ṬABARĪ",
+  },
+  {
+    q: "Why does the verse say every living thing was made from water — not simply that water exists?",
+    a: "The order is the argument: life follows from water as consequence. The verse sets the cause before what it causes.",
+    ref: "IBN KATHĪR",
+  },
+  {
+    q: "How do the exegetes hold the literal and the figurative reading together?",
+    a: "Without rivalry — mercy is read plainly, revelation figuratively; both descend, both precede the growth they bring.",
+    ref: "AL-QURṬUBĪ",
+  },
+];

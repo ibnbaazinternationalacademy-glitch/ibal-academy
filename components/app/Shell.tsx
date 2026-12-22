@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { Home, BookOpen, Users, UsersRound, Search, Bell, ScrollText, Radio, Bookmark, GraduationCap, Landmark } from "lucide-react";
+import { Home, BookOpen, Users, UsersRound, Search, Bell, ScrollText, Radio, Bookmark, GraduationCap, Landmark, MessagesSquare, PanelLeftClose, PanelLeftOpen, Settings } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL, baseRoute } from "@/lib/store";
 import NoorOrb, { NoorDot } from "@/components/noor/NoorOrb";
@@ -11,10 +11,24 @@ import SearchOverlay, { NotificationsSheet } from "./Overlays";
 
 /* ============================================================
    THE SHELL — the operating environment of IBAL.
-   Mobile: a floating dock with Noor at the centre.
-   Desktop: a rail of quiet light.
-   Both exist in the tree at once; CSS decides which world
-   you are in — so there is no flash of the wrong chrome.
+
+   Mobile: a floating dock that yields. It appears when you
+   arrive, hides while you scroll (content wins), and never
+   exists inside an immersive room. The global top bar is
+   dissolved on a phone — every screen owns its own header;
+   identity, inbox and alerts live where they belong: Home.
+
+   Desktop: a rail of quiet light, grouped by intention —
+   Learn, Gather, Community — with the self at its foot.
+   The rail folds to its icons (⌘B or the panel switch):
+   Linear and Discord's law — collapsed is still navigation,
+   never absence. Tooltips answer the icon; the active light
+   never leaves.
+
+   Chromeless routes (rooms, reels, readers, sūrahs, lessons,
+   threads) carry their own furniture; the shell rests.
+   Focus routes (the reader, the sūrah) silence even the rail
+   on desktop — reading has no sidebar.
    ============================================================ */
 
 const TABS = [
@@ -24,137 +38,266 @@ const TABS = [
   { route: "quran", icon: ScrollText, label: "Qurʾān" },
 ];
 
-const RAIL = [
-  ...TABS,
-  { route: "library", icon: Bookmark, label: "Library" },
-  { route: "live", icon: Radio, label: "Live" },
-  { route: "groups", icon: UsersRound, label: "Groups" },
-  { route: "classroom", icon: GraduationCap, label: "Classroom" },
-  { route: "institution", icon: Landmark, label: "Institution" },
+const RAIL_GROUPS: { label: string; items: typeof TABS }[] = [
+  {
+    label: "Learn",
+    items: [
+      { route: "learn", icon: BookOpen, label: "Learn" },
+      { route: "quran", icon: ScrollText, label: "Qurʾān" },
+      { route: "library", icon: Bookmark, label: "Library" },
+    ],
+  },
+  {
+    label: "Gather",
+    items: [
+      { route: "live", icon: Radio, label: "Live" },
+      { route: "classroom", icon: GraduationCap, label: "Classroom" },
+      { route: "institution", icon: Landmark, label: "Institution" },
+    ],
+  },
+  {
+    label: "Community",
+    items: [
+      { route: "social", icon: Users, label: "Circle" },
+      { route: "groups", icon: UsersRound, label: "Groups" },
+      { route: "messages", icon: MessagesSquare, label: "Messages" },
+    ],
+  },
 ];
+
+/* the six focused experiences — they carry their own chrome */
+const CHROMELESS = ["live/room", "messages/thread", "social/reels", "library/reader", "quran/surah", "learn/lesson"];
+/* the two reading sanctuaries — on desktop even the rail is silent */
+const FOCUS = ["library/reader", "quran/surah"];
+
+const RAIL_W = 220;      // expanded — icon + label
+const RAIL_W_NARROW = 68; // collapsed — icon only, never absence
 
 export default function Shell() {
   const { route, go, user, searchOpen, setSearchOpen, notifsRead, setNoorOpen } = useIBAL();
   const [notifOpen, setNotifOpen] = useState(false);
+  const [docked, setDocked] = useState(true); // dock visibility while scrolling
+  const [collapsed, setCollapsed] = useState(false); // the folded rail — a choice that persists
+  const [settling, setSettling] = useState(false); // the fold moment — the light snaps, then glides again
+  const lastY = useRef(0);
 
-  /* ⌘K toggles search from anywhere */
+  const flipRail = () => {
+    setCollapsed((c) => !c);
+    setSettling(true);
+    window.setTimeout(() => setSettling(false), 480);
+  };
+
+  /* the fold is remembered — one width, every visit */
+  useEffect(() => {
+    try {
+      const v = localStorage.getItem("ibal.rail.v1");
+      if (v === "narrow") setCollapsed(true);
+    } catch { /* first visit */ }
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("ibal.rail.v1", collapsed ? "narrow" : "wide");
+    } catch { /* private mode */ }
+    document.documentElement.style.setProperty("--rail-w", `${collapsed ? RAIL_W_NARROW : RAIL_W}px`);
+  }, [collapsed]);
+
+  /* ⌘K asks search; ⌘B folds the rail */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setSearchOpen(!searchOpen);
       }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        flipRail();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [setSearchOpen, searchOpen]);
 
+  /* Home raises the alerts sheet — the only place the cluster lives */
+  useEffect(() => {
+    const onNotifs = () => setNotifOpen(true);
+    window.addEventListener("ibal:notifs", onNotifs);
+    return () => window.removeEventListener("ibal:notifs", onNotifs);
+  }, []);
+
+  /* the dock is a shy host: it yields while you scroll down and
+     returns the moment you look up — attention follows content */
+  useEffect(() => {
+    const onScroll = () => {
+      const y = window.scrollY;
+      const dy = y - lastY.current;
+      if (y < 140 || dy < -6) setDocked(true);
+      else if (dy > 6) setDocked(false);
+      lastY.current = y;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
   const tab = baseRoute(route) === route ? route : route.split("/")[0];
-  const activeRoot = TABS.find((t) => t.route === tab)?.route ?? (RAIL.find((r) => tab.startsWith(r.route) || r.route === tab)?.route ?? tab);
-  const firstName = user?.name.split(" ")[0] ?? "friend";
+  const chromeless = CHROMELESS.some((c) => route.startsWith(c));
+  const focus = FOCUS.some((c) => route.startsWith(c));
+  const activeRoot =
+    RAIL_GROUPS.flatMap((g) => g.items).find((r) => tab.startsWith(r.route) || r.route === tab)?.route ?? tab;
 
   return (
     <>
-      {/* ---- top bar ------------------------------------------ */}
-      <header className="fixed inset-x-0 top-0 z-40 lg:pl-[220px]">
-        <div className="absolute inset-0 bg-gradient-to-b from-[rgba(2,2,3,0.88)] via-[rgba(2,2,3,0.5)] to-transparent" />
-        <div className="pt-safe relative flex h-16 items-center justify-between px-5 md:px-8">
-          <div className="flex items-center gap-3.5">
-            <span className="mono hidden text-[0.6rem] tracking-[0.24em] text-[var(--l-20)] sm:block">
-              AS-SALAMU ALAYKUM, {firstName.toUpperCase()}
-            </span>
-            <span className="mono text-[0.62rem] tracking-[0.3em] text-[var(--l-60)] sm:hidden">IBAL</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <button
-              onClick={() => setSearchOpen(true)}
-              className="glass glass--veil flex h-11 w-11 items-center justify-center rounded-full transition-all duration-300 hover:bg-[rgba(255,255,255,0.07)] active:scale-95"
-              aria-label="Search — Command K"
-            >
-              <Search size={15} strokeWidth={1.6} color="var(--l-60)" />
-            </button>
-            <button
-              onClick={() => setNotifOpen(true)}
-              className="glass glass--veil relative flex h-11 w-11 items-center justify-center rounded-full transition-all duration-300 hover:bg-[rgba(255,255,255,0.07)] active:scale-95"
-              aria-label={notifsRead ? "Notifications" : "Notifications — unread"}
-            >
-              <Bell size={15} strokeWidth={1.6} color="var(--l-60)" />
-              {!notifsRead && (
-                <span
-                  className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full"
-                  style={{ background: "var(--noor)", boxShadow: "0 0 10px 1px rgba(239,230,209,0.8)" }}
-                />
-              )}
-            </button>
-            <button
-              onClick={() => go("profile")}
-              aria-label={`Profile — ${user?.name ?? "account"}`}
-              className="flex h-11 w-11 items-center justify-center transition-transform duration-300 hover:scale-105 active:scale-95"
-            >
-              <Avatar initials={user?.initials ?? "—"} size={38} tone="noor" />
-            </button>
-          </div>
+      {/* ---- desktop header — a thin line of self and signals ---- */}
+      <header
+        className={`fixed inset-x-0 top-0 z-40 hidden h-14 lg:flex lg:pl-[var(--rail-w,220px)] ${chromeless || focus ? "lg:hidden" : ""}`}
+        style={{ transition: "padding 420ms cubic-bezier(0.16, 1, 0.3, 1)" }}
+      >
+        <div className="absolute inset-0 bg-gradient-to-b from-[rgba(2,2,3,0.85)] via-[rgba(2,2,3,0.42)] to-transparent" />
+        <div className="relative flex flex-1 items-center justify-end gap-1.5 px-8">
+          <button
+            onClick={() => setSearchOpen(true)}
+            className="glass glass--veil flex h-10 w-10 items-center justify-center rounded-full transition-all duration-300 hover:bg-[rgba(255,255,255,0.07)] active:scale-95"
+            aria-label="Search — Command K"
+          >
+            <Search size={15} strokeWidth={1.6} color="var(--l-60)" />
+          </button>
+          <button
+            onClick={() => go("messages")}
+            aria-label="Messages"
+            className="glass glass--veil relative flex h-10 w-10 items-center justify-center rounded-full transition-all duration-300 hover:bg-[rgba(255,255,255,0.07)] active:scale-95"
+          >
+            <MessagesSquare size={15} strokeWidth={1.6} color="var(--l-60)" />
+          </button>
+          <button
+            onClick={() => setNotifOpen(true)}
+            className="glass glass--veil relative flex h-10 w-10 items-center justify-center rounded-full transition-all duration-300 hover:bg-[rgba(255,255,255,0.07)] active:scale-95"
+            aria-label={notifsRead ? "Notifications" : "Notifications — unread"}
+          >
+            <Bell size={15} strokeWidth={1.6} color="var(--l-60)" />
+            {!notifsRead && (
+              <span
+                className="absolute right-2.5 top-2.5 h-1.5 w-1.5 rounded-full"
+                style={{ background: "var(--noor)", boxShadow: "0 0 10px 1px rgba(239,230,209,0.8)" }}
+              />
+            )}
+          </button>
+          <button
+            onClick={() => go("profile")}
+            aria-label={`Profile — ${user?.name ?? "account"}`}
+            className="ml-1 flex h-10 w-10 items-center justify-center transition-transform duration-300 hover:scale-105 active:scale-95"
+          >
+            <Avatar initials={user?.initials ?? "—"} size={34} tone="noor" />
+          </button>
         </div>
       </header>
 
-      {/* ---- desktop rail ------------------------------------- */}
-      <nav
-        className="fixed inset-y-0 left-0 z-40 hidden w-[220px] flex-col px-4 py-6 lg:flex"
+      {/* ---- desktop rail — grouped by intention; it folds to its
+             icons and the icons keep their names as tooltips ----- */}
+      <motion.nav
+        className={`fixed inset-y-0 left-0 z-40 hidden flex-col overflow-hidden px-3 py-6 lg:flex ${focus ? "lg:!hidden" : ""}`}
+        style={{ width: collapsed ? RAIL_W_NARROW : RAIL_W }}
+        animate={{ width: collapsed ? RAIL_W_NARROW : RAIL_W }}
+        transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
         aria-label="Primary"
+        data-collapsed={collapsed}
       >
-        <button onClick={() => go("home")} className="mb-9 flex items-center gap-3 px-3 text-left">
-          <NoorDot size={11} />
-          <span className="text-[0.9rem] font-medium tracking-[0.3em] text-[var(--l-100)]">IBAL</span>
-        </button>
-        <div className="flex flex-col gap-1">
-          {RAIL.map((it) => {
-            const active = activeRoot === it.route || activeRoot.startsWith(it.route + "/");
-            return (
-              <button
-                key={it.route}
-                onClick={() => go(it.route)}
-                aria-current={active ? "page" : undefined}
-                className={`group relative flex min-h-[44px] items-center gap-3.5 rounded-[var(--r-sm)] px-3.5 py-2.5 text-left transition-colors duration-300 ${active ? "text-[var(--l-100)]" : "text-[var(--l-40)] hover:text-[var(--l-80)]"}`}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="rail-light"
-                    transition={{ duration: DUR.glide, ease: EASE.rise }}
-                    className="absolute inset-0 rounded-[var(--r-sm)]"
-                    style={{
-                      background: "linear-gradient(180deg, rgba(255,255,255,0.07), rgba(255,255,255,0.025))",
-                      boxShadow: "inset 0 1px 0 rgba(255,255,255,0.12)",
-                    }}
-                  />
-                )}
-                <it.icon size={16} strokeWidth={1.6} color={active ? "var(--noor)" : "var(--l-40)"} className="relative" />
-                <span className="relative text-[0.84rem] font-medium">{it.label}</span>
-              </button>
-            );
-          })}
+        {/* the wordmark row — the fold switch lives beside the name */}
+        <div className={`mb-8 flex items-center ${collapsed ? "justify-center" : "justify-between px-1"}`}>
+          <button onClick={() => go("home")} aria-label="Home" className={`flex items-center ${collapsed ? "" : "gap-3 px-2"}`}>
+            <NoorDot size={11} />
+            {!collapsed && <span className="text-[0.9rem] font-medium tracking-[0.3em] text-[var(--l-100)]">IBAL</span>}
+          </button>
+          <button
+            onClick={flipRail}
+            aria-label={collapsed ? "Expand the rail" : "Fold the rail to icons"}
+            aria-expanded={!collapsed}
+            title={`${collapsed ? "Expand" : "Fold"} (⌘B)`}
+            className={`glass glass--veil flex h-9 w-9 items-center justify-center rounded-full transition-all hover:bg-[rgba(255,255,255,0.08)] active:scale-95 ${collapsed ? "" : "mr-1"}`}
+          >
+            {collapsed ? <PanelLeftOpen size={14} color="var(--l-40)" /> : <PanelLeftClose size={14} color="var(--l-40)" />}
+          </button>
         </div>
-        <div className="mt-auto px-3">
+        <div className="flex flex-col gap-5">
+          {RAIL_GROUPS.map((group) => (
+            <div key={group.label}>
+              {collapsed ? (
+                <span aria-hidden className="mx-auto mb-1.5 block h-px w-6 bg-[var(--l-08)]" />
+              ) : (
+                <p className="mb-1.5 px-3.5 mono text-[0.55rem] tracking-[0.28em] text-[var(--l-20)]">{group.label.toUpperCase()}</p>
+              )}
+              <div className="flex flex-col gap-0.5">
+                {group.items.map((it) => {
+                  const active = activeRoot === it.route || activeRoot.startsWith(it.route + "/");
+                  return (
+                    <button
+                      key={it.route}
+                      onClick={() => go(it.route)}
+                      aria-current={active ? "page" : undefined}
+                      aria-label={it.label}
+                      className={`group relative flex min-h-[40px] items-center rounded-[var(--r-sm)] py-2 text-left transition-colors duration-300 ${collapsed ? "justify-center px-0" : "gap-3.5 px-3.5"} ${active ? "text-[var(--l-100)]" : "text-[var(--l-40)] hover:text-[var(--l-80)]"}`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="rail-light"
+                          transition={{ duration: settling ? 0 : DUR.glide, ease: EASE.rise }}
+                          className="absolute inset-0 rounded-[var(--r-sm)]"
+                          style={{
+                            background: "linear-gradient(180deg, rgba(255,255,255,0.07), rgba(255,255,255,0.025))",
+                            boxShadow: "inset 0 1px 0 rgba(255,255,255,0.12)",
+                          }}
+                        />
+                      )}
+                      <it.icon size={15} strokeWidth={1.6} color={active ? "var(--noor)" : "var(--l-40)"} className="relative shrink-0" />
+                      {!collapsed && <span className="relative text-[0.84rem] font-medium">{it.label}</span>}
+                      {/* the tooltip — collapsed is still navigation */}
+                      {collapsed && (
+                        <span
+                          role="tooltip"
+                          className="glass glass--veil pointer-events-none !absolute left-[calc(100%+14px)] top-1/2 z-50 -translate-y-1/2 whitespace-nowrap rounded-full px-3.5 py-2 text-[0.74rem] font-medium text-[var(--l-80)] opacity-0 shadow-[0_8px_30px_-8px_rgba(0,0,0,0.9)] transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100"
+                          style={{ transitionDelay: "220ms" }}
+                        >
+                          {it.label}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="mt-auto">
           <button
             onClick={() => setNoorOpen(true)}
-            className="group flex min-h-[44px] w-full items-center gap-3.5 rounded-[var(--r-sm)] px-3.5 py-2.5 transition-colors hover:bg-[rgba(255,255,255,0.05)]"
+            aria-label="Open Noor"
+            className={`group relative flex min-h-[44px] w-full items-center rounded-[var(--r-sm)] py-2 transition-colors hover:bg-[rgba(255,255,255,0.05)] ${collapsed ? "justify-center" : "gap-3.5 px-2.5"}`}
           >
             <NoorOrb size={26} state="idle" />
-            <span className="text-[0.84rem] font-medium text-[var(--l-60)] transition-colors group-hover:text-[var(--l-100)]">Noor</span>
+            {!collapsed && <span className="text-[0.84rem] font-medium text-[var(--l-60)] transition-colors group-hover:text-[var(--l-100)]">Noor</span>}
           </button>
-          <div className="hairline my-4" />
-          <p className="mono text-[0.54rem] leading-[1.8] tracking-[0.16em] text-[var(--l-20)]">
-            LUMEN V1.0 · THE DESIGN<br />SYSTEM IS THE LAW<br />⌘K TO SEARCH
-          </p>
+          <button
+            onClick={() => go("profile/settings")}
+            aria-label={`Settings — ${user?.name ?? "account"}`}
+            className={`group relative flex min-h-[44px] w-full items-center rounded-[var(--r-sm)] py-2 transition-colors hover:bg-[rgba(255,255,255,0.05)] ${collapsed ? "justify-center" : "gap-3.5 px-2.5"}`}
+          >
+            <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center">
+              <Avatar initials={user?.initials ?? "—"} size={26} />
+            </span>
+            {!collapsed && <span className="min-w-0 flex-1 truncate text-left text-[0.84rem] font-medium text-[var(--l-60)] transition-colors group-hover:text-[var(--l-100)]">{user?.name ?? "Account"}</span>}
+            {!collapsed && <Settings size={13} strokeWidth={1.6} color="var(--l-20)" className="shrink-0 opacity-0 transition-opacity group-hover:opacity-100" />}
+          </button>
         </div>
-      </nav>
+      </motion.nav>
 
-      {/* ---- floating dock ------------------------------------ */}
+      {/* ---- floating dock (mobile) — content wins while you read;
+             it does not exist at all inside the six focused rooms */}
+      {!chromeless && (
       <div
-        className="fixed inset-x-0 bottom-0 z-40 pt-8 lg:hidden"
-        style={{ paddingBottom: "max(20px, env(safe-area-inset-bottom))" }}
+        className={`pointer-events-none fixed inset-x-0 bottom-0 z-40 pt-8 transition-transform duration-500 lg:hidden ${docked ? "translate-y-0" : "translate-y-[150%]"}`}
+        style={{ transitionTimingFunction: "cubic-bezier(0.32,0.72,0,1)", paddingBottom: "max(20px, env(safe-area-inset-bottom))" }}
       >
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-[rgba(0,0,0,0.88)] to-transparent" />
-        <div className="relative mx-auto w-fit">
+        <div className="pointer-events-auto relative mx-auto w-fit">
           <div className="glass glass--prism flex items-center gap-1 rounded-full px-3 py-2.5">
             {TABS.slice(0, 2).map((it) => (
               <DockItem key={it.route} {...it} active={tab === it.route} onClick={() => go(it.route)} />
@@ -172,6 +315,7 @@ export default function Shell() {
           </div>
         </div>
       </div>
+      )}
 
       <SearchOverlay open={searchOpen} onClose={() => setSearchOpen(false)} />
       <NotificationsSheet open={notifOpen} onClose={() => setNotifOpen(false)} />

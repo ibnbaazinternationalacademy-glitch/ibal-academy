@@ -30,7 +30,9 @@ export default function ClassroomScreen() {
           <span className="kicker">THE SCHOOL WITHIN</span>
           <h1 className="serif mt-2 text-[length:var(--t-h2)] text-[var(--l-100)]">Classroom</h1>
         </div>
-        {isTeacher && <Tabs id="classroom-view" items={["Teacher", "Student"]} value={view} onChange={setView} />}
+        {isTeacher && (
+          <Tabs id="classroom-view" items={["Teacher", "Student"]} value={view} onChange={setView} />
+        )}
       </div>
 
       {view === "Teacher" ? <TeacherView /> : <StudentView toast={toast} />}
@@ -49,6 +51,37 @@ function TeacherView() {
   const [composeOpen, setComposeOpen] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [courses, setCourses] = useState(TEACHER_COURSES);
+
+  /* the grading desk — one assignment at a time, one student at a time */
+  const [gradingFor, setGradingFor] = useState<string | null>(null);
+  const [gradedIds, setGradedIds] = useState<Record<string, { pct: number; note: string }>>({});
+  const [gradingStudent, setGradingStudent] = useState<string | null>(null);
+  const [gradePct, setGradePct] = useState(90);
+  const [gradeNote, setGradeNote] = useState("");
+  const extraGraded = gradingFor ? Object.keys(gradedIds).filter((k) => k.startsWith(gradingFor)).length : 0;
+
+  const SUBMISSIONS = [
+    { id: "s1", who: "Sara O.", at: "YESTERDAY · 22:14", words: 812, states: "SUBMITTED" },
+    { id: "s2", who: "Zayd M.", at: "TODAY · 07:41", words: 934, states: "SUBMITTED" },
+    { id: "s3", who: "Lina T.", at: "TWO DAYS AGO · 18:03", words: 769, states: "SUBMITTED" },
+    { id: "s4", who: "Omar D.", at: "TODAY · 09:12", words: 1041, states: "SUBMITTED" },
+    { id: "s5", who: "Yusuf A.", at: "—", words: 0, states: "NOT YET" },
+  ];
+
+  const openGrade = (sid: string) => {
+    setGradingStudent(sid);
+    setGradePct(90);
+    setGradeNote("");
+  };
+
+  const saveGrade = () => {
+    if (!gradingStudent || !gradingFor) return;
+    setGradedIds((g) => ({ ...g, [`${gradingFor}:${gradingStudent}`]: { pct: gradePct, note: gradeNote.trim() } }));
+    toast(`Graded — the light, not the red ink`, "noor");
+    setGradingStudent(null);
+  };
+
+  const grading = ASSIGNMENTS.find((a) => a.id === gradingFor) ?? null;
 
   const AUDIENCES = ["ALL COURSES", "MORPHOLOGY — COHORT 7", "WEEKEND FOUNDATIONS"];
 
@@ -77,7 +110,7 @@ function TeacherView() {
       <section className="glass glass--prism grain relative overflow-hidden rounded-[var(--r-lg)] p-6.5">
         <div aria-hidden className="absolute inset-x-0 top-0 h-32" style={{ background: "radial-gradient(60% 100% at 50% 0%, rgba(239,230,209,0.08), transparent 75%)" }} />
         <div className="relative">
-          <span className="kicker">TODAY · THURSDAY</span>
+          <span className="kicker">{`TODAY · ${new Date().toLocaleDateString("en", { weekday: "long" }).toUpperCase()}`}</span>
           <div className="mt-4 flex flex-col gap-3">
             {[
               { t: "09:00", label: "Arabic Morphology — live halaqah", meta: "86 INVITED · ROOM OPEN" },
@@ -85,40 +118,21 @@ function TeacherView() {
             ].map((row) => (
               <div key={row.t} className="flex items-center gap-4.5 rounded-[var(--r-md)] px-4.5 py-3.5" style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}>
                 <span className="mono w-12 shrink-0 text-[0.66rem] text-[var(--noor-deep)]">{row.t}</span>
-                <span className="flex-1 text-[0.9rem] text-[var(--l-100)]">{row.label}</span>
-                <span className="mono shrink-0 text-[0.56rem] tracking-[0.14em] text-[var(--l-20)]">{row.meta}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[0.9rem] leading-[1.45] text-[var(--l-100)]">{row.label}</p>
+                  <p className="mono mt-1 text-[0.56rem] tracking-[0.14em] text-[var(--l-20)]">{row.meta}</p>
+                </div>
               </div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* analytics */}
-      <section>
-        <SectionTitle kicker="THE ROOM IN NUMBERS" title="Analytics" />
-        <div className="glass grain rounded-[var(--r-lg)] p-6.5">
-          <div className="flex flex-wrap items-center justify-between gap-6">
-            <div className="flex items-center">
-              <StatNum n="78%" l="COMPLETION" border={false} />
-              <StatNum n="91%" l="ATTENDANCE" />
-              <StatNum n="12" l="DAY STREAK AVG" />
-            </div>
-            <div className="flex h-24 items-end gap-1.5">
-              {[42, 55, 48, 63, 58, 72, 66, 78, 71, 84, 79, 91].map((h, i) => (
-                <motion.span
-                  key={i}
-                  initial={{ height: 0 }}
-                  animate={{ height: `${h}%` }}
-                  transition={{ delay: i * 0.04, duration: 0.8, ease: EASE.rise }}
-                  className="w-2.5 rounded-full"
-                  style={{ background: i === 11 ? "linear-gradient(180deg, rgba(239,230,209,0.9), rgba(239,230,209,0.3))" : "rgba(255,255,255,0.14)", boxShadow: i === 11 ? "0 0 12px rgba(239,230,209,0.4)" : "none" }}
-                />
-              ))}
-            </div>
-          </div>
-          <p className="mono mt-5 text-[0.58rem] tracking-[0.14em] text-[var(--l-20)]">ATTENDANCE · TWELVE WEEKS · THE TREND IS YOURS</p>
-        </div>
-      </section>
+      {/* on a desk: teaching holds the centre, numbers keep the rail */}
+      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-12">
+      <div className="flex min-w-0 flex-col gap-11">
+
+      {/* courses + assignments + announcements live here */}
 
       {/* courses */}
       <section>
@@ -154,11 +168,11 @@ function TeacherView() {
                 <span className="mono rounded-full border border-[var(--l-10)] px-3.5 py-1.5 text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">DUE {a.due.toUpperCase()}</span>
               </div>
               <div className="mt-4 flex flex-wrap items-center gap-x-8 gap-y-2">
-                <span className="mono text-[0.6rem] tracking-[0.14em] text-[var(--l-40)]">{a.submitted} / {a.of} SUBMITTED</span>
-                <span className="mono text-[0.6rem] tracking-[0.14em] text-[var(--l-40)]">{a.graded} GRADED</span>
-                <button onClick={() => toast("Rubric opened — grading stays with you", "ok")} className="mono text-[0.6rem] tracking-[0.14em] text-[var(--noor)]">OPEN SUBMISSIONS →</button>
+                <span className="mono text-[0.6rem] tracking-[0.14em] text-[var(--l-40)]">{a.submitted + (a.id === gradingFor ? extraGraded : 0)} / {a.of} SUBMITTED</span>
+                <span className="mono text-[0.6rem] tracking-[0.14em] text-[var(--l-40)]">{a.graded + (a.id === gradingFor ? extraGraded : 0)} GRADED</span>
+                <button onClick={() => setGradingFor(a.id)} className="mono min-h-[36px] text-[0.6rem] tracking-[0.14em] text-[var(--noor)]">OPEN SUBMISSIONS →</button>
               </div>
-              <div className="mt-3.5"><LightBar value={Math.round((a.submitted / a.of) * 100)} /></div>
+              <div className="mt-3.5"><LightBar value={Math.round(((a.submitted + (a.id === gradingFor ? extraGraded : 0)) / a.of) * 100)} /></div>
             </div>
           ))}
         </div>
@@ -183,6 +197,36 @@ function TeacherView() {
           </div>
         )}
       </section>
+      </div>
+
+      {/* the room in numbers — the rail of record */}
+      <aside className="lg:sticky lg:top-6">
+        <section>
+          <SectionTitle kicker="THE ROOM IN NUMBERS" title="Analytics" />
+          <div className="glass grain rounded-[var(--r-lg)] p-6.5">
+            <div className="flex flex-col gap-6">
+              <div className="flex items-center">
+                <StatNum n="78%" l="COMPLETION" border={false} />
+                <StatNum n="91%" l="ATTENDANCE" />
+              </div>
+              <div className="flex h-24 items-end gap-1.5">
+                {[42, 55, 48, 63, 58, 72, 66, 78, 71, 84, 79, 91].map((h, i) => (
+                  <motion.span
+                    key={i}
+                    initial={{ height: 0 }}
+                    animate={{ height: `${h}%` }}
+                    transition={{ delay: i * 0.04, duration: 0.8, ease: EASE.rise }}
+                    className="w-2.5 rounded-full"
+                    style={{ background: i === 11 ? "linear-gradient(180deg, rgba(239,230,209,0.9), rgba(239,230,209,0.3))" : "rgba(255,255,255,0.14)", boxShadow: i === 11 ? "0 0 12px rgba(239,230,209,0.4)" : "none" }}
+                  />
+                ))}
+              </div>
+              <p className="mono text-[0.58rem] tracking-[0.14em] text-[var(--l-20)]">ATTENDANCE · TWELVE WEEKS · THE TREND IS YOURS</p>
+            </div>
+          </div>
+        </section>
+      </aside>
+      </div>
 
       <Sheet open={composeOpen} onClose={() => setComposeOpen(false)} title="A new course">
         <input
@@ -242,6 +286,89 @@ function TeacherView() {
         >
           Send quietly
         </button>
+      </Sheet>
+
+      {/* the grading desk — work given, work returned, no red ink */}
+      <Sheet open={!!grading} onClose={() => { setGradingFor(null); setGradingStudent(null); }} title={grading ? `Submissions · ${grading.title}` : "Submissions"}>
+        {gradingStudent === null ? (
+          <div className="flex flex-col gap-2.5">
+            {grading && <p className="mono mb-1 text-[0.56rem] tracking-[0.14em] text-[var(--l-20)]">{grading.submitted + extraGraded} OF {grading.of} IN · {grading.graded + extraGraded} GRADED</p>}
+            {SUBMISSIONS.map((s) => {
+              const done = gradingFor ? gradedIds[`${gradingFor}:${s.id}`] : undefined;
+              return (
+                <button
+                  key={s.id}
+                  onClick={() => openGrade(s.id)}
+                  disabled={s.states !== "SUBMITTED"}
+                  className="flex min-h-[64px] items-center gap-4 rounded-[var(--r-md)] px-4.5 py-3.5 text-left transition-colors hover:bg-[rgba(255,255,255,0.05)] disabled:opacity-40"
+                  style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}
+                >
+                  <span className="mono w-14 shrink-0 text-[0.6rem]" style={{ color: done ? "var(--noor)" : "var(--l-40)" }}>
+                    {done ? `${done.pct}` : s.states === "SUBMITTED" ? "OPEN" : "WAIT"}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[0.9rem] text-[var(--l-100)]">{s.who}</span>
+                    <span className="mono mt-1 block text-[0.54rem] tracking-[0.14em] text-[var(--l-20)]">
+                      {s.states === "SUBMITTED" ? `${s.at} · ${s.words} WORDS` : "NOT SUBMITTED — QUIETLY REMINDED"}
+                    </span>
+                  </span>
+                  <span className="mono shrink-0 text-[0.56rem] tracking-[0.14em]" style={{ color: done ? "var(--noor-deep)" : "var(--noor)" }}>
+                    {done ? "GRADED" : s.states === "SUBMITTED" ? "GRADE →" : "—"}
+                  </span>
+                </button>
+              );
+            })}
+            <p className="mt-3 text-[0.84rem] leading-[1.7] text-[var(--l-40)]">
+              Grade with a number and a sentence. Noor can draft the kind sentence — you keep the final word.
+            </p>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-5">
+            <p className="mono text-[0.56rem] tracking-[0.14em] text-[var(--l-20)]">
+              {SUBMISSIONS.find((s) => s.id === gradingStudent)?.who.toUpperCase()} · {SUBMISSIONS.find((s) => s.id === gradingStudent)?.words} WORDS
+            </p>
+            <div>
+              <p className="mono mb-2.5 text-[0.56rem] tracking-[0.16em] text-[var(--l-40)]">THE MARK</p>
+              <div className="flex items-center gap-5">
+                <input
+                  type="range" min={50} max={100} step={1} value={gradePct}
+                  onChange={(e) => setGradePct(Number(e.target.value))}
+                  aria-label="Grade percentage"
+                  className="h-1 w-full cursor-pointer appearance-none rounded-full"
+                  style={{ background: "rgba(255,255,255,0.1)" }}
+                />
+                <span className="serif w-16 shrink-0 text-right text-[2rem] italic leading-none text-[var(--noor-deep)]">{gradePct}</span>
+              </div>
+            </div>
+            <div>
+              <p className="mono mb-2.5 text-[0.56rem] tracking-[0.16em] text-[var(--l-40)]">THE SENTENCE</p>
+              <textarea
+                data-autofocus
+                value={gradeNote}
+                onChange={(e) => setGradeNote(e.target.value)}
+                rows={3}
+                aria-label="Feedback sentence"
+                placeholder="One honest sentence — what shone, and what to carry next…"
+                className="w-full resize-none rounded-[var(--r-sm)] border border-[var(--l-06)] bg-[var(--s-2)] px-4.5 py-3.5 text-[1rem] leading-[1.7] text-[var(--l-100)] outline-none transition-colors placeholder:text-[var(--l-20)] focus:border-[rgba(239,230,209,0.3)]"
+              />
+            </div>
+            <div className="flex gap-2.5">
+              <button
+                onClick={saveGrade}
+                className="min-h-[52px] flex-1 rounded-full text-[0.88rem] font-medium text-black transition-all active:scale-[0.99]"
+                style={{ background: "var(--l-100)", boxShadow: "0 0 30px -8px rgba(239,230,209,0.55)" }}
+              >
+                Return with light
+              </button>
+              <button
+                onClick={() => setGradingStudent(null)}
+                className="glass glass--veil min-h-[52px] rounded-full px-6 text-[0.84rem] text-[var(--l-60)] transition-colors hover:bg-[rgba(255,255,255,0.07)]"
+              >
+                Not yet
+              </button>
+            </div>
+          </div>
+        )}
       </Sheet>
     </div>
   );

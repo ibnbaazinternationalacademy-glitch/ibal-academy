@@ -25,8 +25,11 @@ const serif = Instrument_Serif({
   display: "swap",
 });
 
+/* Arabic ships only the weights the interface actually uses
+   (300 light, 400 regular, 600 semibold) — every unused weight
+   was bytes on the wire for nothing. */
 const arabic = IBM_Plex_Sans_Arabic({
-  weight: ["300", "400", "500", "600", "700"],
+  weight: ["300", "400", "600"],
   subsets: ["arabic"],
   variable: "--font-arabic",
   display: "swap",

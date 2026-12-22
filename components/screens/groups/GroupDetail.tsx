@@ -90,7 +90,11 @@ export default function GroupDetail({ id }: { id: string }) {
         </div>
       </motion.section>
 
-      <Tabs id="group" items={["Discussion", "Resources", "Events", "Members"]} value={tab} onChange={setTab} />
+      {/* on a desk: the conversation holds the left, the circle's
+          context never leaves the right — Discord's law */}
+      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-10">
+      <div className="flex min-w-0 flex-col gap-8">
+      <Tabs id="group" items={["Discussion", "Resources", "Events", "People"]} value={tab} onChange={setTab} />
 
       {tab === "Discussion" && (
         <div className="flex flex-col gap-3">
@@ -217,7 +221,7 @@ export default function GroupDetail({ id }: { id: string }) {
         </div>
       )}
 
-      {tab === "Members" && (
+      {tab === "People" && (
         <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4">
           {Object.values(PEOPLE).slice(0, 8).map((p) => (
             <div key={p.id} className="glass glass--veil flex flex-col items-center rounded-[var(--r-md)] p-4 text-center">
@@ -245,6 +249,57 @@ export default function GroupDetail({ id }: { id: string }) {
       ) : (
         <p className="mono text-center text-[0.56rem] tracking-[0.16em] text-[var(--l-20)]">KEPT GENTLE BY TWO MODERATORS</p>
       )}
+      </div>
+
+      {/* ---- the circle's standing context ---------------------- */}
+      <aside className="sticky top-24 hidden flex-col gap-5 lg:flex" aria-label="About this circle">
+        <div className="rounded-[var(--r-lg)] p-5" style={{ boxShadow: "inset 0 0 0 1px var(--l-06)", background: "rgba(255,255,255,0.015)" }}>
+          <p className="mono text-[0.6rem] tracking-[0.16em] text-[var(--l-40)]">THIS CIRCLE</p>
+          <p className="mt-3.5 text-[0.86rem] leading-[1.75] text-[var(--l-60)]">{group.about}</p>
+          <div className="hairline my-4.5" />
+          <div className="flex items-center gap-3">
+            <Avatar initials={host.initials} size={34} tone="noor" />
+            <div className="min-w-0">
+              <p className="truncate text-[0.82rem] font-medium text-[var(--l-100)]">{host.name}</p>
+              <p className="mono mt-0.5 text-[0.54rem] tracking-[0.14em] text-[var(--l-20)]">KEEPS THIS CIRCLE</p>
+            </div>
+          </div>
+        </div>
+
+        {GROUP_EVENTS[0] && (
+          <div className="rounded-[var(--r-lg)] p-5" style={{ boxShadow: "inset 0 0 0 1px var(--l-06)", background: "rgba(255,255,255,0.015)" }}>
+            <p className="mono text-[0.6rem] tracking-[0.16em] text-[var(--l-40)]">GATHERING SOON</p>
+            <p className="mt-3 text-[0.92rem] font-medium leading-snug text-[var(--l-100)]">{GROUP_EVENTS[0].title}</p>
+            <p className="mono mt-2 text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">
+              {GROUP_EVENTS[0].when.toUpperCase()} · {going[GROUP_EVENTS[0].id] ? "YOU + " : ""}{GROUP_EVENTS[0].going.toUpperCase()}
+            </p>
+            <button
+              onClick={() => toggleGoing(GROUP_EVENTS[0].id, GROUP_EVENTS[0].title)}
+              aria-pressed={!!going[GROUP_EVENTS[0].id]}
+              className={`mono mt-4 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full border text-[0.6rem] tracking-[0.14em] transition-colors ${going[GROUP_EVENTS[0].id] ? "border-[rgba(239,230,209,0.5)] text-[var(--noor)] glow-warm" : "border-[rgba(239,230,209,0.3)] text-[var(--noor)] hover:bg-[rgba(239,230,209,0.08)]"}`}
+            >
+              {going[GROUP_EVENTS[0].id] && <Check size={12} />} {going[GROUP_EVENTS[0].id] ? "GOING" : "ATTEND"}
+            </button>
+          </div>
+        )}
+
+        <div className="rounded-[var(--r-lg)] p-5" style={{ boxShadow: "inset 0 0 0 1px var(--l-06)", background: "rgba(255,255,255,0.015)" }}>
+          <div className="flex items-baseline justify-between">
+            <p className="mono text-[0.6rem] tracking-[0.16em] text-[var(--l-40)]">THE PEOPLE</p>
+            <p className="mono text-[0.54rem] tracking-[0.12em] text-[var(--l-20)]">{group.members}</p>
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {Object.values(PEOPLE).slice(0, 7).map((p) => (
+              <Avatar key={p.id} initials={p.initials} size={38} tone={p.verified ? "noor" : "default"} />
+            ))}
+            <span className="mono flex h-[38px] items-center text-[0.56rem] tracking-[0.12em] text-[var(--l-20)]">+{group.members}</span>
+          </div>
+          <button onClick={() => setTab("People")} className="mono mt-4 text-[0.56rem] tracking-[0.14em] text-[var(--l-20)] transition-colors hover:text-[var(--l-60)]">
+            SEE EVERYONE →
+          </button>
+        </div>
+      </aside>
+      </div>
     </div>
   );
 }

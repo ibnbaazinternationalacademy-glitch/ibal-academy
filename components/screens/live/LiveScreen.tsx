@@ -8,14 +8,20 @@ import { useIBAL } from "@/lib/store";
 import { LIVE, PEOPLE } from "@/lib/data";
 import { Avatar, Chip } from "@/components/ui/controls";
 import { EmptyState, ErrorState, SectionTitle } from "@/components/app/kit";
+import BroadcastDesk from "@/components/lumen/live/BroadcastDesk";
 
 /* ============================================================
    LIVE — the schedule of gatherings. When the room is open
    the ember pulses; when it fails, the light flickers honestly.
+   For those who hold rooms, the Broadcaster's Desk sits above
+   the schedule — born in the laboratory, promoted whole.
    ============================================================ */
 
+const HOST_ROLES = new Set(["teacher", "creator", "institution", "admin"]);
+
 export default function LiveScreen() {
-  const { go, toast } = useIBAL();
+  const { go, toast, user } = useIBAL();
+  const isHost = HOST_ROLES.has(user?.role ?? "student");
   const [reminders, setReminders] = useState<Record<string, boolean>>({ lv2: true });
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -35,10 +41,17 @@ export default function LiveScreen() {
 
   return (
     <div className="flex flex-col gap-11 pt-2">
-      <div>
-        <span className="kicker">GATHERINGS IN REAL TIME</span>
-        <h1 className="serif mt-2 text-[length:var(--t-h2)] text-[var(--l-100)]">Live</h1>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <span className="kicker">GATHERINGS IN REAL TIME</span>
+          <h1 className="serif mt-2 text-[length:var(--t-h2)] text-[var(--l-100)]">Live</h1>
+        </div>
       </div>
+
+      {/* on a desk the schedule and the desk are two panels —
+          the room's state on the left, the host's powers on the right */}
+      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-10">
+      <div className="flex min-w-0 flex-col gap-11">
 
       {/* live now */}
       <section>
@@ -95,12 +108,12 @@ export default function LiveScreen() {
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: i * 0.06, duration: DUR.glide, ease: EASE.rise }}
-              className="glass glass--veil flex items-center gap-5 rounded-[var(--r-md)] p-5"
+              className="glass glass--veil flex flex-wrap items-center gap-x-5 gap-y-3 rounded-[var(--r-md)] p-5"
             >
               <span className="glass flex h-12 w-12 shrink-0 items-center justify-center rounded-full">
                 <Radio size={16} color="var(--l-60)" />
               </span>
-              <div className="min-w-0 flex-1">
+              <div className="min-w-[200px] flex-1">
                 <p className="truncate text-[0.94rem] font-medium text-[var(--l-100)]">{l.title}</p>
                 <p className="mono mt-1.5 text-[0.58rem] tracking-[0.14em] text-[var(--l-40)]">
                   {l.when.toUpperCase()} · {PEOPLE[l.teacher]?.name?.toUpperCase() ?? ""} · {l.registered.toUpperCase()}
@@ -120,7 +133,7 @@ export default function LiveScreen() {
                 onClick={() => (l.status === "soon" ? go("live/waiting") : toast(`${l.when} — the seat is yours`, "noor"))}
                 className="mono min-h-[44px] shrink-0 rounded-full border border-[rgba(239,230,209,0.28)] px-5 text-[0.6rem] tracking-[0.16em] text-[var(--noor)] transition-colors hover:bg-[rgba(239,230,209,0.08)]"
               >
-                {l.status === "soon" ? "WAITING ROOM" : "RESERVE"}
+                {l.status === "soon" ? "ENTER" : "RESERVE"}
               </button>
             </motion.div>
           ))}
@@ -146,6 +159,17 @@ export default function LiveScreen() {
           ))}
         </div>
       </section>
+      </div>
+
+      {/* ---- the host's desk — pinned to the right on a desk ---- */}
+      {isHost && (
+        <aside className="relative lg:sticky lg:top-6">
+          <SectionTitle kicker="YOUR DESK — YOU HOLD ROOMS" title="The broadcaster's desk" />
+          <BroadcastDesk onToast={toast} host={user ? { name: user.name, initials: user.initials } : undefined} />
+        </aside>
+      )}
+      {!isHost && <aside className="hidden lg:block" aria-hidden />}
+      </div>
     </div>
   );
 }

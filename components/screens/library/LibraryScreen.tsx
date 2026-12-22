@@ -49,11 +49,13 @@ export default function LibraryScreen() {
               >
                 <CoverArt seed={l.seed} className="h-16 w-24 shrink-0 rounded-[var(--r-sm)]" />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[0.94rem] font-medium text-[var(--l-100)]">{l.title}</p>
+                  <p className="line-clamp-2 text-[0.94rem] font-medium leading-snug text-[var(--l-100)]">{l.title}</p>
                   <p className="mono mt-1 text-[0.58rem] tracking-[0.14em] text-[var(--l-20)]">{l.author.toUpperCase()} · {l.meta.toUpperCase()}</p>
-                  <div className="mt-2.5 max-w-[240px]"><LightBar value={l.progress!} /></div>
+                  <div className="mt-2.5 flex items-center gap-3">
+                    <div className="min-w-0 flex-1"><LightBar value={l.progress!} /></div>
+                    <span className="serif italic shrink-0 text-[1.05rem] text-[var(--noor-deep)]">{l.progress}%</span>
+                  </div>
                 </div>
-                <span className="serif italic shrink-0 text-[1.2rem] text-[var(--noor-deep)]">{l.progress}%</span>
               </motion.button>
             ))}
           </div>

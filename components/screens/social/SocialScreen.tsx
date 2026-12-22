@@ -2,12 +2,13 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { BadgeCheck, Hash, Plus, TrendingUp, Users, X } from "lucide-react";
+import { BadgeCheck, Hash, Plus, Quote, TrendingUp, Users, X } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
+import { usePullToRefresh } from "@/components/app/gestures";
 import { Avatar, Chip } from "@/components/ui/controls";
 import { EmptyState, Sheet } from "@/components/app/kit";
-import { HASHTAGS, PEOPLE, POSTS, STORIES, type Post } from "@/lib/data";
+import { HASHTAGS, LIVE, PEOPLE, POSTS, STORIES, type Post } from "@/lib/data";
 import PostCard from "./PostCard";
 
 /* ============================================================
@@ -19,7 +20,11 @@ import PostCard from "./PostCard";
 const TAB_ITEMS = ["For you", "Following", "Discover"];
 
 export default function SocialScreen() {
-  const { go, user, follows, toggleFollow, addPost } = useIBAL();
+  const { go, user, follows, toggleFollow, addPost, toast } = useIBAL();
+  const { indicator: pullHint } = usePullToRefresh(async () => {
+    await new Promise((r) => setTimeout(r, 900));
+    toast("The circle renewed — new words have settled at the top", "noor");
+  });
   const [tab, setTab] = useState("For you");
   const [composerOpen, setComposerOpen] = useState(false);
   const [mine, setMine] = useState<Post[]>([]);
@@ -43,7 +48,13 @@ export default function SocialScreen() {
   };
 
   return (
-    <div className="flex flex-col gap-9">
+    <>
+    {pullHint}
+    {/* on a desk the Circle becomes two currents: the feed holds the
+        centre, and the room's pulse — live, voices, tags — rests beside */}
+    <div className="lg:mx-auto lg:grid lg:w-full lg:max-w-[980px] lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-12">
+      <div className="flex min-w-0 flex-col gap-9">
+      <h1 className="sr-only">Circle</h1>
       {/* header + tabs */}
       <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
         <TabsLight items={TAB_ITEMS} value={tab} onChange={(t) => { setTab(t); }} />
@@ -86,7 +97,7 @@ export default function SocialScreen() {
                 <Avatar initials={PEOPLE[s.author].initials} size={46} />
               </span>
             </span>
-            <span className="mono max-w-[64px] truncate text-[0.54rem] tracking-[0.1em] text-[var(--l-40)]">{s.label.toUpperCase()}</span>
+            <span className="mono line-clamp-2 max-w-[68px] text-center text-[0.5rem] leading-[1.5] tracking-[0.1em] text-[var(--l-40)]">{s.label.toUpperCase()}</span>
           </motion.button>
         ))}
       </div>
@@ -173,13 +184,61 @@ export default function SocialScreen() {
           </motion.div>
         )}
       </AnimatePresence>
+      </div>
 
-      <ComposerSheet
+      {/* ---- the room's pulse — desktop rail ---- */}
+      <aside className="hidden flex-col gap-9 pt-4 lg:flex">
+        {LIVE.filter((l) => l.status === "live").map((l) => (
+          <button key={l.id} onClick={() => go("live/waiting")} className="glass grain rounded-[var(--r-md)] p-5 text-left transition-colors hover:bg-[rgba(255,255,255,0.05)]">
+            <span className="mono flex items-center gap-2 text-[0.54rem] tracking-[0.18em] text-[var(--live)]">
+              <span className="h-1.5 w-1.5 rounded-full" style={{ background: "var(--live)", boxShadow: "0 0 10px rgba(226,138,118,0.8)" }} />
+              LIVE NOW
+            </span>
+            <p className="serif mt-2.5 text-[1.05rem] leading-snug text-[var(--l-100)]">{l.title}</p>
+            <p className="mono mt-1.5 text-[0.54rem] tracking-[0.14em] text-[var(--l-20)]">{PEOPLE[l.teacher]?.name?.toUpperCase()} · {l.registered.toUpperCase()}</p>
+          </button>
+        ))}
+        <section>
+          <span className="kicker">VOICES WORTH FOLLOWING</span>
+          <div className="mt-3.5 flex flex-col gap-1">
+            {suggestions.slice(0, 3).map((p) => (
+              <div key={p.id} className="flex items-center gap-3 rounded-[var(--r-sm)] px-3 py-2.5 transition-colors hover:bg-[rgba(255,255,255,0.04)]">
+                <Avatar initials={p.initials} size={34} tone={p.verified ? "noor" : "default"} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[0.82rem] font-medium text-[var(--l-100)]">{p.name}</p>
+                  <p className="mono mt-0.5 truncate text-[0.52rem] tracking-[0.12em] text-[var(--l-20)]">{p.title.toUpperCase()}</p>
+                </div>
+                <button
+                  onClick={() => toggleFollow(p.id, p.name)}
+                  aria-label={`Follow ${p.name}`}
+                  className={`mono shrink-0 rounded-full px-3.5 py-2 text-[0.54rem] tracking-[0.14em] transition-all ${follows[p.id] ? "text-[var(--l-40)]" : "text-[var(--noor)]"}`}
+                  style={follows[p.id] ? { boxShadow: "inset 0 0 0 1px var(--l-10)" } : { boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.3)" }}
+                >
+                  {follows[p.id] ? "MUTED" : "FOLLOW"}
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+        <section>
+          <span className="kicker">MOVING THROUGH IBAL</span>
+          <div className="mt-3.5 flex flex-wrap gap-2">
+            {HASHTAGS.slice(0, 6).map((h) => (
+              <button key={h.tag} onClick={() => openTag(h.tag)} className="mono rounded-full px-3.5 py-2 text-[0.58rem] tracking-[0.12em] text-[var(--l-40)] transition-colors hover:text-[var(--noor)]" style={{ boxShadow: "inset 0 0 0 1px var(--l-10)" }}>
+                {h.tag} <span className="text-[var(--l-20)]">{h.posts}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <ComposerSheet
         open={composerOpen}
         onClose={() => setComposerOpen(false)}
         onSubmit={(p) => { addPost(p); setMine((m) => [p, ...m]); }}
       />
-    </div>
+    </>
   );
 }
 
@@ -212,12 +271,27 @@ export function TabsLight({ items, value, onChange }: { items: string[]; value: 
   );
 }
 
-/* ---- composer --------------------------------------------------- */
+/* ---- composer ---------------------------------------------------
+   Sharing a thought is a small ceremony: who it reaches, what it
+   carries, and a gentle guide that the Circle reads best short. */
+
+const AUDIENCES = ["The Circle", "Followers", "My study group"] as const;
+
+const VERSE_ATTACHMENTS = [
+  { ar: "إِنَّ مَعَ الْعُسْرِ يُسْرًا", label: "ash-Sharḥ 94:6" },
+  { ar: "وَفَوْقَ كُلِّ ذِي عِلْمٍ عَلِيمٌ", label: "Yūsuf 12:76" },
+  { ar: "اللَّهُ نُورُ السَّمَاوَاتِ", label: "an-Nūr 24:35" },
+];
+
+const READ_COMFORT = 600;
 
 function ComposerSheet({ open, onClose, onSubmit }: { open: boolean; onClose: () => void; onSubmit: (p: Post) => void }) {
   const { user, toast, setNoorOpen } = useIBAL();
   const [text, setText] = useState("");
   const [drafting, setDrafting] = useState(false);
+  const [audience, setAudience] = useState<(typeof AUDIENCES)[number]>("The Circle");
+  const [verseAttached, setVerseAttached] = useState(false);
+  const verse = VERSE_ATTACHMENTS[0];
 
   /* Noor drafts, you keep the voice: an empty field receives a
      reflection drawn from what you study; a written thought is
@@ -245,6 +319,7 @@ function ComposerSheet({ open, onClose, onSubmit }: { open: boolean; onClose: ()
     if (!text.trim()) return;
     const body = text.trim();
     setText("");
+    setVerseAttached(false);
     onClose();
     onSubmit({
       id: `me-${Date.now()}`,
@@ -254,32 +329,96 @@ function ComposerSheet({ open, onClose, onSubmit }: { open: boolean; onClose: ()
       likes: 0,
       comments: 0,
       tag: (body.match(/#(\w+)/)?.[1] ?? "").toLowerCase() || undefined,
+      ...(verseAttached
+        ? { media: { kind: "verse" as const, seed: `me-${Date.now()}`, label: verse.label, ar: verse.ar } }
+        : {}),
     });
-    toast("Posted to the Circle", "noor");
+    toast(`Posted to ${audience.toLowerCase() === "my study group" ? "your study group" : audience.toLowerCase()}`, "noor");
   };
+
+  const over = text.length > READ_COMFORT;
 
   return (
     <Sheet open={open} onClose={onClose} title="Share with the Circle">
       <div className="flex items-start gap-4">
         <Avatar initials={user?.initials ?? "—"} size={42} tone="noor" />
-        <textarea
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="What did the light teach you today?"
-          rows={4}
-          aria-label="Write a post"
-          className="min-w-0 flex-1 resize-none rounded-[var(--r-sm)] border border-[var(--l-06)] bg-[var(--s-2)] px-4.5 py-3.5 text-[1rem] leading-[1.7] text-[var(--l-100)] outline-none transition-colors placeholder:text-[var(--l-20)] focus:border-[rgba(239,230,209,0.3)]"
-          style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,0.06)" }}
-        />
+        <div className="min-w-0 flex-1">
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="What did the light teach you today?"
+            rows={4}
+            aria-label="Write a post"
+            className="min-w-0 w-full resize-none rounded-[var(--r-sm)] border border-[var(--l-06)] bg-[var(--s-2)] px-4.5 py-3.5 text-[1rem] leading-[1.7] text-[var(--l-100)] outline-none transition-colors placeholder:text-[var(--l-20)] focus:border-[rgba(239,230,209,0.3)]"
+            style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,0.06)" }}
+          />
+          {/* the gentle guide — never a hard wall */}
+          <p
+            className="mono mt-2 text-right text-[0.56rem] tracking-[0.12em]"
+            style={{ color: over ? "var(--warn)" : "var(--l-20)" }}
+            aria-live="polite"
+          >
+            {over
+              ? `${text.length} WORDS OF LIGHT — THE CIRCLE READS BEST UNDER ${READ_COMFORT}`
+              : text.length > 0
+                ? `${text.length} / ${READ_COMFORT}`
+                : ""}
+          </p>
+        </div>
       </div>
-      <div className="mt-5 flex flex-wrap gap-2.5">
+
+      {/* what the post carries — a verse card answers with presence */}
+      <AnimatePresence initial={false}>
+        {verseAttached && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: DUR.glide, ease: EASE.rise }}
+            className="overflow-hidden"
+          >
+            <div className="mt-2 flex items-center justify-between rounded-[var(--r-md)] px-5 py-5" style={{ background: "linear-gradient(180deg, rgba(239,230,209,0.06), rgba(239,230,209,0.015))", boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.14)" }}>
+              <p className="ar text-[1.4rem] text-[var(--l-100)]">{verse.ar}</p>
+              <span className="mono text-[0.56rem] tracking-[0.14em] text-[var(--l-20)]">{verse.label.toUpperCase()}</span>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2.5">
+        <button
+          onClick={() => setVerseAttached(!verseAttached)}
+          className={`glass glass--veil flex min-h-[40px] items-center gap-2.5 rounded-full px-4 text-[0.76rem] transition-all duration-300 ${verseAttached ? "text-[var(--noor)] glow-warm" : "text-[var(--l-60)]"}`}
+          aria-pressed={verseAttached}
+        >
+          <Quote size={13} color={verseAttached ? "var(--noor)" : "var(--l-60)"} /> {verseAttached ? "Verse card attached" : "Attach a verse card"}
+        </button>
         {["#tafsir", "#arabic", "#hifz", "#seerah"].map((t) => (
           <button key={t} onClick={() => setText((s) => (s + " " + t).trim())} className="mono rounded-full border border-[var(--l-10)] px-3.5 py-1.5 text-[0.6rem] tracking-[0.12em] text-[var(--l-40)] transition-colors hover:border-[rgba(239,230,209,0.3)] hover:text-[var(--noor)]">
             {t}
           </button>
         ))}
       </div>
-      <div className="mt-6 flex items-center gap-3.5 rounded-[var(--r-md)] px-4.5 py-3.5" style={{ background: "linear-gradient(180deg, rgba(239,230,209,0.05), transparent)", boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.16)" }}>
+
+      {/* who receives it — three rooms, one voice */}
+      <div className="mt-5 flex items-center gap-2" role="radiogroup" aria-label="Who will read this">
+        {AUDIENCES.map((a) => (
+          <button
+            key={a}
+            role="radio"
+            aria-checked={audience === a}
+            onClick={() => setAudience(a)}
+            className={`flex min-h-[40px] items-center rounded-full px-4 text-[0.76rem] transition-all duration-300 ${audience === a ? "text-[var(--noor)]" : "text-[var(--l-40)]"}`}
+            style={audience === a
+              ? { background: "rgba(239,230,209,0.10)", boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.32)" }
+              : { boxShadow: "inset 0 0 0 1px var(--l-10)" }}
+          >
+            {a}
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-5 flex items-center gap-3.5 rounded-[var(--r-md)] px-4.5 py-3.5" style={{ background: "linear-gradient(180deg, rgba(239,230,209,0.05), transparent)", boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.16)" }}>
         <Chip tone="noor">NOOR</Chip>
         <button
           onClick={draftWithNoor}
@@ -294,7 +433,7 @@ function ComposerSheet({ open, onClose, onSubmit }: { open: boolean; onClose: ()
         className="mt-6 w-full rounded-full py-3.5 text-[0.88rem] font-medium text-black transition-all duration-300 hover:scale-[1.01] active:scale-[0.99] disabled:cursor-not-allowed"
         style={{ background: "var(--l-100)", boxShadow: "0 0 30px -8px rgba(239,230,209,0.55)", opacity: text.trim() ? 1 : 0.4 }}
       >
-        Post
+        Share with {audience === "My study group" ? "your study group" : audience.toLowerCase()}
       </button>
     </Sheet>
   );

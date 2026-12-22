@@ -107,7 +107,7 @@ export default function SurahScreen({ n }: { n: number }) {
         <div aria-hidden className="absolute inset-x-0 top-0 h-40" style={{ background: "radial-gradient(70% 100% at 50% 0%, rgba(217,198,155,0.10), transparent 75%)" }} />
         <div className="relative">
           <p className="mono text-[0.6rem] tracking-[0.24em] text-[var(--l-40)]">SŪRAH {surah.name.toUpperCase()} · {surah.en.toUpperCase()}</p>
-          <p className="ar mt-6 text-[2.6rem] leading-[1.4] text-[var(--noor)]" style={{ textShadow: "0 0 30px rgba(239,230,209,0.25)" }}>{surah.ar}</p>
+          <h1 className="ar mt-6 text-[2.6rem] leading-[1.4] text-[var(--noor)]" style={{ textShadow: "0 0 30px rgba(239,230,209,0.25)" }}>{surah.ar}</h1>
           <p className="mt-4 text-[0.9rem] leading-[1.7] text-[var(--l-40)]">{surah.note}</p>
         </div>
       </motion.div>

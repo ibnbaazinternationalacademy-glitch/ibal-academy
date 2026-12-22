@@ -2,12 +2,15 @@
 
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { Calendar, GraduationCap, ShieldCheck, Users } from "lucide-react";
+import { Calendar, GraduationCap, HeartHandshake, Share2, ShieldCheck, Sparkles, Users } from "lucide-react";
 import { DUR, EASE } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { COURSES, INSTITUTION, PEOPLE } from "@/lib/data";
 import { Avatar, Chip } from "@/components/ui/controls";
-import { BackButton, LightBar, StatNum, Tabs } from "@/components/app/kit";
+import { BackButton, LightBar, Sheet, StatNum, Tabs } from "@/components/app/kit";
+import { ShareCardSheet } from "@/components/lumen/ShareCard";
+import { InviteSheet } from "@/components/lumen/Invite";
+import type { ShareSpec } from "@/lib/celebrate";
 
 /* ============================================================
    INSTITUTION — a whole academy hosted in light.
@@ -20,7 +23,11 @@ export default function InstitutionScreen() {
   const isAdmin = user?.role === "institution" || user?.role === "teacher";
   const [tab, setTab] = useState("Overview");
   const [requests, setRequests] = useState(INSTITUTION.admin.requests);
+  const [sustainOpen, setSustainOpen] = useState(false);
+  const [tier, setTier] = useState<string | null>(null);
   const [admitted, setAdmitted] = useState<string[]>([]);
+  const [cardSpec, setCardSpec] = useState<ShareSpec | null>(null);
+  const [inviteOpen, setInviteOpen] = useState(false);
   const inst = { ...INSTITUTION, admin: { ...INSTITUTION.admin, pending: INSTITUTION.admin.requests.filter((r) => !admitted.includes(r.id)).length } };
 
   return (
@@ -51,6 +58,19 @@ export default function InstitutionScreen() {
                 <StatNum key={l} n={n} l={l} border={i !== 0} />
               ))}
             </div>
+            <button
+              onClick={() => setCardSpec({
+                id: "institution-together",
+                eyebrow: "AN INSTITUTION IN LIGHT",
+                title: "2,400 students learning together",
+                sub: "Bayt al-ʿUlūm keeps its cohorts, its teachers and its archive in one house of light.",
+                stat: "2,400",
+                statLabel: "STUDENTS · 34 TEACHERS · 18 COURSES",
+              })}
+              className="mono flex min-h-[44px] items-center gap-2 rounded-full border border-[rgba(239,230,209,0.3)] px-4.5 text-[0.56rem] tracking-[0.14em] text-[var(--noor)] transition-colors hover:bg-[rgba(239,230,209,0.08)]"
+            >
+              <Share2 size={11} /> SHARE THE HOUSE
+            </button>
           </div>
         </div>
       </motion.section>
@@ -72,6 +92,29 @@ export default function InstitutionScreen() {
                   <span className="min-w-0 flex-1 truncate text-[0.88rem] text-[var(--l-100)]">{row.label}</span>
                   <span className="mono hidden shrink-0 text-[0.56rem] tracking-[0.12em] text-[var(--l-20)] sm:block">{row.who.toUpperCase()}</span>
                 </div>
+              ))}
+            </div>
+          </div>
+
+          {/* knowledge is sustained, never sold — the three doors of giving */}
+          <div>
+            <span className="kicker !text-[0.6rem]">SUSTAIN THE INSTITUTE</span>
+            <div className="mt-4 grid gap-3 md:grid-cols-3">
+              {[
+                { id: "sadaqah", head: "Monthly sadaqah", note: "Keep the lights and the servers — any amount, cancelled any time", cta: "GIVE MONTHLY" },
+                { id: "sponsor", head: "Sponsor a student", note: "One seat, one year — your name is never attached unless you wish", cta: "SPONSOR" },
+                { id: "host", head: "Host an academy", note: "Your faculty on IBAL — priced by cohort size, never by student", cta: "ASK FOR A KEY" },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => { setTier(t.id); setSustainOpen(true); }}
+                  className="glass glass--veil rounded-[var(--r-md)] p-5 text-left transition-colors duration-300 hover:bg-[rgba(255,255,255,0.05)]"
+                >
+                  <HeartHandshake size={15} color="var(--noor)" />
+                  <p className="mt-3 text-[0.92rem] font-medium text-[var(--l-100)]">{t.head}</p>
+                  <p className="mt-1.5 text-[0.78rem] leading-[1.65] text-[var(--l-40)]">{t.note}</p>
+                  <span className="mono mt-3.5 inline-block text-[0.56rem] tracking-[0.16em] text-[var(--noor)]">{t.cta} →</span>
+                </button>
               ))}
             </div>
           </div>
@@ -99,19 +142,35 @@ export default function InstitutionScreen() {
       )}
 
       {tab === "Teachers" && (
-        <div className="grid gap-3.5 sm:grid-cols-2">
-          {["mk", "kr", "od", "kn"].map((pid) => {
-            const p = PEOPLE[pid];
-            return (
-              <button key={pid} onClick={() => go(`social/profile/${pid}`)} className="glass glass--veil flex items-center gap-4.5 rounded-[var(--r-md)] p-5 text-left transition-colors hover:bg-[rgba(255,255,255,0.05)]">
-                <Avatar initials={p.initials} size={46} tone="noor" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[0.92rem] font-medium text-[var(--l-100)]">{p.name}</p>
-                  <p className="mono mt-1 truncate text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">{p.title.toUpperCase()} · {p.students} STUDENTS</p>
-                </div>
-              </button>
-            );
-          })}
+        <div className="flex flex-col gap-3.5">
+          <div className="grid gap-3.5 sm:grid-cols-2">
+            {["mk", "kr", "od", "kn"].map((pid) => {
+              const p = PEOPLE[pid];
+              return (
+                <button key={pid} onClick={() => go(`social/profile/${pid}`)} className="glass glass--veil flex items-center gap-4.5 rounded-[var(--r-md)] p-5 text-left transition-colors hover:bg-[rgba(255,255,255,0.05)]">
+                  <Avatar initials={p.initials} size={46} tone="noor" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[0.92rem] font-medium text-[var(--l-100)]">{p.name}</p>
+                    <p className="mono mt-1 truncate text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">{p.title.toUpperCase()} · {p.students} STUDENTS</p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+          {/* the invitation system — a faculty grows by being called */}
+          <button
+            onClick={() => setInviteOpen(true)}
+            className="glass glass--prism grain group flex items-center gap-5 rounded-[var(--r-md)] p-5 text-left transition-colors hover:bg-[rgba(255,255,255,0.045)]"
+          >
+            <span className="glass glass--veil flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-transform duration-300 group-hover:scale-105">
+              <Sparkles size={15} color="var(--noor)" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[0.94rem] font-medium text-[var(--l-100)]">Call a teacher to the house</span>
+              <span className="mono mt-1 block text-[0.54rem] tracking-[0.14em] text-[var(--l-20)]">A PERSONAL INVITATION · THE STEWARD ANSWERS WITHIN A DAY</span>
+            </span>
+            <span className="shrink-0 text-[var(--l-20)] transition-colors group-hover:text-[var(--noor)]">→</span>
+          </button>
         </div>
       )}
 
@@ -203,6 +262,90 @@ export default function InstitutionScreen() {
           </div>
         </div>
       )}
+
+      {/* ---- the giving flow — honest, quiet, reversible ---------- */}
+      <Sheet
+        open={sustainOpen}
+        onClose={() => { setSustainOpen(false); setTier(null); }}
+        title={tier === "host" ? "Host an academy" : tier === "sponsor" ? "Sponsor a student" : "Monthly sadaqah"}
+      >
+        {tier === "host" ? (
+          <>
+            <p className="text-[0.92rem] leading-[1.85] text-[var(--l-60)]">
+              Your faculty receives its own rooms, rosters and records —
+              priced by cohort size, never by student. Noor drafts the
+              agreement; a human from the institute signs it.
+            </p>
+            <div className="mt-5 flex flex-col gap-2.5">
+              {[
+                { head: "A handful of students", note: "PRIVATE TUTOR · TIER ONE" },
+                { head: "A halaqah that grew", note: "STUDY CIRCLE · TIER TWO" },
+                { head: "A whole faculty, hosted", note: "ACADEMY · TIER THREE" },
+              ].map((r) => (
+                <div key={r.head} className="flex items-center gap-4 rounded-[var(--r-md)] px-5 py-4" style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[0.9rem] font-medium text-[var(--l-100)]">{r.head}</span>
+                    <span className="mono mt-1 block text-[0.54rem] tracking-[0.14em] text-[var(--l-20)]">{r.note}</span>
+                  </span>
+                  <span className="mono shrink-0 text-[0.56rem] tracking-[0.14em] text-[var(--noor)]">DISCUSSED, NOT CHARGED</span>
+                </div>
+              ))}
+            </div>
+            <button
+              onClick={() => { setSustainOpen(false); setTier(null); toast("The institute's steward will write to you within a day", "noor"); }}
+              className="mt-6 min-h-[52px] w-full rounded-full text-[0.88rem] font-medium text-black transition-all active:scale-[0.99]"
+              style={{ background: "var(--l-100)", boxShadow: "0 0 30px -8px rgba(239,230,209,0.55)" }}
+            >
+              Ask for a key
+            </button>
+          </>
+        ) : tier === "sponsor" ? (
+          <>
+            <p className="text-[0.92rem] leading-[1.85] text-[var(--l-60)]">
+              A year of study for one student — courses, live gatherings,
+              Noor's guidance and every certificate. The institute chooses
+              the student; your name travels only if you allow it.
+            </p>
+            <div className="mt-5 rounded-[var(--r-md)] px-5 py-4" style={{ boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.14)", background: "linear-gradient(180deg, rgba(239,230,209,0.05), transparent)" }}>
+              <p className="mono text-[0.56rem] tracking-[0.16em] text-[var(--l-40)]">ONE SEAT · ONE YEAR</p>
+              <p className="serif italic mt-2 text-[1.6rem] text-[var(--noor-deep)]">$240</p>
+              <p className="mono mt-1.5 text-[0.54rem] tracking-[0.14em] text-[var(--l-20)]">$20 A MONTH, GATHERED QUIETLY · CANCEL ANY TIME</p>
+            </div>
+            <button
+              onClick={() => { setSustainOpen(false); setTier(null); toast("A seat is yours to give — the institute will place it with care", "noor"); }}
+              className="mt-6 min-h-[52px] w-full rounded-full text-[0.88rem] font-medium text-black transition-all active:scale-[0.99]"
+              style={{ background: "var(--l-100)", boxShadow: "0 0 30px -8px rgba(239,230,209,0.55)" }}
+            >
+              Sponsor the seat
+            </button>
+          </>
+        ) : (
+          <>
+            <p className="text-[0.92rem] leading-[1.85] text-[var(--l-60)]">
+              Knowledge at IBAL is free; the lamps are not. Your sadaqah
+              keeps the servers, the scholars' stipends and the archive
+              open to every seeker.
+            </p>
+            <div className="mt-5 flex flex-wrap gap-2.5">
+              {["$10", "$25", "$50", "$120"].map((a) => (
+                <span key={a} className="mono flex min-h-[44px] items-center rounded-full border border-[var(--l-10)] px-4.5 text-[0.62rem] tracking-[0.12em] text-[var(--l-60)]">{a}</span>
+              ))}
+              <span className="mono flex min-h-[44px] items-center rounded-full border border-[rgba(239,230,209,0.4)] px-4.5 text-[0.62rem] tracking-[0.12em] text-[var(--noor)]">CUSTOM</span>
+            </div>
+            <button
+              onClick={() => { setSustainOpen(false); setTier(null); toast("Your sadaqah is received — may it meet you again as light", "noor"); }}
+              className="mt-6 min-h-[52px] w-full rounded-full text-[0.88rem] font-medium text-black transition-all active:scale-[0.99]"
+              style={{ background: "var(--l-100)", boxShadow: "0 0 30px -8px rgba(239,230,209,0.55)" }}
+            >
+              Give with a light heart
+            </button>
+          </>
+        )}
+      </Sheet>
+
+      {/* the two quiet doors of the house */}
+      <ShareCardSheet open={!!cardSpec} onClose={() => setCardSpec(null)} spec={cardSpec} />
+      <InviteSheet open={inviteOpen} onClose={() => setInviteOpen(false)} initialAudience="teacher" />
     </div>
   );
 }

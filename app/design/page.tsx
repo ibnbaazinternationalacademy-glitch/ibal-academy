@@ -9,6 +9,13 @@ import Typography from "@/components/sections/Typography";
 import MotionSystem from "@/components/sections/MotionSystem";
 import NoorPresence from "@/components/sections/NoorPresence";
 import ComponentsGallery from "@/components/sections/ComponentsGallery";
+import LumenLab from "@/components/sections/LumenLab";
+import LiveLab from "@/components/sections/LiveLab";
+import ShortsLab from "@/components/sections/ShortsLab";
+import OnboardingLab from "@/components/sections/OnboardingLab";
+import ChatLab from "@/components/sections/ChatLab";
+import GestureLab from "@/components/sections/GestureLab";
+import MediaLab from "@/components/sections/MediaLab";
 import Composition from "@/components/sections/Composition";
 import Closing from "@/components/sections/Closing";
 
@@ -38,6 +45,13 @@ export default function DesignPage() {
         <MotionSystem />
         <NoorPresence />
         <ComponentsGallery />
+        <LumenLab />
+        <LiveLab />
+        <ShortsLab />
+        <OnboardingLab />
+        <ChatLab />
+        <GestureLab />
+        <MediaLab />
         <Composition />
       </div>
       <Closing />

@@ -29,8 +29,11 @@ export default function QuranScreen() {
 
       <SearchBar placeholder="Search a sūrah, an āyah, a theme…" />
 
+      {/* on a desk: the plan rests on the right, the whole Book on the left */}
+      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-12">
+
       {/* continue reading / memorize */}
-      <section>
+      <section className="lg:order-2">
         <SectionTitle kicker="YOUR MEMORIZATION PLAN" title="Memorize" />
         <div className="flex flex-col gap-3.5">
           {MEMORIZE_PLAN.map((m, i) => (
@@ -58,14 +61,14 @@ export default function QuranScreen() {
       </section>
 
       {/* surah index — the whole Book, honestly shelved */}
-      <section>
+      <section className="lg:order-1">
         <SectionTitle
           kicker="THE CHAPTERS · 114"
           title="Read"
-          action={filter === "All" ? "Ready only" : "Show all"}
+          action={filter === "All" ? "Typeset only" : "Show all"}
           onAction={() => setFilter(filter === "All" ? "Ready" : "All")}
         />
-        <div className="grid gap-2.5 lg:grid-cols-2">
+        <div className="grid gap-2.5 sm:grid-cols-2">
           {list.map((s, i) => (
             <motion.button
               key={s.n}
@@ -73,7 +76,7 @@ export default function QuranScreen() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: Math.min(i * 0.015, 0.3), duration: DUR.glide, ease: EASE.rise }}
               onClick={() => go(`quran/surah/${s.n}`)}
-              className="group flex min-h-[64px] items-center gap-4 rounded-[var(--r-md)] px-5 py-4 text-left transition-colors duration-300 hover:bg-[rgba(255,255,255,0.045)] active:scale-[0.995]"
+              className="group flex min-h-[64px] min-w-0 items-center gap-4 rounded-[var(--r-md)] px-5 py-4 text-left transition-colors duration-300 hover:bg-[rgba(255,255,255,0.045)] active:scale-[0.995]"
               style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}
             >
               <span className="mono w-7 shrink-0 text-[0.66rem] text-[var(--l-20)]">{s.n}</span>
@@ -82,7 +85,7 @@ export default function QuranScreen() {
                   <span className="min-w-0 truncate">{s.name}</span>
                   {s.ready ? (
                     <span className="mono flex shrink-0 items-center gap-1.5 rounded-full border border-[rgba(157,184,162,0.4)] px-2.5 py-0.5 text-[0.5rem] tracking-[0.14em] text-[var(--ok)]">
-                      <Check size={9} /> TYPESet
+                      <Check size={9} /> TYPESET
                     </span>
                   ) : (
                     <span className="mono shrink-0 rounded-full border border-[var(--l-10)] px-2.5 py-0.5 text-[0.5rem] tracking-[0.14em] text-[var(--l-20)]">SOON</span>
@@ -99,6 +102,7 @@ export default function QuranScreen() {
           THREE SURAHS TYPESET IN FULL · RECITATION GUIDE · TAFSĪR ON EVERY ĀYAH · NOOR LISTENS TO YOUR HIFZ
         </p>
       </section>
+      </div>
     </div>
   );
 }

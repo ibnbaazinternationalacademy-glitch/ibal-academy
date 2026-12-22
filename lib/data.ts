@@ -243,10 +243,10 @@ export const HASHTAGS = [
 ];
 
 export const REELS = [
-  { id: "r1", author: "sa", caption: "Thirty seconds on the rhythm of review — why the night beats the morning.", tag: "ḤIFẓ · 0:32", likes: 1843, comments: 92 },
-  { id: "r2", author: "mk", caption: "One pattern, three meanings. The scale كَتَبَ · كِتَاب · كَاتِب in half a minute.", tag: "ARABIC · 0:28", likes: 2211, comments: 148 },
-  { id: "r3", author: "ya", caption: "The valley of Ṭāʾif, told from the stones' point of view.", tag: "SĪRAH · 0:41", likes: 3120, comments: 203 },
-  { id: "r4", author: "kn", caption: "What a single vowel correction in an old mushaf tells us about its copyist.", tag: "RESEARCH · 0:36", likes: 968, comments: 41 },
+  { id: "r1", author: "sa", caption: "Thirty seconds on the rhythm of review — why the night beats the morning.", tag: "ḤIFẓ · 0:32", likes: 1843, comments: 92, summary: ["Review before sleep anchors the day — the mind repeats it in the night.", "Ten fresh minutes beat forty tired ones; end while the heart is willing.", "Pair every new page with the page before it — chains, not islands."] },
+  { id: "r2", author: "mk", caption: "One pattern, three meanings. The scale كَتَبَ · كِتَاب · كَاتِب in half a minute.", tag: "ARABIC · 0:28", likes: 2211, comments: 148, summary: ["The verb carries the act, the noun its fruit, the participle its doer.", "One root, three rooms — recognise the shared letters and the meanings follow.", "Drill: take any root you know and build its three rooms aloud."] },
+  { id: "r3", author: "ya", caption: "The valley of Ṭāʾif, told from the stones' point of view.", tag: "SĪRAH · 0:41", likes: 3120, comments: 203, summary: ["The stones remember what the narrators soften — mercy entered a hostile valley.", "The angel of the mountains offered destruction; the Prophet ﷺ chose hope instead.", "Sometimes endurance, not victory, is the story's turning point."] },
+  { id: "r4", author: "kn", caption: "What a single vowel correction in an old mushaf tells us about its copyist.", tag: "RESEARCH · 0:36", likes: 968, comments: 41, summary: ["A corrected vowel is a reader's fingerprint — care made visible.", "Copyists marked doubt honestly; the tradition corrected out loud, not in hiding.", "Manuscripts are conversations across centuries, not silent objects."] },
 ];
 
 /* ---- live ---------------------------------------------------- */
@@ -264,11 +264,261 @@ export const LIVE: LiveSession[] = [
   { id: "lv4", title: "Sīrah Night: The Year of Sorrow", teacher: "ya", when: "Friday · 21:00", status: "later", registered: "312 registered", room: "Main Hall", note: "The tenth year of the Call, read slowly, with the sources in view." },
 ];
 
+/* ---- host platform: scheduled events, hands, session truth ---- */
+
+export type HostEvent = {
+  id: string;
+  title: string;
+  host: string; // person id
+  room: string;
+  when: string;         // display
+  startsIn: number;     // minutes until the door opens (for countdown)
+  audience: "everyone" | "institution" | "followers";
+  registered: number;
+  remindeds: number;
+  note: string;
+};
+
+export const HOST_EVENTS: HostEvent[] = [
+  { id: "he1", title: "Fiqh of Zakāh — Open Q&A", host: "kr", room: "Hall of Practice", when: "Tonight · 20:30", startsIn: 38, audience: "everyone", registered: 214, remindeds: 187, note: "Three real cases calculated together. Bring your own numbers." },
+  { id: "he2", title: "Tafsīr Circle: Sūrah al-Burūj", host: "ah", room: "Hall of Reflection", when: "Tomorrow · 18:00", startsIn: 1290, audience: "institution", registered: 96, remindeds: 74, note: "The sūrah of the burned sky-road — story, structure, and the oath that opens it." },
+  { id: "he3", title: "Sīrah Night: The Year of Sorrow", host: "ya", room: "Main Hall", when: "Friday · 21:00", startsIn: 5140, audience: "followers", registered: 312, remindeds: 205, note: "The tenth year of the Call, read slowly, with the sources in view." },
+];
+
+/* the raised hands, seen from the host's chair */
+export const HOST_HANDS = [
+  { id: "zm", n: "Zayd Mansour", note: "Wants to read his translation", min: 2 },
+  { id: "so", n: "Sara Ouahbi", note: "Question on the salam exchange", min: 1 },
+];
+
+/* what a session leaves behind — the honest numbers, kept once */
+export const SESSION_STATS = {
+  title: "Halaqah — Arabic Morphology",
+  duration: 46,
+  registered: 34,
+  attended: 29,
+  peak: 27,
+  avgMinutes: 38,
+  reactions: 214,
+  questions: 12,
+  polls: 1,
+  replaySaved: 19,
+  timeline: [12, 22, 26, 27, 25, 24, 22, 21], // concurrent, per 6-minute band
+  attendees: [
+    { id: "zm", n: "Zayd Mansour", min: 46, spoke: true },
+    { id: "so", n: "Sara Ouahbi", min: 44, spoke: false },
+    { id: "ya", n: "Yusuf Adeyemi", min: 41, spoke: true },
+    { id: "lt", n: "Lina Tahiri", min: 39, spoke: false },
+    { id: "od", n: "Omar Delić", min: 31, spoke: false },
+  ],
+};
+
 export const LIVE_CHAT = [
   { id: "c1", who: "zm", text: "Salaam — is the recording kept for the week?" },
   { id: "c2", who: "so", text: "Yes, replay appears within the hour. Chapters too." },
   { id: "c3", who: "ya", text: "The form VI example at 14:02 — could you repeat it?" },
   { id: "c4", who: "lt", text: "Noor pinned the scale to the class notes 🌓" },
+];
+
+/* ---- messaging ------------------------------------------------ */
+
+export type MsgKind =
+  | "text" | "voice" | "image" | "doc" | "sticker" | "system"
+  | "video" | "poll" | "quiz" | "summary" | "celebrate";
+
+export type PollOption = { id: string; label: string; votes: number };
+
+export type Msg = {
+  id: string;
+  who: string;            // person id | "me" | "noor"
+  kind: MsgKind;
+  text: string;           // caption / transcript
+  at: string;
+  dur?: number;           // voice seconds
+  summary?: string;       // Noor's summary of a voice note
+  doc?: { name: string; size: string };
+  video?: { label: string; dur: string; note: string };
+  poll?: { q: string; options: PollOption[]; myVote?: string | null; closed?: boolean };
+  quiz?: { q: string; options: string[]; answer: number; my?: number | null; note: string };
+  summaryOf?: string;     // what a Noor summary belongs to
+  points?: string[];      // the lines of a Noor summary
+  celebrate?: { icon: "sparkles" | "flame" | "moon" | "cap" | "users"; head: string; note: string };
+  reactions?: Partial<Record<"loved" | "amin" | "beneficial" | "beautiful", number>>;
+  replyTo?: { who: string; text: string };
+  receipt?: "sent" | "delivered" | "read";
+  mentions?: string[];
+  pinned?: boolean;
+  stickerAr?: string;     // the word a sticker carries
+};
+
+export type Conversation = {
+  id: string;
+  kind: "dm" | "group" | "classroom" | "institution" | "live";
+  title: string;
+  ar?: string;
+  who?: string;           // person id (dm)
+  members?: number;
+  online?: boolean;
+  muted?: boolean;
+  unread?: number;
+  preview: string;
+  at: string;
+  typing?: string;
+  archived?: boolean;
+  live?: { room: string; audience: number };
+  messages: Msg[];
+};
+
+export const STICKERS = [
+  { id: "salam", ar: "السَّلَامُ عَلَيْكُم", note: "PEACE BE UPON YOU" },
+  { id: "mashallah", ar: "مَا شَاءَ اللَّه", note: "GOD HAS WILLED IT" },
+  { id: "barak", ar: "بَارَكَ اللَّهُ فِيك", note: "MAY GOD BLESS YOU" },
+  { id: "jazak", ar: "جَزَاكَ اللَّهُ خَيْرًا", note: "MAY GOD REWARD YOU" },
+  { id: "alhamd", ar: "الحَمْدُ لِلَّه", note: "ALL PRAISE IS GOD'S" },
+  { id: "amin", ar: "آمِين", note: "AMĪN" },
+];
+
+/* ---- invitation — the growth loop spoken in the house voice --- */
+
+export type InviteAudience = { id: string; label: string; note: string; seed: string };
+
+export const INVITE_AUDIENCES: InviteAudience[] = [
+  {
+    id: "friend", label: "A friend", note: "Someone who learns beside you",
+    seed: "I have been studying Qurʾān and Arabic on IBAL — small cohorts, real teachers, and a quiet companion called Noor. Come learn beside me:",
+  },
+  {
+    id: "classmate", label: "A classmate", note: "Your circle grows when they join",
+    seed: "Our circle is missing your voice. IBAL keeps our notes, our halaqahs and our streaks in one light:",
+  },
+  {
+    id: "teacher", label: "A teacher", note: "A class that deserves more hearts",
+    seed: "Your teaching deserves a room that never forgets a student. IBAL hosts your classroom, your rosters and your recordings — priced by cohort, never by student:",
+  },
+  {
+    id: "institution", label: "An institution", note: "A whole academy, hosted in light",
+    seed: "Your institute could live on IBAL — courses, cohorts, certificates, and an archive that outlives us all. The steward answers within a day:",
+  },
+];
+
+/* ---- the laboratory bench — every message kind in one room,
+       shown in the design lab so nothing reaches production
+       before it has been held and turned over ------------------- */
+
+export const LAB_CONVO: Conversation = {
+  id: "c-lab", kind: "group", title: "The Laboratory Bench", members: 9,
+  preview: "Every kind of message, on one bench", at: "now",
+  messages: [
+    { id: "lb1", who: "mk", kind: "text", text: "The bench holds every kind of speech we ship — try each one before it meets a real room.", at: "10:00" },
+    { id: "lb2", who: "noor", kind: "summary", text: "", at: "10:02", summaryOf: "How to read this bench", points: [
+      "Polls gather the room's voice; quizzes teach in place",
+      "Voice notes carry speed, seeking and kept highlights",
+      "Celebrations are light answers to real progress",
+    ] },
+    { id: "lb3", who: "me", kind: "poll", text: "", at: "10:04", poll: { q: "Which message kind feels most alive?", options: [
+      { id: "voice", label: "The voice note", votes: 5 },
+      { id: "quiz", label: "The quiz", votes: 3 },
+      { id: "celebrate", label: "The celebration", votes: 8 },
+    ] } },
+    { id: "lb4", who: "od", kind: "quiz", text: "", at: "10:06", quiz: { q: "A celebration should feel…", options: ["Like a slot machine", "Like a held breath of light", "Like an alarm"], answer: 1, note: "Premium, never noisy — one moment, one language: rising sparks and an offer to keep the moment as a card." } },
+    { id: "lb5", who: "noor", kind: "celebrate", text: "", at: "10:08", celebrate: { icon: "cap", head: "First live class hosted", note: "THE ROOM WAS FULL · THE WORDS ARE KEPT" } },
+    { id: "lb6", who: "sa", kind: "video", text: "A clip from the halaqah — the Form VI moment.", at: "10:10", video: { label: "Halaqah — the mutual form", dur: "2:24", note: "FROM LAST NIGHT'S ROOM" } },
+    { id: "lb7", who: "lt", kind: "voice", dur: 14, text: "Bench note: the waveform seeks, the speed bends time, the highlight stays.", summary: "Voice notes answer at any speed, seek to any breath, and keep highlights where Noor can find them.", at: "10:12" },
+  ],
+};
+
+export const CONVERSATIONS: Conversation[] = [
+  {
+    id: "c-mk", kind: "dm", title: "Maryam Khalil", who: "mk", online: true, unread: 2,
+    preview: "The mutual form finally makes sense — shukran!", at: "14:12", typing: "Maryam",
+    messages: [
+      { id: "m1", who: "mk", kind: "text", text: "Salaam Yusuf — did the Form VI example land?", at: "13:58" },
+      { id: "m2", who: "me", kind: "text", text: "Almost. The تَفَاعَلَ scale still slips when I recite fast.", at: "14:00", receipt: "read" },
+      { id: "m3", who: "mk", kind: "voice", dur: 23, text: "It slips because the ʿayn carries the rhythm — try slowing the middle radical. I recorded the pattern slowly:", summary: "Slowing the middle radical keeps the ʿayn's rhythm; practise with the Form VI drill at half speed, then full.", at: "14:03" },
+      { id: "m4", who: "mk", kind: "doc", doc: { name: "Form VI drill — slow recitation.pdf", size: "1.2 MB" }, text: "", at: "14:04" },
+      { id: "m5", who: "me", kind: "text", text: "This is exactly what I needed. Jazākallāhu khayran.", at: "14:06", reactions: { loved: 1 }, receipt: "read" },
+      { id: "m6", who: "mk", kind: "sticker", stickerAr: "جَزَاكَ اللَّهُ خَيْرًا", text: "", at: "14:07" },
+      { id: "m7", who: "mk", kind: "text", text: "The mutual form finally makes sense — shukran for studying with me!", at: "14:12", mentions: ["Yusuf"] },
+    ],
+  },
+  {
+    id: "c-g1", kind: "group", title: "Morphology Circle", ar: "حلقة الصرف", members: 14, online: true,
+    preview: "Poll: when does the revision halaqah gather?", at: "14:05",
+    messages: [
+      { id: "g1", who: "mk", kind: "system", text: "Maryam pinned the scale تَفَاعَلَ to this circle", at: "12:10" },
+      { id: "g2", who: "od", kind: "text", text: "I found three more examples in Sūrah Yā-Sīn — posting after ʿasr.", at: "13:40" },
+      { id: "g3", who: "me", kind: "text", text: "Beautiful — add them to the shared deck?", at: "13:42", receipt: "read" },
+      { id: "g4", who: "od", kind: "text", text: "Done. Page four, under the water verse.", at: "13:44", reactions: { amin: 2, beneficial: 3 } },
+      { id: "g5", who: "noor", kind: "celebrate", text: "", at: "14:02", celebrate: { icon: "sparkles", head: "Maryam completed Sūrah al-Mulk", note: "FIVE ĀYĀT KEPT · THE CIRCLE'S TWELFTH NIGHT" } },
+      { id: "g6", who: "mk", kind: "poll", text: "", at: "14:05", poll: { q: "When does the revision halaqah gather?", options: [
+        { id: "fajr", label: "After fajr", votes: 4 },
+        { id: "asr", label: "After ʿasr", votes: 3 },
+        { id: "maghrib", label: "After maghrib", votes: 6 },
+      ] } },
+    ],
+  },
+  {
+    id: "c-cl", kind: "classroom", title: "Arabic Morphology — Cohort 3", members: 34, muted: true,
+    preview: "Ahmed Nur joined Cohort 3 — welcomed by the room", at: "14:01",
+    messages: [
+      { id: "cl1", who: "mk", kind: "text", text: "Tonight's halaqah opens at 20:00 — bring the drill sheet and one question of your own.", at: "11:02", pinned: true, reactions: { beneficial: 8 } },
+      { id: "cl2", who: "zm", kind: "text", text: "Will the recording be up before Friday's quiz?", at: "11:20" },
+      { id: "cl3", who: "mk", kind: "quiz", text: "", at: "12:04", quiz: { q: "In Form VI, the doer carries which vowel?", options: ["Fatḥa on the first radical", "Ḍamma on the ʿayn", "Kasra on the lām", "Sukūn throughout"], answer: 1, note: "Form VI places the ḍamma on the ʿayn — the same slot where Form III set its fatḥa. The middle radical is the engine." } },
+      { id: "cl4", who: "noor", kind: "summary", text: "", at: "13:30", summaryOf: "Last night's halaqah · 46 minutes", points: [
+        "The mutual meaning of تَفَاعَلَ — two hands, one work",
+        "The ʿayn carries the rhythm; slow the middle radical",
+        "Drill sheet page four: the water verse set",
+      ] },
+      { id: "cl5", who: "noor", kind: "celebrate", text: "", at: "14:01", celebrate: { icon: "users", head: "Ahmed Nur joined Cohort 3", note: "34 NOW WALK TOGETHER · WELCOMED BY THE ROOM" } },
+    ],
+  },
+  {
+    id: "c-inst", kind: "institution", title: "Bayt al-ʿUlūm — Announcements", members: 412,
+    preview: "Dean's office: Semester registration closes Thursday", at: "09:30",
+    messages: [
+      { id: "i1", who: "kn", kind: "text", text: "Semester registration closes Thursday at maghrib. Late joins wait for the spring cohort.", at: "09:30", pinned: true },
+      { id: "i2", who: "me", kind: "text", text: "Registered — alhamdulillah.", at: "09:41", receipt: "read" },
+    ],
+  },
+  {
+    id: "c-live", kind: "live", title: "Halaqah — Arabic Morphology", live: { room: "Hall of Letters", audience: 34 },
+    preview: "Twelve nights — the circle's streak holds", at: "now",
+    messages: [
+      { id: "l1", who: "zm", kind: "text", text: "Salaam — is the recording kept for the week?", at: "14:04" },
+      { id: "l2", who: "noor", kind: "text", text: "I have kept the تَفَاعَلَ example at 14:02 in the key points.", at: "14:08" },
+      { id: "l3", who: "noor", kind: "summary", text: "", at: "14:09", summaryOf: "The room's key points · 14:02 onward", points: [
+        "The تَفَاعَلَ example — kept at 14:02",
+        "Thursday's quiz covers Forms V and VI",
+        "The recording stays until next Thursday",
+      ] },
+      { id: "l4", who: "noor", kind: "celebrate", text: "", at: "14:10", celebrate: { icon: "flame", head: "Twelve nights — the circle's streak", note: "NO ONE BROKE THE CHAIN THIS WEEK" } },
+    ],
+  },
+  {
+    id: "c-sa", kind: "dm", title: "Sumayyah Aziz", who: "sa", online: false, unread: 0,
+    preview: "Sumayyah finished Juzʾ ʿAmma review — the chain holds", at: "TUE",
+    messages: [
+      { id: "s1", who: "me", kind: "text", text: "The review chain is set — ten pages a day, partnered pages first.", at: "MON", receipt: "read" },
+      { id: "s2", who: "sa", kind: "voice", dur: 31, text: "Perfect. I will recite my ten after fajr and leave you a voice note each morning.", summary: "A daily chain: her ten pages after fajr, one voice note each morning, partnered pages first.", at: "TUE" },
+      { id: "s3", who: "sa", kind: "video", text: "The margin note, on camera — pause at 0:40 for the chain mark.", at: "TUE", video: { label: "Juzʾ ʿAmma — page 582", dur: "1:12", note: "FROM THIS MORNING'S RECITATION" } },
+      { id: "s4", who: "noor", kind: "celebrate", text: "", at: "TUE", celebrate: { icon: "moon", head: "Sumayyah finished Juzʾ ʿAmma review", note: "PARTNERED PAGES FIRST · THE CHAIN HOLDS" } },
+    ],
+  },
+  {
+    id: "c-ah", kind: "dm", title: "Abdulrahman Haddad", who: "ah", online: true, muted: true,
+    preview: "Sticker · آمين", at: "MON",
+    messages: [
+      { id: "a1", who: "me", kind: "image", text: "The margin note we discussed — Sūrah al-Burūj, āyah 9.", at: "SUN", receipt: "read" },
+      { id: "a2", who: "ah", kind: "sticker", stickerAr: "آمِين", text: "", at: "MON" },
+    ],
+  },
+  {
+    id: "c-lt", kind: "dm", title: "Lina Tahiri", who: "lt", online: false, archived: true,
+    preview: "You: See you after the reading room", at: "FRI",
+    messages: [
+      { id: "lt1", who: "me", kind: "text", text: "See you after the reading room — bring the short text.", at: "FRI", receipt: "read" },
+    ],
+  },
 ];
 
 /* ---- groups -------------------------------------------------- */
