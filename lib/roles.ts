@@ -173,6 +173,7 @@ export const RAIL: Record<Role, RailGroup[]> = {
       { route: "live", icon: "Radio", label: "Live" },
       { route: "classroom", icon: "GraduationCap", label: "Classroom" },
       { route: "groups", icon: "UsersRound", label: "Groups" },
+      { route: "seminar", icon: "Sparkles", label: "Seminar" },
     ]},
     { label: "Community", items: [
       { route: "social", icon: "Users", label: "Circle" },
@@ -191,6 +192,7 @@ export const RAIL: Record<Role, RailGroup[]> = {
     { label: "Gather", items: [
       { route: "live", icon: "Radio", label: "Live" },
       { route: "groups", icon: "UsersRound", label: "Groups" },
+      { route: "seminar", icon: "Sparkles", label: "Seminar" },
     ]},
     { label: "Community", items: [
       { route: "social", icon: "Users", label: "Circle" },

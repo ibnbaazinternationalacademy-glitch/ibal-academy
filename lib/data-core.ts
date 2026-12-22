@@ -511,6 +511,48 @@ export const ARABIC_LEVELS = [
   { id: "fluent", label: "Fluent", note: "Give me the classical texts" },
 ];
 
+
+export type SeminarSpeaker = { id: string; role: string; topic: string };
+export type SeminarSlot = { at: string; title: string; note: string; live?: boolean };
+
+export const SEMINAR: {
+  title: string;
+  titleAr: string;
+  tagline: string;
+  startsAt: number;          // real epoch — the countdown tells the truth
+  dateLabel: string;
+  timeLabel: string;
+  seatsExpected: number;
+  institutions: string;
+  languages: string;
+  speakers: SeminarSpeaker[];
+  schedule: SeminarSlot[];
+  footer: string;
+} = {
+  title: "The Light of Understanding",
+  titleAr: "نُورُ الفَهْم",
+  tagline: "One evening, three teachers, one room. The seminar opens IBAL to everyone: a live halaqah on understanding the Qurʾān, a walk through the platform's rooms, and a seat held for every hand that arrives.",
+  startsAt: Date.now() + 4 * 86400000 + 5 * 3600000, // four days out, evening
+  dateLabel: "Saturday evening",
+  timeLabel: "19:00 — 21:00 · your local hour",
+  seatsExpected: 1200,
+  institutions: "14",
+  languages: "3",
+  speakers: [
+    { id: "mk", role: "Teacher of tafsīr", topic: "Reading al-Mulk as a nightly companion — what the sūrah asks of its reader." },
+    { id: "kr", role: "Institution founder", topic: "Why institutions are moving their circles online — and what must not be lost." },
+    { id: "od", role: "Teacher of Arabic", topic: "The morphology of light: three roots every learner keeps for life." },
+  ],
+  schedule: [
+    { at: "19:00", title: "Opening — the platform's covenant", note: "Why IBAL exists · 10 min" },
+    { at: "19:10", title: "Halaqah — al-Mulk, verse by verse", note: "The teaching hour · live", live: true },
+    { at: "20:00", title: "The rooms of the house — a live walk", note: "Learn, Qurʾān, live, circles · live", live: true },
+    { at: "20:40", title: "Questions from the room", note: "The floor opens · live", live: true },
+    { at: "21:00", title: "Closing duʿāʾ", note: "The gathering closes, the learning stays" },
+  ],
+  footer: "IBAL · نورٌ عَلَىٰ نُورٍ · THE SEMINAR IS OPEN TO EVERYONE",
+};
+
 export function greetingFor(h: number): string {
   if (h < 5) return "A quiet night";
   if (h < 12) return "Good morning";

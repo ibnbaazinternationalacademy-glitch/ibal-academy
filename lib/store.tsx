@@ -141,7 +141,7 @@ const LINEAGE: Record<string, string | null> = {
   classroom: "home", library: "home", "library/reader": "library",
   "quran/surah": "quran", profile: "home", "profile/settings": "profile",
   institution: "home", messages: null, "messages/thread": "messages",
-  ops: null, tools: null, invite: null,
+  ops: null, tools: null, invite: null, seminar: null,
 };
 
 const ROOTS = ["home", "social", "learn", "quran"];
