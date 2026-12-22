@@ -130,7 +130,7 @@ export default function LiveNotes({
                 <button
                   onClick={() => setItems((ns) => ns.filter((x) => x.id !== n.id))}
                   aria-label="Remove note"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--l-20)] opacity-0 transition-all hover:bg-[rgba(255,255,255,0.05)] hover:text-[var(--l-60)] group-hover:opacity-100 max-lg:opacity-100"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--l-20)] opacity-0 transition-all hover:bg-[rgba(255,255,255,0.05)] hover:text-[var(--l-60)] group-hover:opacity-100! max-lg:opacity-100!"
                 >
                   <X size={12} />
                 </button>

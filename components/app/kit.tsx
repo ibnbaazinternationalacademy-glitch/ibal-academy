@@ -700,7 +700,7 @@ export function NoorHint({ text, onClick }: { text: string; onClick?: () => void
     >
       <NoorDot size={9} />
       <span className="flex-1 text-[0.86rem] leading-[1.6] text-[var(--l-80)]">{text}</span>
-      <Sparkles size={13} color="var(--noor)" className="shrink-0 opacity-60 transition-opacity group-hover:opacity-100" />
+      <Sparkles size={13} color="var(--noor)" className="shrink-0 opacity-60 transition-opacity group-hover:opacity-100!" />
     </button>
   );
 }

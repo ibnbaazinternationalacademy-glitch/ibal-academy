@@ -172,7 +172,7 @@ export function ChatList({
             </button>
             </SwipeableRow>
             {/* row actions — quiet verbs, honest consequences */}
-            <div className="mt-1 flex items-center justify-end gap-1 px-3 opacity-0 transition-opacity duration-300 focus-within:opacity-100 group-hover:opacity-100 max-lg:pointer-events-none">
+            <div className="mt-1 flex items-center justify-end gap-1 px-3 opacity-0 transition-opacity duration-300 focus-within:opacity-100! group-hover:opacity-100! max-lg:pointer-events-none">
               <button
                 onClick={() => { setMuted((m) => ({ ...m, [c.id]: !m[c.id] })); say(muted[c.id] ? `${c.title} may speak again` : `${c.title} silenced — unmute anytime`); }}
                 className="mono flex min-h-[36px] items-center gap-1.5 rounded-full px-3 text-[0.5rem] tracking-[0.12em] text-[var(--l-20)] transition-colors hover:text-[var(--l-80)]"
@@ -1007,7 +1007,7 @@ export function MessageBubble({
       <button
         onClick={onActions}
         aria-label="Message actions — react, reply, forward, pin, copy"
-        className="mb-5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--l-20)] opacity-0 transition-all hover:bg-[rgba(255,255,255,0.07)] hover:text-[var(--l-80)] focus:opacity-100 max-lg:opacity-100"
+        className="mb-5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--l-20)] opacity-0 transition-all hover:bg-[rgba(255,255,255,0.07)] hover:text-[var(--l-80)] focus:opacity-100! max-lg:opacity-100!"
       >
         <Smile size={13} />
       </button>

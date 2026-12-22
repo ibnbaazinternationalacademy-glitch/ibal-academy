@@ -48,7 +48,7 @@ export default function AttendancePanel({ stats = SESSION_STATS }: { stats?: Ses
                   boxShadow: i === peakBand ? "0 0 18px -4px rgba(239,230,209,0.5)" : "none",
                 }}
               />
-              <span className="mono absolute -top-5 left-1/2 -translate-x-1/2 text-[0.5rem] text-[var(--l-20)] opacity-0 transition-opacity group-hover:opacity-100">{v}</span>
+              <span className="mono absolute -top-5 left-1/2 -translate-x-1/2 text-[0.5rem] text-[var(--l-20)] opacity-0 transition-opacity group-hover:opacity-100!">{v}</span>
             </div>
           ))}
         </div>

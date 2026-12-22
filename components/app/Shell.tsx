@@ -194,7 +194,7 @@ export default function Shell() {
       {/* ---- desktop rail — grouped by intention; it folds to its
              icons and the icons keep their names as tooltips ----- */}
       <motion.nav
-        className={`fixed inset-y-0 left-0 z-40 hidden flex-col overflow-hidden px-3 py-6 lg:flex ${focus ? "lg:!hidden" : ""}`}
+        className={`fixed inset-y-0 left-0 z-40 hidden flex-col px-3 py-6 lg:flex ${settling ? "overflow-hidden" : "overflow-visible"} ${focus ? "lg:!hidden" : ""}`}
         style={{ width: collapsed ? RAIL_W_NARROW : RAIL_W }}
         animate={{ width: collapsed ? RAIL_W_NARROW : RAIL_W }}
         transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
@@ -253,7 +253,7 @@ export default function Shell() {
                       {collapsed && (
                         <span
                           role="tooltip"
-                          className="glass glass--veil pointer-events-none !absolute left-[calc(100%+14px)] top-1/2 z-50 -translate-y-1/2 whitespace-nowrap rounded-full px-3.5 py-2 text-[0.74rem] font-medium text-[var(--l-80)] opacity-0 shadow-[0_8px_30px_-8px_rgba(0,0,0,0.9)] transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100"
+                          className="glass glass--veil pointer-events-none !absolute left-[calc(100%+14px)] top-1/2 z-50 -translate-y-1/2 whitespace-nowrap rounded-full px-3.5 py-2 text-[0.74rem] font-medium text-[var(--l-80)] opacity-0 shadow-[0_8px_30px_-8px_rgba(0,0,0,0.9)] transition-opacity duration-200 group-hover:opacity-100! group-focus-visible:opacity-100!"
                           style={{ transitionDelay: "220ms" }}
                         >
                           {it.label}
@@ -284,7 +284,7 @@ export default function Shell() {
               <Avatar initials={user?.initials ?? "—"} size={26} />
             </span>
             {!collapsed && <span className="min-w-0 flex-1 truncate text-left text-[0.84rem] font-medium text-[var(--l-60)] transition-colors group-hover:text-[var(--l-100)]">{user?.name ?? "Account"}</span>}
-            {!collapsed && <Settings size={13} strokeWidth={1.6} color="var(--l-20)" className="shrink-0 opacity-0 transition-opacity group-hover:opacity-100" />}
+            {!collapsed && <Settings size={13} strokeWidth={1.6} color="var(--l-20)" className="shrink-0 opacity-0 transition-opacity group-hover:opacity-100!" />}
           </button>
         </div>
       </motion.nav>

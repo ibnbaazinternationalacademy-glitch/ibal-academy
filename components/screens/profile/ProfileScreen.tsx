@@ -246,7 +246,7 @@ export default function ProfileScreen() {
                 <button
                   onClick={() => setCardSpec({ id: `ach-${a.id}`, eyebrow: "AN ACHIEVEMENT KEPT", title: a.label, sub: a.note.charAt(0).toUpperCase() + a.note.slice(1) + " — counted by the record, not the mood.", statLabel: "IBAL · KEPT IN LIGHT" })}
                   aria-label={`Make a share card for ${a.label}`}
-                  className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full text-[var(--l-20)] opacity-0 transition-all hover:bg-[rgba(255,255,255,0.07)] hover:text-[var(--noor)] focus-visible:opacity-100 group-hover:opacity-100 max-lg:opacity-100"
+                  className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full text-[var(--l-20)] opacity-0 transition-all hover:bg-[rgba(255,255,255,0.07)] hover:text-[var(--noor)] focus-visible:opacity-100! group-hover:opacity-100! max-lg:opacity-100!"
                 >
                   <Share2 size={11} />
                 </button>
