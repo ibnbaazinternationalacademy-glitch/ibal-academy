@@ -6,9 +6,9 @@ import {
   Activity, AlertTriangle, Ban, Building2, CheckCircle2, Gauge, Layers, Megaphone, Pause, Search, Server, ShieldAlert, ShieldCheck, Snowflake, Trash2, Undo2, Users,
 } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
-import { useIBAL } from "@/lib/store";
-import { AUDIT_SEED, FLAG_LABELS, MOD_QUEUE, PLATFORM_HEALTH, PLATFORM_INSTITUTIONS, PLATFORM_METRICS_7D, PLATFORM_USERS, SECURITY_SIGNALS, type ModReport, type PlatformUser } from "@/lib/data";
-import { can } from "@/lib/roles";
+import { useIBAL, type Application } from "@/lib/store";
+import { FLAG_LABELS, MOD_QUEUE, PLATFORM_HEALTH, PLATFORM_INSTITUTIONS, PLATFORM_METRICS_7D, PLATFORM_USERS, SECURITY_SIGNALS, type ModReport, type PlatformUser } from "@/lib/data";
+import { can, APPLICATION_REVIEW_CAP } from "@/lib/roles";
 import { Avatar, Chip } from "@/components/ui/controls";
 import { EmptyState, LightBar, SectionTitle, Sheet, StatNum, Tabs } from "@/components/app/kit";
 
@@ -31,9 +31,9 @@ import { EmptyState, LightBar, SectionTitle, Sheet, StatNum, Tabs } from "@/comp
 
 type SecuritySignal = (typeof SECURITY_SIGNALS)[number];
 
-type Tab = "overview" | "users" | "institutions" | "moderation" | "flags" | "broadcast" | "security" | "audit";
+type Tab = "overview" | "users" | "institutions" | "applications" | "moderation" | "flags" | "broadcast" | "security" | "audit";
 
-const TAB_LABELS = ["Overview", "Users", "Institutions", "Moderation", "Flags", "Broadcast", "Security", "Audit"];
+const TAB_LABELS = ["Overview", "Users", "Institutions", "Applications", "Moderation", "Flags", "Broadcast", "Security", "Audit"];
 
 const STATUS_TONE: Record<PlatformUser["status"], string> = {
   active: "var(--noor-deep)",
@@ -54,19 +54,24 @@ const USER_ACTIONS = [
 type UserAction = (typeof USER_ACTIONS)[number]["id"];
 
 export default function OpsScreen({ initialTab = "overview" }: { initialTab?: Tab }) {
-  const { user, toast, audit, flags, setFlag, auditLog, pushNotif } = useIBAL();
-  const role = user?.role ?? "admin";
+  const { user, toast, audit, flags, setFlag, auditLog, pushNotif, applications, reviewApplication } = useIBAL();
+  /* least privilege — an unknown hand is a student, never an operator */
+  const role = user?.role ?? "student";
 
   const allowedTabs = useMemo(() => {
     const t: Tab[] = [];
     if (can(role, "platform.analytics") || can(role, "platform.health")) t.push("overview");
-    if (can(role, "platform.users")) t.push("users", "institutions", "security");
+    if (can(role, "platform.users")) t.push("users", "institutions", "applications", "security");
     if (can(role, "moderation.view")) t.push("moderation");
     if (can(role, "platform.flags")) t.push("flags");
     if (can(role, "platform.broadcast")) t.push("broadcast");
     if (can(role, "platform.audit")) t.push("audit");
-    return t.length ? t : (["moderation"] as Tab[]);
+    return t; // deny by default — no capability, no room
   }, [role]);
+
+  /* the route guard has already checked the room; this re-checks the panels.
+     A hand with no capability sees an honest locked door, never a back door. */
+  const locked = allowedTabs.length === 0;
 
   const first = allowedTabs.includes(initialTab as Tab) ? (initialTab as Tab) : allowedTabs[0];
   const [tab, setTab] = useState<Tab>(first);
@@ -76,12 +81,15 @@ export default function OpsScreen({ initialTab = "overview" }: { initialTab?: Ta
 
   /* ---- confirmations — nothing serious acts on one click ---- */
   const [confirm, setConfirm] = useState<{
-    kind: "user" | "mod" | "institution";
+    kind: "user" | "mod" | "institution" | "application" | "broadcast";
     id: string;
     title: string;
     action: string;
     detail: string;
     requireText?: string;
+    cap?: string; // the capability this act demands — re-checked at execution
+    payload?: Application;
+    note?: string;
   } | null>(null);
   const [confirmText, setConfirmText] = useState("");
 
@@ -89,6 +97,14 @@ export default function OpsScreen({ initialTab = "overview" }: { initialTab?: Ta
 
   const runConfirm = () => {
     if (!confirm) return;
+    /* capability re-checked at the moment of execution — the same law
+       the database enforces. The UI grants nothing on its own. */
+    if (confirm.cap && !can(role, confirm.cap as Parameters<typeof can>[1])) {
+      audit("access denied", `${confirm.action} — ${confirm.id}`);
+      toast("The record refused this hand — capability missing", "ok");
+      closeConfirm();
+      return;
+    }
     if (confirm.requireText && confirmText.trim().toUpperCase() !== confirm.requireText) {
       toast("Type the exact word to confirm", "ok");
       return;
@@ -99,13 +115,16 @@ export default function OpsScreen({ initialTab = "overview" }: { initialTab?: Ta
         const next: Record<string, PlatformUser["status"]> = {
           freeze: "frozen", suspend: "suspended", ban: "banned", restore: "active", delete: "banned",
         };
+        const honestDetail = confirm.action === "delete"
+          ? "account closed — content purge scheduled per retention policy"
+          : confirm.detail;
         setUsers((us) => us.map((u) => (u.id === confirm.id ? { ...u, status: next[confirm.action] } : u)));
-        audit(`account ${confirm.action}`, target.name, confirm.detail);
+        audit(`account ${confirm.action}`, target.name, honestDetail);
         toast(`Recorded — ${target.name}: ${confirm.action}. The audit trail holds it.`, "noor");
         pushNotif({
           category: "moderation", priority: "high", kind: "flag",
           title: `Account ${confirm.action} — ${target.name}`,
-          body: confirm.detail,
+          body: honestDetail,
           time: "NOW", link: "ops",
         });
       }
@@ -122,6 +141,19 @@ export default function OpsScreen({ initialTab = "overview" }: { initialTab?: Ta
         audit("institution verified", inst.name, confirm.detail);
         toast(`Recorded — ${inst.name} now carries the verified light.`, "noor");
       }
+    } else if (confirm.kind === "application" && confirm.payload) {
+      const ok = reviewApplication(confirm.payload.id, confirm.action === "approve" ? "approved" : "declined", confirm.note);
+      if (ok) {
+        toast(confirm.action === "approve"
+          ? `Recorded — ${confirm.payload.userName} enters as ${confirm.payload.kind === "institution" ? "an institution owner" : confirm.payload.kind}. The bell and the audit carry it.`
+          : `Recorded — the application returns with your note. The audit carries it.`, "noor");
+      } else {
+        toast("The review refused this hand", "ok");
+      }
+    } else if (confirm.kind === "broadcast") {
+      pushNotif({ category: "system", priority: "high", kind: "system", title: "Platform announcement", body: confirm.note ?? "", time: "NOW", link: "home" });
+      audit("broadcast", confirm.id, (confirm.note ?? "").slice(0, 80));
+      toast("The announcement is recorded — it travels with the platform's voice", "noor");
     }
     closeConfirm();
   };
@@ -131,6 +163,17 @@ export default function OpsScreen({ initialTab = "overview" }: { initialTab?: Ta
 
   return (
     <div className="flex flex-col gap-9 pt-1">
+      {locked ? (
+        <div className="flex flex-col items-center justify-center gap-6 py-24 text-center">
+          <ShieldAlert size={28} strokeWidth={1.4} color="var(--live)" />
+          <h1 className="serif text-[length:var(--t-h2)] text-[var(--l-100)]">This room is locked</h1>
+          <p className="max-w-[44ch] text-[0.9rem] leading-[1.8] text-[var(--l-40)]">
+            Operations is the platform's control room — it opens only to hands carrying platform authority. If you believe this is your room, the platform must first grant it.
+          </p>
+          <span className="mono text-[0.56rem] tracking-[0.16em] text-[var(--l-20)]">ACCESS DENIED · THE ATTEMPT IS LOGGED</span>
+        </div>
+      ) : (
+      <>
       <div className="flex flex-wrap items-end justify-between gap-5">
         <div>
           <span className="kicker">{role === "moderator" ? "THE QUIET WATCH" : "PLATFORM CONTROL"}</span>
@@ -159,27 +202,36 @@ export default function OpsScreen({ initialTab = "overview" }: { initialTab?: Ta
         >
           {tab === "overview" && <Overview maxMetric={maxMetric} />}
           {tab === "users" && <UsersPanel users={users} query={query} setQuery={setQuery} onAct={(u, a) => setConfirm({
-            kind: "user", id: u.id, action: a,
+            kind: "user", id: u.id, action: a, cap: "platform.users",
             title: `${a.charAt(0).toUpperCase() + a.slice(1)} — ${u.name}`,
             detail: `${a} on ${u.name} (${u.email})`,
             requireText: a === "ban" || a === "delete" ? u.name.split(" ")[0].toUpperCase() : undefined,
           })} />}
           {tab === "institutions" && <InstitutionsPanel onVerify={(inst) => setConfirm({
-            kind: "institution", id: inst.id, action: "verify",
+            kind: "institution", id: inst.id, action: "verify", cap: "platform.users",
             title: `Verify — ${inst.name}`,
             detail: `Verify institution ${inst.name}; documents reviewed`,
           })} />}
+          {tab === "applications" && <ApplicationsPanel applications={applications} onReview={(app, decision) => setConfirm({
+            kind: "application", id: app.id, action: decision, payload: app, cap: APPLICATION_REVIEW_CAP,
+            title: `${decision === "approve" ? "Approve" : "Return"} — ${app.userName}`,
+            detail: decision === "approve"
+              ? `${app.userName} enters as ${app.kind === "institution" ? `an institution owner${app.institutionName ? ` — ${app.institutionName}` : ""}` : `a ${app.kind}`}. The role is granted by the platform, recorded in the audit.`
+              : `The application returns to ${app.userName} with your note. The record keeps both.`,
+            requireText: decision === "approve" ? "APPROVE" : undefined,
+          })} />}
           {tab === "moderation" && <ModerationPanel queue={queue} onAct={(r, a) => setConfirm({
-            kind: "mod", id: r.id, action: a,
+            kind: "mod", id: r.id, action: a, cap: "moderation.act",
             title: `${a === "resolve" ? "Resolve" : "Escalate"} — ${r.what}`,
             detail: `${a} report ${r.id}: ${r.what} (against ${r.against})`,
           })} />}
           {tab === "flags" && <FlagsPanel flags={flags} onToggle={(k, v) => { setFlag(k, v); audit("feature flag", `${k} → ${v ? "on" : "off"}`); toast(`Recorded — ${FLAG_LABELS[k]?.label ?? k} ${v ? "on" : "off"}`, "noor"); }} />}
-          {tab === "broadcast" && <BroadcastPanel onSend={(text, audience) => {
-            pushNotif({ category: "system", priority: "high", kind: "system", title: "Platform announcement", body: text, time: "NOW", link: "home" });
-            audit("broadcast", audience, text.slice(0, 80));
-            toast("The announcement travels — every bell rings once", "noor");
-          }} />}
+          {tab === "broadcast" && <BroadcastPanel onSend={(text, audience) => setConfirm({
+            kind: "broadcast", id: audience, action: "send", cap: "platform.broadcast", note: text,
+            title: "Speak once, to the whole house",
+            detail: `A system announcement to ${audience.toLowerCase()}: “${text.slice(0, 120)}${text.length > 120 ? "…" : ""}”`,
+            requireText: "SEND",
+          })} />}
           {tab === "security" && <SecurityPanel />}
           {tab === "audit" && <AuditPanel auditLog={auditLog} />}
         </motion.div>
@@ -211,6 +263,21 @@ export default function OpsScreen({ initialTab = "overview" }: { initialTab?: Ta
                 />
               </div>
             )}
+            {confirm.kind === "application" && confirm.action === "decline" && (
+              <div>
+                <p className="mono mb-2.5 text-[0.58rem] tracking-[0.16em] text-[var(--l-40)]">
+                  A NOTE FOR THE APPLICANT — WHY THE APPLICATION RETURNS
+                </p>
+                <textarea
+                  value={confirm.note ?? ""}
+                  onChange={(e) => setConfirm((c) => (c ? { ...c, note: e.target.value } : c))}
+                  rows={3}
+                  className="glass glass--veil w-full resize-none rounded-[var(--r-sm)] p-4 text-[0.88rem] leading-[1.7] text-[var(--l-100)] outline-none placeholder:text-[var(--l-20)]"
+                  placeholder="Kind, specific, useful — the record keeps it and so will they."
+                  aria-label="Review note"
+                />
+              </div>
+            )}
             <div className="flex gap-3">
               <button
                 onClick={runConfirm}
@@ -229,6 +296,88 @@ export default function OpsScreen({ initialTab = "overview" }: { initialTab?: Ta
           </div>
         )}
       </Sheet>
+      </>
+      )}
+    </div>
+  );
+}
+
+/* ---- APPLICATIONS — the door teaching and institutions pass through ---
+   Real applications, from real intent. Approval is the only road to a
+   role, and it is typed-confirmed and audited like every serious act. */
+
+function ApplicationsPanel({ applications, onReview }: {
+  applications: Application[];
+  onReview: (app: Application, decision: "approve" | "decline") => void;
+}) {
+  const pending = applications.filter((a) => a.status === "pending");
+  const decided = applications.filter((a) => a.status !== "pending");
+  const fmt = (ts: number) =>
+    new Date(ts).toLocaleString("en", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).toUpperCase();
+
+  const KIND_LABEL: Record<Application["kind"], string> = {
+    teacher: "TEACHER",
+    institution: "INSTITUTION",
+    staff: "STAFF",
+  };
+
+  return (
+    <div className="flex flex-col gap-10">
+      <section>
+        <SectionTitle kicker="INTENT AWAITING THE PLATFORM" title={`Pending review · ${pending.length}`} />
+        <div className="flex flex-col gap-2.5">
+          {pending.map((a) => (
+            <div key={a.id} className="glass grain rounded-[var(--r-md)] p-5">
+              <div className="flex flex-wrap items-center gap-3">
+                <Chip tone="noor">{KIND_LABEL[a.kind]}</Chip>
+                <span className="mono text-[0.52rem] tracking-[0.14em] text-[var(--l-40)]">SUBMITTED {fmt(a.submittedAt)}</span>
+              </div>
+              <p className="mt-3 text-[0.94rem] font-medium text-[var(--l-100)]">{a.userName}</p>
+              {a.institutionName && (
+                <p className="mono mt-1 text-[0.56rem] tracking-[0.12em] text-[var(--l-40)]">ACADEMY: {a.institutionName.toUpperCase()}</p>
+              )}
+              {a.note && <p className="mt-2 text-[0.84rem] leading-[1.7] text-[var(--l-40)]">{a.note}</p>}
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button
+                  onClick={() => onReview(a, "approve")}
+                  className="mono flex min-h-[40px] items-center gap-2 rounded-full border border-[rgba(239,230,209,0.3)] px-4.5 text-[0.56rem] tracking-[0.14em] text-[var(--noor)] transition-colors hover:bg-[rgba(239,230,209,0.08)]"
+                >
+                  <CheckCircle2 size={13} /> APPROVE — GRANT THE ROLE
+                </button>
+                <button
+                  onClick={() => onReview(a, "decline")}
+                  className="mono flex min-h-[40px] items-center gap-2 rounded-full border border-[rgba(226,138,118,0.4)] px-4.5 text-[0.56rem] tracking-[0.14em] text-[var(--live)] transition-colors hover:bg-[rgba(226,138,118,0.08)]"
+                >
+                  <ShieldAlert size={13} /> RETURN WITH NOTE
+                </button>
+              </div>
+            </div>
+          ))}
+          {pending.length === 0 && (
+            <EmptyState
+              icon={Users}
+              title="No application waits"
+              hint="When someone asks to teach or to host an institution, their intent arrives here — never anywhere else."
+            />
+          )}
+        </div>
+      </section>
+      {decided.length > 0 && (
+        <section>
+          <SectionTitle kicker="DECIDED, AND REMEMBERED" title="Recent decisions" />
+          <div className="flex flex-col gap-2">
+            {decided.map((a) => (
+              <div key={a.id} className="glass glass--veil flex items-center gap-4 rounded-[var(--r-md)] px-5 py-4 opacity-70">
+                <CheckCircle2 size={14} color={a.status === "approved" ? "var(--noor-deep)" : "var(--live)"} className="shrink-0" />
+                <p className="min-w-0 flex-1 truncate text-[0.84rem] text-[var(--l-60)]">
+                  {a.userName} — {KIND_LABEL[a.kind]} {a.status.toUpperCase()}
+                </p>
+                <span className="mono shrink-0 text-[0.5rem] tracking-[0.12em] text-[var(--l-20)]">{a.reviewedBy ?? "PLATFORM"}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }
@@ -638,29 +787,36 @@ function SecurityPanel() {
 
 /* ---- AUDIT — the record of every serious act ------------------ */
 
-function AuditPanel({ auditLog }: { auditLog: { id: string; at: string; actor: string; action: string; target: string; detail?: string }[] }) {
+function AuditPanel({ auditLog }: { auditLog: { id: string; at: string; actor: string; actorRole?: string; action: string; target: string; detail?: string }[] }) {
   const fmt = (iso: string) =>
     new Date(iso).toLocaleString("en", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).toUpperCase();
-  const live = auditLog.map((a) => ({ key: a.id, when: fmt(a.at), actor: a.actor, action: a.action, target: a.target, detail: a.detail }));
-  const seed = AUDIT_SEED.map((a, i) => ({ key: `seed-${i}`, when: fmt(a.at), actor: a.actor, action: a.action, target: a.target, detail: a.detail }));
-  const all = [...live, ...seed];
+  const live = auditLog.map((a) => ({ key: a.id, when: fmt(a.at), actor: `${a.actor}${a.actorRole ? ` · ${a.actorRole.toUpperCase()}` : ""}`, action: a.action, target: a.target, detail: a.detail }));
+  const all = live; // the production record — real acts only, no staging rows
 
   return (
     <div className="flex flex-col gap-6">
       <p className="max-w-[60ch] text-[0.88rem] leading-[1.75] text-[var(--l-40)]">
-        Every serious act — suspensions, verifications, broadcasts, flags — is written here with its actor, target and moment. The record is the platform's memory.
+        Every serious act — suspensions, approvals, verifications, broadcasts, flags — is written here with its actor, role, target and moment. The record is append-only: nothing is edited out, nothing is lost.
       </p>
       <div className="glass grain rounded-[var(--r-lg)] p-6">
-        <div className="flex flex-col">
-          {all.map((a, i) => (
-            <div key={a.key} className={`flex flex-wrap items-start gap-x-5 gap-y-1 py-3.5 ${i > 0 ? "border-t border-[var(--l-06)]" : ""}`}>
-              <span className="mono w-[120px] shrink-0 text-[0.52rem] leading-[1.8] tracking-[0.1em] text-[var(--l-20)]">{a.when}</span>
-              <span className="min-w-[120px] shrink-0 text-[0.84rem] font-medium text-[var(--l-100)]">{a.actor}</span>
-              <span className="mono shrink-0 text-[0.56rem] tracking-[0.12em] text-[var(--noor-deep)]">{a.action.toUpperCase()}</span>
-              <span className="min-w-0 flex-1 text-[0.82rem] text-[var(--l-60)]">{a.target}{a.detail ? ` — ${a.detail}` : ""}</span>
-            </div>
-          ))}
-        </div>
+        {all.length === 0 ? (
+          <EmptyState
+            icon={Layers}
+            title="The record is still blank"
+            hint="The first serious act writes itself here — and every one after it, unedited, forever."
+          />
+        ) : (
+          <div className="flex flex-col">
+            {all.map((a, i) => (
+              <div key={a.key} className={`flex flex-wrap items-start gap-x-5 gap-y-1 py-3.5 ${i > 0 ? "border-t border-[var(--l-06)]" : ""}`}>
+                <span className="mono w-[120px] shrink-0 text-[0.52rem] leading-[1.8] tracking-[0.1em] text-[var(--l-20)]">{a.when}</span>
+                <span className="min-w-[120px] shrink-0 text-[0.84rem] font-medium text-[var(--l-100)]">{a.actor}</span>
+                <span className="mono shrink-0 text-[0.56rem] tracking-[0.12em] text-[var(--noor-deep)]">{a.action.toUpperCase()}</span>
+                <span className="min-w-0 flex-1 text-[0.82rem] text-[var(--l-60)]">{a.target}{a.detail ? ` — ${a.detail}` : ""}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

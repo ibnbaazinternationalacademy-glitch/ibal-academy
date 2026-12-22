@@ -2,10 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
-import type { Role, NotifPrefs } from "@/lib/store";
+import type { NotifPrefs } from "@/lib/store";
+import type { Intent } from "@/lib/roles";
+import { INTENTS } from "@/lib/roles";
 import {
   ArrowLeft, BookOpen, Briefcase, Check, GraduationCap, Landmark,
-  Radio, Shield, ShieldCheck, Sparkles, User as UserIcon,
+  Radio, Sparkles, User as UserIcon,
 } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import NoorOrb, { NoorDot } from "@/components/noor/NoorOrb";
@@ -32,7 +34,8 @@ export type EntryPrefs = {
 export type EntryResult = {
   name: string;
   email: string;
-  role: Role;
+  role: "student";            // every door opens as a learner — power is never self-served
+  intent: Intent;             // what the hand came for — teacher/institution become applications
   institution: string | null;
   interests: string[];
   level: string;
@@ -121,7 +124,7 @@ export default function EntryFlowV2({
   const [email, setEmail] = useState("");
   const [pass, setPass] = useState("");
   const [authError, setAuthError] = useState("");
-  const [role, setRole] = useState<Role>("student");
+  const [intent, setIntent] = useState<Intent>("student");
   const [instName, setInstName] = useState("");
   const [instSize, setInstSize] = useState("circle");
   const [affiliation, setAffiliation] = useState<string | null>(null);
@@ -163,9 +166,10 @@ export default function EntryFlowV2({
     resultRef.current = {
       name: finalName,
       email: email.trim(),
-      role,
+      role: "student", // the one law: every account begins a learner
+      intent,
       institution:
-        role === "owner" ? (instName.trim() || "Your academy") : affiliation,
+        intent === "institution" ? (instName.trim() || "Your academy") : affiliation,
       interests: interests.length ? interests : ["Tafsīr", "Arabic"],
       level, goalMinutes: goal, intention,
       guest: asGuest,
@@ -346,43 +350,51 @@ export default function EntryFlowV2({
                     onClick={() => finish(true)}
                     className="glass glass--veil flex min-h-[48px] w-full items-center justify-center rounded-full text-[0.82rem] text-[var(--l-60)] transition-all duration-300 hover:text-[var(--l-100)]"
                   >
-                    Continue with a passkey — arriving with accounts
+                    Explore as a guest — an account can come later
                   </button>
                 </div>
               </div>
             </Scene>
           )}
 
-          {/* ---- 05 · ROLE — who studies here -------------------- */}
+          {/* ---- 05 · PATH — what the hand came for --------------
+              Intent, never authority. Every door opens as a student;
+              teaching and institutions arrive through review. The
+              platform's protected roles are simply not offered —
+              they are not choosable, not visible, not here. */}
           {step === "role" && (
             <Scene key="role" step="role" embedded={embedded} onBack={goBack}>
               <div className="mx-auto max-w-[520px]">
-                <h1 className={ty.h2}>How will IBAL serve you?</h1>
+                <h1 className={ty.h2}>What brings you to IBAL?</h1>
                 <div className="mt-8 grid gap-3.5 sm:grid-cols-2">
-                  {([
-                    { id: "student", icon: UserIcon, label: "Student", note: "Courses, halaqahs, a companion" },
-                    { id: "teacher", icon: GraduationCap, label: "Teacher", note: "A classroom held in light" },
-                    { id: "owner", icon: Landmark, label: "Institution Owner", note: "A whole academy, hosted" },
-                    { id: "staff", icon: Briefcase, label: "Institution Staff", note: "The desk where applicants arrive" },
-                    { id: "moderator", icon: Shield, label: "Moderator", note: "Keep the gathering sincere" },
-                    { id: "admin", icon: ShieldCheck, label: "Super Admin", note: "The platform's control room" },
-                  ] as { id: Role; icon: React.ComponentType<{ size?: number; strokeWidth?: number; color?: string }>; label: string; note: string }[]).map((r) => (
-                    <button
-                      key={r.id}
-                      onClick={() => setRole(r.id)}
-                      className={`glass grain rounded-[var(--r-md)] p-5 text-left transition-all duration-400 ${role === r.id ? "glow-warm" : ""}`}
-                      style={role === r.id ? { background: "linear-gradient(180deg, rgba(239,230,209,0.08), rgba(239,230,209,0.02))" } : undefined}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="glass glass--veil flex h-10 w-10 items-center justify-center rounded-full">
-                          <r.icon size={16} strokeWidth={1.6} color={role === r.id ? "var(--noor)" : "var(--l-60)"} />
-                        </span>
-                        {role === r.id && <Check size={15} color="var(--noor)" />}
-                      </div>
-                      <p className="mt-3.5 text-[0.98rem] font-medium text-[var(--l-100)]">{r.label}</p>
-                      <p className="mono mt-1.5 text-[0.58rem] tracking-[0.12em] text-[var(--l-20)]">{r.note.toUpperCase()}</p>
-                    </button>
-                  ))}
+                  {INTENTS.map((r) => {
+                    const iconFor: Record<Intent, React.ComponentType<{ size?: number; strokeWidth?: number; color?: string }>> = {
+                      student: UserIcon, teacher: GraduationCap, institution: Landmark, other: Briefcase,
+                    };
+                    const Icon = iconFor[r.id];
+                    return (
+                      <button
+                        key={r.id}
+                        onClick={() => setIntent(r.id)}
+                        className={`glass grain rounded-[var(--r-md)] p-5 text-left transition-all duration-400 ${intent === r.id ? "glow-warm" : ""}`}
+                        style={intent === r.id ? { background: "linear-gradient(180deg, rgba(239,230,209,0.08), rgba(239,230,209,0.02))" } : undefined}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="glass glass--veil flex h-10 w-10 items-center justify-center rounded-full">
+                            <Icon size={16} strokeWidth={1.6} color={intent === r.id ? "var(--noor)" : "var(--l-60)"} />
+                          </span>
+                          {intent === r.id && <Check size={15} color="var(--noor)" />}
+                        </div>
+                        <p className="mt-3.5 text-[0.98rem] font-medium text-[var(--l-100)]">{r.label}</p>
+                        <p className="mono mt-1.5 text-[0.58rem] tracking-[0.12em] text-[var(--l-20)]">{r.note.toUpperCase()}</p>
+                        {r.applies && intent === r.id && (
+                          <p className="mt-3 text-[0.78rem] leading-[1.6] text-[var(--noor)]">
+                            You begin learning today. {r.id === "teacher" ? "Teaching" : "Hosting"} unlocks once the platform verifies your application — usually within a day.
+                          </p>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
                 <Button variant="primary" className="mt-8 w-full" onClick={() => set("institution")}>
                   Continue
@@ -395,7 +407,7 @@ export default function EntryFlowV2({
           {step === "institution" && (
             <Scene key="institution" step="institution" embedded={embedded} onBack={goBack}>
               <div className="mx-auto max-w-[520px]">
-                {role === "owner" ? (
+                {intent === "institution" ? (
                   <>
                     <h1 className={ty.h2}>Bring your academy here</h1>
                     <p className="mt-2.5 text-[0.86rem] text-[var(--l-40)]">A name is enough — everything else can wait.</p>
@@ -424,7 +436,7 @@ export default function EntryFlowV2({
                 ) : (
                   <>
                     <h1 className={ty.h2}>
-                      {role === "student" ? "Study under a banner?" : role === "teacher" ? "Teach under a banner?" : "Affiliated with an academy?"}
+                      {intent === "student" || intent === "other" ? "Study under a banner?" : intent === "teacher" ? "Teach under a banner?" : "Where will your academy stand?"}
                     </h1>
                     <p className="mt-2.5 text-[0.86rem] text-[var(--l-40)]">Entirely optional. Many study independently.</p>
                     <div className="mt-8 flex flex-col gap-3">
@@ -762,8 +774,13 @@ export default function EntryFlowV2({
                 transition={{ duration: DUR.rise, delay: 0.9, ease: EASE.rise }}
                 className="mt-3 max-w-[40ch] text-[0.92rem] leading-[1.8] text-[var(--l-60)]"
               >
-                {name.trim() || "Idris Karim"}, your home is composed — lit by
+                {(name.trim() || "Idris Karim")}, your home is composed — lit by
                 what you chose, waiting quietly for you.
+                {(intent === "teacher" || intent === "institution") && (
+                  <span className="mt-3 block text-[0.86rem] leading-[1.8] text-[var(--noor)]">
+                    Your {intent === "teacher" ? "teaching" : "institution"} application is with the platform's review — you will hear back here, in your bell.
+                  </span>
+                )}
               </motion.p>
               <motion.div
                 initial={{ opacity: 0 }}
@@ -772,7 +789,8 @@ export default function EntryFlowV2({
                 className="mt-7 flex max-w-[420px] flex-wrap items-center justify-center gap-x-4 gap-y-2"
               >
                 {[
-                  role.toUpperCase(),
+                  INTENTS.find((i) => i.id === intent)?.label.toUpperCase() ?? "STUDENT",
+                  intent === "teacher" || intent === "institution" ? "APPLICATION SENT" : null,
                   `${interests.length || 2} INTEREST${(interests.length || 2) > 1 ? "S" : ""}`,
                   `${goal} MIN/DAY`,
                   prefs.calmMotion ? "CALM MOTION" : null,

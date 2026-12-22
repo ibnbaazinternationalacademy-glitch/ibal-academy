@@ -6,6 +6,7 @@ import { Bell, BellOff, Radio } from "lucide-react";
 import { DUR, EASE } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { LIVE, PEOPLE } from "@/lib/data";
+import { can } from "@/lib/roles";
 import { Avatar, Chip } from "@/components/ui/controls";
 import { EmptyState, ErrorState, SectionTitle } from "@/components/app/kit";
 import BroadcastDesk from "@/components/lumen/live/BroadcastDesk";
@@ -17,11 +18,10 @@ import BroadcastDesk from "@/components/lumen/live/BroadcastDesk";
    the schedule — born in the laboratory, promoted whole.
    ============================================================ */
 
-const HOST_ROLES = new Set(["teacher", "creator", "institution", "admin"]);
-
 export default function LiveScreen() {
   const { go, toast, user } = useIBAL();
-  const isHost = HOST_ROLES.has(user?.role ?? "student");
+  /* one capability decides the desk — no role lists to drift out of date */
+  const isHost = can(user?.role, "host.live");
   const [reminders, setReminders] = useState<Record<string, boolean>>({ lv2: true });
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);

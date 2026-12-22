@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import { BarChart3, CalendarDays, ClipboardList, FileText, Megaphone, Plus, Users } from "lucide-react";
 import { DUR, EASE } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
+import { can } from "@/lib/roles";
 import { ASSIGNMENTS, STUDENT_TASKS, TEACHER_COURSES } from "@/lib/data";
 import { Sheet } from "@/components/app/kit";
 import { LightBar, SectionTitle, StatNum, Tabs } from "@/components/app/kit";
@@ -17,7 +18,7 @@ import { LightBar, SectionTitle, StatNum, Tabs } from "@/components/app/kit";
 
 export default function ClassroomScreen() {
   const { user, toast } = useIBAL();
-  const isTeacher = user?.role === "teacher";
+  const isTeacher = can(user?.role, "teach");
   const [view, setView] = useState(isTeacher ? "Teacher" : "Student");
 
   /* the school knows its roles: students are not handed the

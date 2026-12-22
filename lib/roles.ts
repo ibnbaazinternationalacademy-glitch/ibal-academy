@@ -18,6 +18,10 @@ export type Role = "student" | "teacher" | "owner" | "staff" | "moderator" | "ad
 
 export const ROLES: Role[] = ["student", "teacher", "owner", "staff", "moderator", "admin"];
 
+/* roles a production account may legitimately hold at the door —
+   QA/provisioning may write the others by hand, the UI may not */
+export const ASSIGNABLE_ROLES: Role[] = ["student", "teacher", "owner", "staff"];
+
 /* legacy roles that may still sit in a stored state — each maps forward */
 export const ROLE_MIGRATION: Record<string, Role> = {
   creator: "teacher",
@@ -53,13 +57,47 @@ const CAPS: Record<Role, Capability[]> = {
   owner: ["learn", "teach", "host.live", "tools.use", "growth.invite", "institution.view", "institution.manage", "institution.staff"],
   staff: ["learn", "tools.use", "growth.invite", "institution.view", "institution.staff"],
   moderator: ["learn", "tools.use", "moderation.view", "moderation.act", "content.remove", "platform.audit"],
+  /* Super Admin carries every capability — the control room omits nothing,
+     including content removal and institution management. */
   admin: [
-    "learn", "tools.use",
-    "moderation.view", "moderation.act",
+    "learn", "teach", "grade", "host.live", "tools.use", "growth.invite",
+    "institution.view", "institution.manage", "institution.staff",
+    "moderation.view", "moderation.act", "content.remove",
     "platform.users", "platform.flags", "platform.broadcast", "platform.audit",
     "platform.analytics", "platform.health",
   ],
 };
+
+/* ---- the one law of the platform: nobody chooses power --------
+   Onboarding creates intent, never authority. A new account is
+   a student — always. Teaching and institution work arrive only
+   through an application the platform reviews; moderator and
+   Super Admin are provisioned by the service, never by the UI.
+   (The server-side mirror of this law lives in
+   supabase/migrations/0001_init.sql — the profiles guard trigger.) */
+
+export type Intent = "student" | "teacher" | "institution" | "other";
+
+export type ApplicationKind = "teacher" | "institution" | "staff";
+
+export const INTENTS: {
+  id: Intent;
+  label: string;
+  note: string;
+  applies: boolean; // creates a pending application for review
+  applicationKind: "teacher" | "institution" | null;
+}[] = [
+  { id: "student", label: "Student", note: "Courses, halaqahs, a companion", applies: false, applicationKind: null },
+  { id: "teacher", label: "Teacher", note: "Apply to teach — reviewed by the platform", applies: true, applicationKind: "teacher" },
+  { id: "institution", label: "Institution", note: "Bring your academy — verified first", applies: true, applicationKind: "institution" },
+  { id: "other", label: "Other", note: "Begin as a learner; shape your path later", applies: false, applicationKind: null },
+];
+
+/* roles that may never appear in onboarding or any public picker */
+export const PROTECTED_ROLES: Role[] = ["moderator", "admin"];
+
+/* who may review applications — capability, not kindness */
+export const APPLICATION_REVIEW_CAP: Capability = "platform.users";
 
 export function can(role: Role | undefined, cap: Capability): boolean {
   if (!role) return false;

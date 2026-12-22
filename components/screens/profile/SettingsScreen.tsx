@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useIBAL } from "@/lib/store";
-import { ROLES, ROLE_DEFS, CATEGORY_META, can, type NotifCategory } from "@/lib/roles";
-import type { Role } from "@/lib/store";
+import { ROLE_DEFS, CATEGORY_META, can, type NotifCategory } from "@/lib/roles";
+import type { Role, Application } from "@/lib/store";
 import { BackButton, Row, SectionTitle, Sheet, Toggle } from "@/components/app/kit";
 import {
-  Bell, Globe, Landmark, Moon, Palette, ScrollText, ShieldCheck, Sparkles, Sunrise, User, Volume2, ALargeSmall, GraduationCap, Radio, Users, ShieldAlert, Building2,
+  Bell, Globe, Landmark, Moon, Palette, ScrollText, ShieldCheck, Sparkles, Sunrise, User, Volume2, ALargeSmall, GraduationCap, Radio, Users, ShieldAlert, Building2, Clock, CheckCircle2,
 } from "lucide-react";
 
 /* ============================================================
@@ -36,7 +36,7 @@ const CATEGORY_KEYS_BY_ROLE: Record<Role, NotifCategory[]> = {
 };
 
 export default function SettingsScreen() {
-  const { user, toast, go, updateUser, reduceMotion, setReduceMotion, ambientOn, setAmbientOn, textLarge, setTextLarge, notifs, setNotifs, celebrateSound, setCelebrateSound } = useIBAL();
+  const { user, toast, go, updateUser, reduceMotion, setReduceMotion, ambientOn, setAmbientOn, textLarge, setTextLarge, notifs, setNotifs, celebrateSound, setCelebrateSound, applications, submitApplication } = useIBAL();
   const [toggles, setToggles] = useState<Record<string, boolean>>({
     quiet: true, arabicNumerals: true, audioVoice: true,
   });
@@ -52,9 +52,14 @@ export default function SettingsScreen() {
     toast(`${label} ${notifs[k] ? "off" : "on"}`, "ok");
   };
 
-  const setRole = (r: Role) => {
-    updateUser({ role: r });
-    toast(`IBAL now greets you as ${ROLE_DEFS[r].label} — the building reshapes itself`, "noor");
+  /* authority is never a toggle here. Applications are the only road
+     to more responsibility, and they are reviewed by the platform —
+     not chosen by the hand that wants them. */
+  const teacherApp = applications.find((a) => a.kind === "teacher");
+  const instApp = applications.find((a) => a.kind === "institution");
+  const applyFor = (kind: "teacher" | "institution") => {
+    submitApplication(kind);
+    toast(kind === "teacher" ? "Application sent — the platform will review it" : "Application sent — verification begins", "noor");
   };
 
   /* the categories a role is actually told about — prefs tell the truth */
@@ -134,24 +139,55 @@ export default function SettingsScreen() {
         <SectionTitle kicker="WHO IBAL SERVES" title="Account" />
         <div className="flex flex-col gap-2.5">
           <Row icon={User} title={user?.name ?? "—"} meta={`${(ROLE_DEFS[user?.role ?? "student"].label).toUpperCase()} · ${user?.arabicLevel.toUpperCase()}`} onClick={() => go("profile")} />
-          <div className="glass glass--veil rounded-[var(--r-md)] px-5.5 py-4.5">
-            <p className="mono mb-3.5 text-[0.6rem] tracking-[0.16em] text-[var(--l-40)]">ROLE — SIX DOORS, ONE PLATFORM</p>
-            <div className="flex flex-wrap gap-2.5">
-              {ROLES.map((r) => (
-                <button
-                  key={r}
-                  onClick={() => setRole(r)}
-                  aria-pressed={user?.role === r}
-                  className={`mono min-h-[44px] rounded-full border px-4.5 text-[0.58rem] tracking-[0.14em] transition-all duration-300 ${user?.role === r ? "border-[rgba(239,230,209,0.45)] bg-[rgba(239,230,209,0.1)] text-[var(--noor)] glow-warm" : "border-[var(--l-10)] text-[var(--l-40)] hover:text-[var(--l-100)]"}`}
-                >
-                  {ROLE_DEFS[r].label.toUpperCase()}
-                </button>
-              ))}
+          {user?.email && <Row icon={Globe} title={user.email} meta="ACCOUNT EMAIL · SIGNED IN" onClick={() => {}} />}
+          {user?.guest && (
+            <div className="glass glass--veil rounded-[var(--r-md)] px-5.5 py-4.5">
+              <p className="mono mb-2 text-[0.6rem] tracking-[0.16em] text-[var(--l-40)]">A BORROWED LAMP</p>
+              <p className="text-[0.88rem] leading-[1.7] text-[var(--l-60)]">
+                You are exploring as a guest — your streak and notes live on this device only. Create an account and they travel with you.
+              </p>
+              <button
+                onClick={() => toast("Accounts open with the platform launch — your studies are already safe here", "noor")}
+                className="mono mt-4 flex min-h-[44px] w-full items-center justify-center rounded-full text-[0.6rem] tracking-[0.16em] text-black transition-all"
+                style={{ background: "var(--l-100)" }}
+              >
+                CREATE YOUR ACCOUNT
+              </button>
             </div>
-            <p className="mono mt-3.5 text-[0.54rem] leading-[1.8] tracking-[0.12em] text-[var(--l-20)]">
-              {ROLE_DEFS[user?.role ?? "student"].purpose.toUpperCase()}
+          )}
+          <div className="glass glass--veil rounded-[var(--r-md)] px-5.5 py-4.5">
+            <p className="mono mb-3 text-[0.6rem] tracking-[0.16em] text-[var(--l-40)]">
+              {ROLE_DEFS[user?.role ?? "student"].label.toUpperCase()} — {ROLE_DEFS[user?.role ?? "student"].scope.toUpperCase()}
+            </p>
+            <p className="text-[0.88rem] leading-[1.7] text-[var(--l-60)]">
+              {ROLE_DEFS[user?.role ?? "student"].purpose}
+            </p>
+            <p className="mono mt-3 text-[0.54rem] leading-[1.8] tracking-[0.12em] text-[var(--l-20)]">
+              ROLES ARE GRANTED BY THE PLATFORM, NEVER CHOSEN — PROTECTED ROLES ARE PROVISIONED, NOT PUBLISHED
             </p>
           </div>
+
+          {/* the application card — one road to more responsibility */}
+          {user && user.role === "student" && (
+            <ApplicationCard
+              kicker="GROW YOUR PART IN THE HOUSE"
+              title="Teach on IBAL"
+              note="Verified teachers open courses, host live halls and grade with the full desk."
+              app={teacherApp}
+              onApply={() => applyFor("teacher")}
+              stateLabel="TEACHING APPLICATION"
+            />
+          )}
+          {user && user.role === "student" && (
+            <ApplicationCard
+              kicker="BRING YOUR ACADEMY"
+              title="Host an institution"
+              note="A verified institution carries its own rooms, teachers, students and desk."
+              app={instApp}
+              onApply={() => applyFor("institution")}
+              stateLabel="INSTITUTION APPLICATION"
+            />
+          )}
         </div>
       </section>
 
@@ -259,6 +295,55 @@ function SwitchRow({
         <p className="mono mt-1 text-[0.58rem] tracking-[0.12em] text-[var(--l-40)]">{note.toUpperCase()}</p>
       </div>
       <Toggle on={on} onChange={onFlip} label={label} />
+    </div>
+  );
+}
+
+/* the application card — an honest account of where a request stands.
+   Pending is pending, declined says so, granted says so. No theater. */
+function ApplicationCard({
+  kicker, title, note, app, onApply, stateLabel,
+}: {
+  kicker: string;
+  title: string;
+  note: string;
+  app?: Application;
+  onApply: () => void;
+  stateLabel: string;
+}) {
+  const fmt = (ts: number) => new Date(ts).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return (
+    <div className="glass glass--veil rounded-[var(--r-md)] px-5.5 py-4.5">
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className="mono text-[0.6rem] tracking-[0.16em] text-[var(--l-40)]">{kicker}</p>
+          <p className="mt-2 text-[0.98rem] font-medium text-[var(--l-100)]">{title}</p>
+        </div>
+        {app ? (
+          <span className={`mono flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-[0.54rem] tracking-[0.14em] ${app.status === "pending" ? "bg-[rgba(239,230,209,0.08)] text-[var(--noor)]" : app.status === "approved" ? "bg-[rgba(126,217,163,0.12)] text-[#7ed9a3]" : "bg-[rgba(255,255,255,0.04)] text-[var(--l-40)]"}`}>
+            {app.status === "pending" && <Clock size={11} strokeWidth={1.8} />}
+            {app.status === "approved" && <CheckCircle2 size={11} strokeWidth={1.8} />}
+            {app.status.toUpperCase()}
+          </span>
+        ) : null}
+      </div>
+      {app ? (
+        <p className="mt-3 text-[0.84rem] leading-[1.7] text-[var(--l-40)]">
+          {app.status === "pending" && `Submitted ${fmt(app.submittedAt)} — the platform's review is quiet work, not a queue you wait in the dark. You will hear it here first.`}
+          {app.status === "approved" && `Approved${app.reviewedBy ? ` by ${app.reviewedBy}` : ""} — the desk is yours.`}
+          {app.status === "declined" && (app.reviewNote ? `Returned with a note: ${app.reviewNote}` : "Returned by the review — refine and apply again whenever you are ready.")}
+        </p>
+      ) : (
+        <>
+          <p className="mt-3 text-[0.88rem] leading-[1.7] text-[var(--l-60)]">{note}</p>
+          <button
+            onClick={onApply}
+            className="mono mt-4 flex min-h-[44px] items-center justify-center rounded-full border border-[rgba(239,230,209,0.3)] px-6 text-[0.58rem] tracking-[0.16em] text-[var(--noor)] transition-all duration-300 hover:bg-[rgba(239,230,209,0.08)]"
+          >
+            APPLY — {stateLabel}
+          </button>
+        </>
+      )}
     </div>
   );
 }

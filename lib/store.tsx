@@ -5,8 +5,8 @@ import {
 } from "react";
 import type { Post } from "@/lib/data";
 import type { ReactionKey } from "@/components/lumen/ReactionBar";
-import type { Role, NotifCategory } from "@/lib/roles";
-import { ROLES, ROLE_MIGRATION, NOTIF_CATEGORIES } from "@/lib/roles";
+import type { Role, NotifCategory, ApplicationKind } from "@/lib/roles";
+import { ROLES, ROLE_MIGRATION, NOTIF_CATEGORIES, can } from "@/lib/roles";
 
 /* ============================================================
    IBAL STORE — state, router and the quiet services of the OS.
@@ -63,15 +63,78 @@ export const DEFAULT_FLAGS: Record<string, boolean> = {
 };
 
 export type User = {
+  id: string;                 // stable identity — never a display string
+  email: string | null;       // carried to Supabase auth when the platform connects
+  guest: boolean;             // a borrowed lamp — must be offered a real account
   name: string;
   initials: string;
   ar: string;
-  role: Role;
+  role: Role;                 // granted authority — only the platform may change it
   interests: string[];
   arabicLevel: string;
   goalMinutes: number;
   institution: string | null;
   intention: string;
+};
+
+/* ---- applications — the door teaching and institutions pass through ------
+   Onboarding creates intent; these records carry it to review.
+   Approval is the ONLY way a role changes after the door. */
+export type Application = {
+  id: string;
+  userId: string;
+  userName: string;
+  kind: ApplicationKind;                    // teacher | institution | staff
+  institutionName?: string | null;          // for institution applications
+  note?: string;
+  status: "pending" | "approved" | "declined";
+  submittedAt: number;
+  reviewedAt?: number;
+  reviewedBy?: string;
+  reviewNote?: string;
+};
+
+/* the role each approved application grants — written by reviewApplication only */
+const APPLICATION_GRANT: Record<ApplicationKind, Role> = {
+  teacher: "teacher",
+  institution: "owner",
+  staff: "staff",
+};
+
+/* fields any screen may edit on its own user — everything else
+   (role, id, email, guest) is platform-owned and flows through
+   dedicated, capability-guarded actions. Mirrors the Supabase
+   profiles guard trigger: the client and the database agree. */
+const SAFE_USER_KEYS = new Set<keyof User>([
+  "name", "initials", "ar", "interests", "arabicLevel", "goalMinutes", "institution", "intention",
+]);
+
+/* the honest streak — earned by showing up, reset by absence */
+export type Streak = { current: number; best: number; lastActive: string }; // lastActive: YYYY-MM-DD
+
+/* messages the house remembers — what you sent survives the reload.
+   Media references point into the local vault (IndexedDB), and later
+   to Storage paths once the platform connects. */
+export type ChatExtraMedia = {
+  key: string;        // vault key or storage path
+  mime: string;
+  name: string;
+  size: number;
+  dur?: number;       // seconds — voice/video
+  w?: number; h?: number; // images
+};
+
+export type ChatExtra = {
+  id: string;
+  who: string;                       // "me" or a person id
+  kind: string;                      // text | image | voice | video | doc | sticker ...
+  text: string;
+  at: string;
+  receipt?: "sent" | "delivered" | "read";
+  replyTo?: { who: string; text: string };
+  forwarded?: boolean;
+  media?: ChatExtraMedia;
+  mentions?: string[];
 };
 
 export type Toast = { id: number; text: string; tone: "ok" | "noor" | "live" };
@@ -132,7 +195,6 @@ type Ctx = {
   user: User | null;
   onboarded: boolean;
   completeOnboarding: (u: User, opts?: { sample?: boolean }) => void;
-  /* router */
   route: string;
   dir: NavDir;
   go: (to: string) => void;
@@ -195,6 +257,19 @@ type Ctx = {
   playQueueIndex: (i: number) => void;
   closeMedia: () => void;
   updateUser: (patch: Partial<User>) => void;
+  /* applications — intent becomes authority only through review */
+  applications: Application[];
+  submitApplication: (kind: ApplicationKind, opts?: { institutionName?: string | null; note?: string }) => void;
+  reviewApplication: (id: string, decision: "approved" | "declined", reviewNote?: string) => boolean;
+  /* the honest streak + lesson completion — progress you actually earned */
+  streak: Streak;
+  lessonDone: Record<string, boolean>;
+  markLessonDone: (id: string) => void;
+  /* chat that survives the reload — your words stay where you left them */
+  chatDrafts: Record<string, string>;
+  setChatDraft: (convId: string, text: string) => void;
+  chatExtra: Record<string, ChatExtra[]>;
+  pushChatMsg: (convId: string, msg: ChatExtra) => void;
   /* toasts */
   toasts: Toast[];
   toast: (text: string, tone?: Toast["tone"]) => void;
@@ -218,6 +293,9 @@ export function useIBALSafe(): Ctx | null {
 const LS_KEY = "ibal.state.v1";
 
 const DEFAULT_USER: User = {
+  id: "",
+  email: null,
+  guest: false,
   name: "Idris Karim",
   initials: "IK",
   ar: "إدريس كريم",
@@ -228,6 +306,12 @@ const DEFAULT_USER: User = {
   institution: null,
   intention: "understand",
 };
+
+/* a fresh identity — the id must exist before anything references it */
+function newUserId(): string {
+  try { if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID(); } catch { /* older engines */ }
+  return `u-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}`;
+}
 
 /* the notification center's seed records — the world's first letters,
    each with its category, priority and a deep link. Role filtering
@@ -250,14 +334,40 @@ const NOTIFS_SEED: Omit<NotifItem, "id" | "read">[] = [
   { category: "system", priority: "normal", kind: "system", title: "Scheduled maintenance", body: "Friday 02:00–03:00 — replays remain available; live rooms pause.", time: "2D", ts: 14, link: "ops" },
 ];
 
+const DEFAULT_STREAK: Streak = { current: 0, best: 0, lastActive: "" };
+
 let notifSeedId = 0;
-function seedNotifs(): NotifItem[] {
-  return NOTIFS_SEED.map((n) => ({ ...n, id: `sn${++notifSeedId}`, read: false }));
+/* the bell's first letters belong to the role that holds it — a student's
+   bell never carries moderation mail, and no letter leads anywhere the
+   holder may not go. Deep links are filtered by the same law. */
+function seedNotifs(role: Role): NotifItem[] {
+  const allowed = NOTIF_CATEGORIES[role];
+  return NOTIFS_SEED
+    .filter((n) => allowed.includes(n.category) && (!n.link || LINK_OK[role]?.has(n.link) !== false))
+    .map((n) => ({ ...n, id: `sn${++notifSeedId}`, read: false }));
 }
+
+/* routes a role may be pointed to from its bell — deny by default.
+   ops and institution require their capabilities; every student-safe
+   route is open. (Live route guards re-check capabilities at arrival.)
+   Exported for the notification center's deep-link guard. */
+export const LINK_OK: Record<Role, Set<string> | null> = {
+  student: new Set(["home", "learn", "live", "live/waiting", "messages", "social", "profile", "classroom", "quran", "library", "groups", "tools", "invite"]),
+  teacher: new Set(["home", "learn", "live", "live/waiting", "messages", "social", "profile", "classroom", "quran", "library", "groups", "tools", "invite", "institution"]),
+  owner: new Set(["home", "learn", "live", "live/waiting", "messages", "social", "profile", "classroom", "quran", "library", "groups", "tools", "invite", "institution"]),
+  staff: new Set(["home", "learn", "live", "live/waiting", "messages", "social", "profile", "classroom", "quran", "library", "groups", "tools", "invite", "institution"]),
+  moderator: null, // null = unrestricted (capability-checked at the route)
+  admin: null,
+};
 
 export function IBALProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const [user, setUser] = useState<User | null>(null);
+  const [applications, setApplications] = useState<Application[]>([]);
+  const [streak, setStreak] = useState<Streak>(DEFAULT_STREAK);
+  const [lessonDone, setLessonDone] = useState<Record<string, boolean>>({});
+  const [chatDrafts, setChatDrafts] = useState<Record<string, string>>({});
+  const [chatExtra, setChatExtra] = useState<Record<string, ChatExtra[]>>({});
   const [route, setRoute] = useState("home");
   const [dir, setDir] = useState<NavDir>("root");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -298,6 +408,9 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
             ? (u.role as Role)
             : ROLE_MIGRATION[u.role] ?? "student";
           setUser({
+            id: typeof u.id === "string" && u.id ? u.id : newUserId(),
+            email: typeof u.email === "string" && u.email.trim() ? u.email : null,
+            guest: u.guest === true,
             name: String(u.name),
             initials: typeof u.initials === "string" && u.initials ? u.initials.slice(0, 2).toUpperCase() : "IB",
             ar: typeof u.ar === "string" ? u.ar : "",
@@ -356,6 +469,32 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
         if (s?.flags && typeof s.flags === "object" && !Array.isArray(s.flags)) {
           setFlags((f) => ({ ...f, ...(s.flags as Record<string, boolean>) }));
         }
+        /* applications — intent that is awaiting review returns with the session */
+        if (Array.isArray(s?.applications)) {
+          const apps = s.applications.filter(
+            (a: Application) => a && typeof a.id === "string" && typeof a.kind === "string" && typeof a.status === "string"
+          );
+          if (apps.length) setApplications(apps);
+        }
+        /* the honest streak returns */
+        const st = s?.streak;
+        if (st && typeof st === "object" && typeof st.current === "number" && typeof st.lastActive === "string") {
+          setStreak({ current: Math.max(0, Number(st.current)), best: Math.max(0, Number(st.best ?? st.current)), lastActive: String(st.lastActive) });
+        }
+        if (s?.lessonDone && typeof s.lessonDone === "object" && !Array.isArray(s.lessonDone)) {
+          setLessonDone(s.lessonDone);
+        }
+        /* chat returns — drafts and the words you sent */
+        if (s?.chatDrafts && typeof s.chatDrafts === "object" && !Array.isArray(s.chatDrafts)) {
+          setChatDrafts(s.chatDrafts);
+        }
+        if (s?.chatExtra && typeof s.chatExtra === "object" && !Array.isArray(s.chatExtra)) {
+          const extra: Record<string, ChatExtra[]> = {};
+          for (const [cid, msgs] of Object.entries(s.chatExtra as Record<string, unknown>)) {
+            if (Array.isArray(msgs)) extra[cid] = msgs.filter((m: ChatExtra) => m && typeof m.id === "string" && typeof m.text === "string").slice(0, 200);
+          }
+          if (Object.keys(extra).length) setChatExtra(extra);
+        }
         /* smart resume — what you were listening to is still here,
            paused exactly where you left it */
         const np = s?.nowPlaying;
@@ -380,12 +519,54 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     setHydrated(true);
   }, []);
 
+  /* ---- persistence: calm, batched, honest ------------------------
+     The whole state is written once per burst (400ms trailing), and
+     the media position never writes at 1Hz — it is carried in a ref
+     and flushed on pause, close, hide and unload. A phone's disk
+     should never feel a ticking clock. */
+  const npRef = useRef<NowPlaying | null>(nowPlaying);
+  npRef.current = nowPlaying;
+  const posRef = useRef(0);
+  posRef.current = nowPlaying?.pos ?? 0;
+  const [npVersion, setNpVersion] = useState(0); // bumped on play/pause/track/close — never on tick
+
+  const buildPayload = useCallback(() => {
+    const np = npRef.current;
+    const npSafe = np ? { ...np, pos: posRef.current } : null;
+    return {
+      user, enrolled, saved, follows,
+      myPosts: myPosts.slice(0, 100),
+      reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound,
+      nowPlaying: npSafe, notifItems, auditLog, flags,
+      applications, streak, lessonDone, chatDrafts, chatExtra,
+    };
+  }, [user, enrolled, saved, follows, myPosts, reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound, notifItems, auditLog, flags, applications, streak, lessonDone, chatDrafts, chatExtra]);
+  const payloadRef = useRef(buildPayload);
+  payloadRef.current = buildPayload;
+
+  const flush = useCallback(() => {
+    if (!hydrated) return;
+    try { localStorage.setItem(LS_KEY, JSON.stringify(payloadRef.current())); } catch { /* private mode */ }
+  }, [hydrated]);
+
   useEffect(() => {
     if (!hydrated) return;
-    try {
-      localStorage.setItem(LS_KEY, JSON.stringify({ user, enrolled, saved, follows, myPosts, reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound, nowPlaying, notifItems, auditLog, flags }));
-    } catch { /* private mode */ }
-  }, [hydrated, user, enrolled, saved, follows, myPosts, reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound, nowPlaying, notifItems, auditLog, flags]);
+    const t = window.setTimeout(flush, 400);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, user, enrolled, saved, follows, myPosts, reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound, notifItems, auditLog, flags, applications, streak, lessonDone, chatDrafts, chatExtra, npVersion]);
+
+  /* the last seconds of play ride home with the session, not against it */
+  useEffect(() => {
+    const onHide = () => flush();
+    const onVis = () => { if (document.visibilityState === "hidden") flush(); };
+    window.addEventListener("pagehide", onHide);
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      window.removeEventListener("pagehide", onHide);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [flush]);
 
   /* ---- router: hash is the source of truth ----
      A route ref mirrors state synchronously, so direction is always
@@ -445,9 +626,15 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     seededRef.current = true;
     try {
       const raw = localStorage.getItem(LS_KEY);
-      const has = raw ? !!JSON.parse(raw)?.notifItems?.length : false;
-      if (!has) setNotifItems(seedNotifs());
-    } catch { setNotifItems(seedNotifs()); }
+      const parsed = raw ? JSON.parse(raw) : null;
+      const has = !!parsed?.notifItems?.length;
+      if (!has) {
+        /* the first letters match the hand that holds the bell */
+        const rawRole = parsed?.user?.role;
+        const role: Role = typeof rawRole === "string" && (ROLES as string[]).includes(rawRole) ? (rawRole as Role) : "student";
+        setNotifItems(seedNotifs(role));
+      }
+    } catch { setNotifItems(seedNotifs("student")); }
   }, []);
 
   const markNotifRead = useCallback((id: string) => {
@@ -474,7 +661,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       id: `au${Date.now()}-${Math.floor(Math.random() * 1e5)}`,
       at: new Date().toISOString(),
       actor: user?.name ?? "system",
-      actorRole: user?.role ?? "admin",
+      actorRole: user?.role ?? "student", // least privilege — an unknown hand is never "admin"
       action, target, detail,
     }, ...log].slice(0, 200));
   }, [user]);
@@ -503,10 +690,12 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       playing: true,
       queue: t.queue ?? [],
     });
+    setNpVersion((v) => v + 1);
   }, []);
 
   const toggleMedia = useCallback(() => {
     setNowPlaying((np) => (np ? { ...np, playing: !np.playing } : np));
+    setNpVersion((v) => v + 1);
   }, []);
 
   const seekMedia = useCallback((pos: number) => {
@@ -537,18 +726,36 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       const [next, ...rest] = np.queue.slice(i);
       return { track: next, initials: next.title.slice(0, 2).toUpperCase(), kind: np.kind, pos: 0, dur: np.dur, playing: true, queue: rest };
     });
+    setNpVersion((v) => v + 1);
   }, []);
 
-  const closeMedia = useCallback(() => setNowPlaying(null), []);
+  const closeMedia = useCallback(() => {
+    setNowPlaying(null);
+    setNpVersion((v) => v + 1);
+  }, []);
+
+  /* ---- the honest streak — showing up is the whole trick ----------- */
+  const touchStreak = useCallback(() => {
+    const today = new Date();
+    const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const todayStr = day(today);
+    setStreak((s) => {
+      if (s.lastActive === todayStr) return s;
+      const y = new Date(today.getTime() - 86400000);
+      const current = s.lastActive === day(y) ? s.current + 1 : 1;
+      return { current, best: Math.max(current, s.best), lastActive: todayStr };
+    });
+  }, []);
 
   const completeOnboarding = useCallback((u: User, opts?: { sample?: boolean }) => {
     setUser(u);
     if (opts?.sample === false) setEnrolled({}); /* a clean start — the shelf stays empty */
+    touchStreak(); /* day one — the streak tells the truth from here */
     routeRef.current = "home";
     setRoute("home");
     setDir("root");
     window.history.replaceState(null, "", "#/home");
-  }, []);
+  }, [touchStreak]);
 
   const toggleSave = useCallback(
     (id: string, label?: string) => {
@@ -593,8 +800,136 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     setMyPosts((m) => [p, ...m]);
   }, []);
 
+  /* the only patch a screen may write by itself — profile facts, never power.
+     role/id/email/guest are silently dropped; power flows through
+     reviewApplication, which checks capability and writes the audit trail.
+     (The server mirror: profiles guard trigger, supabase/migrations/0001.) */
   const updateUser = useCallback((patch: Partial<User>) => {
-    setUser((u) => (u ? { ...u, ...patch } : u));
+    const safe: Partial<User> = {};
+    for (const k of SAFE_USER_KEYS) {
+      if (k in patch) (safe as Record<string, unknown>)[k] = patch[k];
+    }
+    setUser((u) => (u ? { ...u, ...safe } : u));
+  }, []);
+
+  /* ---- applications: intent becomes authority only through review ---- */
+  const submitApplication = useCallback((kind: ApplicationKind, opts?: { institutionName?: string | null; note?: string }) => {
+    const app: Application = {
+      id: `ap-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`,
+      userId: user?.id ?? "anonymous",
+      userName: user?.name ?? "A new hand",
+      kind,
+      institutionName: opts?.institutionName ?? null,
+      note: opts?.note,
+      status: "pending",
+      submittedAt: Date.now(),
+    };
+    setApplications((a) => [app, ...a.filter((x) => !(x.kind === kind && x.status === "pending"))]);
+    setAuditLog((log) => [{
+      id: `au${Date.now()}-${Math.floor(Math.random() * 1e5)}`,
+      at: new Date().toISOString(),
+      actor: user?.name ?? "system",
+      actorRole: user?.role ?? "student",
+      action: "application.submit",
+      target: `${kind} application`,
+      detail: opts?.institutionName ?? undefined,
+    }, ...log].slice(0, 200));
+    pushNotif({
+      category: kind === "teacher" ? "teaching" : "institution",
+      priority: "high",
+      kind: "apply",
+      title: kind === "institution" ? "Institution application received" : "Teacher application received",
+      body: kind === "institution"
+        ? "Your academy's door is at the platform's review. Learning opens today — hosting unlocks after verification."
+        : "Your teaching application is at the platform's review. Learning opens today — teaching unlocks after approval.",
+      time: "NOW",
+      link: "profile/settings",
+    });
+    return app.id;
+  }, [user, pushNotif]);
+
+  /* THE one place a role changes after the door. Capability-guarded:
+     only a hand holding platform.users may review — the same law the
+     database enforces. Approvals grant the role, write the audit trail,
+     and the applicant's bell carries the decision. */
+  const reviewApplication = useCallback((id: string, decision: "approved" | "declined", reviewNote?: string): boolean => {
+    const actorRole = user?.role;
+    if (!actorRole || !can(actorRole, "platform.users")) return false; // capability, not kindness
+    const app = applications.find((a) => a.id === id);
+    if (!app || app.status !== "pending") return false;
+    const now = Date.now();
+    setApplications((a) => a.map((x) => (x.id === id ? {
+      ...x, status: decision, reviewedAt: now, reviewedBy: user?.name ?? "platform", reviewNote,
+    } : x)));
+    setAuditLog((log) => [{
+      id: `au${Date.now()}-${Math.floor(Math.random() * 1e5)}`,
+      at: new Date().toISOString(),
+      actor: user?.name ?? "platform",
+      actorRole,
+      action: `application.${decision}`,
+      target: `${app.kind} application — ${app.userName}`,
+      detail: reviewNote,
+    }, ...log].slice(0, 200));
+    if (decision === "approved") {
+      const grant = APPLICATION_GRANT[app.kind];
+      /* the grant lands on the applicant's record — on this device that is
+         the session's user; in production the service applies it server-side */
+      setUser((u) => {
+        if (!u || u.id !== app.userId) return u;
+        const next = { ...u, role: grant };
+        if (app.kind === "institution" && app.institutionName) next.institution = app.institutionName;
+        return next;
+      });
+      pushNotif({
+        category: app.kind === "teacher" ? "teaching" : "institution",
+        priority: "high",
+        kind: "apply",
+        title: app.kind === "institution" ? "Your institution is verified" : "Your teaching application is approved",
+        body: app.kind === "institution"
+          ? "The house is yours — the institution room, the desk, the doors. Welcome to the other side of the table."
+          : "The teaching desk is lit — courses, classroom, the live hall. Welcome, teacher.",
+        time: "NOW",
+        link: "home",
+      });
+    } else {
+      pushNotif({
+        category: app.kind === "teacher" ? "teaching" : "institution",
+        priority: "normal",
+        kind: "apply",
+        title: app.kind === "institution" ? "Institution application — a return is needed" : "Teaching application — a return is needed",
+        body: reviewNote || "The review came back with notes. Your learning path was never paused — refine and apply again.",
+        time: "NOW",
+        link: "profile/settings",
+      });
+    }
+    return true;
+  }, [user, applications, pushNotif]);
+
+  const markLessonDone = useCallback((id: string) => {
+    let first = false;
+    setLessonDone((m) => {
+      if (m[id]) return m;
+      first = true;
+      return { ...m, [id]: true };
+    });
+    touchStreak();
+    if (first) toast("Lesson complete — the streak grows by one day", "noor");
+  }, [touchStreak, toast]);
+
+  /* ---- chat that survives the reload ------------------------------ */
+  const setChatDraft = useCallback((convId: string, text: string) => {
+    setChatDrafts((d) => {
+      const next = { ...d };
+      if (text) next[convId] = text; else delete next[convId];
+      return next;
+    });
+  }, []);
+
+  const pushChatMsg = useCallback((convId: string, msg: ChatExtra) => {
+    setChatExtra((c) => ({
+      ...c,
+      [convId]: [...(c[convId] ?? []), msg].slice(-200),
+    }));
   }, []);
 
   /* the bell counts only what a role has asked to hear —
@@ -629,6 +964,9 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       celebrateSound, setCelebrateSound,
       nowPlaying, playMedia, toggleMedia, seekMedia, tickMedia, playQueueIndex, closeMedia,
       updateUser,
+      applications, submitApplication, reviewApplication,
+      streak, lessonDone, markLessonDone,
+      chatDrafts, setChatDraft, chatExtra, pushChatMsg,
       toasts, toast, dismissToast,
     }),
     [hydrated, user, completeOnboarding, route, dir, go, back, searchOpen, noorOpen,
@@ -638,7 +976,10 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       auditLog, audit, flags, setFlag, noorState, reduceMotion, ambientOn,
       textLarge, notifs, celebrateSound,
       nowPlaying, playMedia, toggleMedia, seekMedia, tickMedia, playQueueIndex, closeMedia,
-      updateUser, toasts, toast, dismissToast]
+      updateUser, applications, submitApplication, reviewApplication,
+      streak, lessonDone, markLessonDone,
+      chatDrafts, setChatDraft, chatExtra, pushChatMsg,
+      toasts, toast, dismissToast]
   );
 
   return <IBALCtx.Provider value={value}>{children}</IBALCtx.Provider>;

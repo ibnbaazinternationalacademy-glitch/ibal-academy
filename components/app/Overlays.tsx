@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Bell, BookOpen, CheckCheck, FileText, Headphones, MessageCircle, Radio, Search, Settings2, Sparkles } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
-import { useIBAL, type NotifItem } from "@/lib/store";
+import { useIBAL, type NotifItem, LINK_OK } from "@/lib/store";
 import { NOTIF_CATEGORIES, CATEGORY_META, type NotifCategory } from "@/lib/roles";
 import { Avatar } from "@/components/ui/controls";
 import { EmptyState, Sheet, useModal } from "./kit";
@@ -268,12 +268,17 @@ export function NotificationsSheet({ open, onClose }: { open: boolean; onClose: 
     return activeFilter === "all" ? sorted : sorted.filter((n) => n.category === activeFilter);
   }, [notifItems, activeFilter]);
 
-  /* a notification knows where it lives — opening it reads it too */
+  /* a notification knows where it lives — opening it reads it too.
+     The link is re-checked against the hand that holds the bell:
+     a letter may never walk a stranger into a room they cannot enter. */
   const openNotif = (n: NotifItem) => {
     markNotifRead(n.id);
     onClose();
-    if (n.link) go(n.link);
-    else if (n.kind === "noor") setNoorOpen(true);
+    const allowed = LINK_OK[role];
+    if (n.link && (!allowed || allowed.has(n.link))) go(n.link);
+    else if (n.link) {
+      go("home");
+    } else if (n.kind === "noor") setNoorOpen(true);
     else go("home");
   };
 

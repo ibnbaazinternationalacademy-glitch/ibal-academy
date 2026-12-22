@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { DUR, EASE } from "@/lib/motion";
 import { useIBAL, type Role } from "@/lib/store";
+import { can } from "@/lib/roles";
 import { ACHIEVEMENTS, CERTIFICATES, LIBRARY, MULK_LESSONS, POSTS } from "@/lib/data";
 import { NUR_LEVELS, levelFor, nurFrom } from "@/lib/progress";
 import { Avatar } from "@/components/ui/controls";
@@ -73,8 +74,9 @@ export default function ProfileScreen() {
   });
   const prog = levelFor(nur);
 
-  /* the teacher's desk — a real teacher's surface, not a reskinned student */
-  const isTeacher = user?.role === "teacher";
+  /* the teacher's desk — a real teacher's surface, not a reskinned student.
+     The capability decides, not a role string. */
+  const isTeacher = can(user?.role, "teach");
 
   return (
     <div className="flex flex-col gap-9 pt-1">
