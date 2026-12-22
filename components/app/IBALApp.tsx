@@ -9,6 +9,7 @@ import Shell from "./Shell";
 import NoorOverlay from "./NoorOverlay";
 import NoorWhisper from "@/components/lumen/NoorWhisper";
 import MiniPlayer from "@/components/app/MiniPlayer";
+import ConnectionVeil from "@/components/app/ConnectionVeil";
 import CelebrationHost from "@/components/lumen/CelebrationHost";
 import { Screen, Toaster } from "./kit";
 import { useEdgeSwipeBack } from "@/components/app/gestures";
@@ -285,6 +286,7 @@ function Root() {
       <NoorWhisper />
       <Toaster />
       <MiniPlayer />
+      <ConnectionVeil />
       <CelebrationHost />
       {edgeHint}
     </>
