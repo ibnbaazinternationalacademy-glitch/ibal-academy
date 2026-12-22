@@ -45,7 +45,7 @@ export default function TeacherHome() {
   const [now, setNow] = useState(new Date());
 
   useEffect(() => {
-    const t = setTimeout(() => setLoading(false), 500);
+    const t = setTimeout(() => setLoading(false), 220);
     return () => clearTimeout(t);
   }, []);
 

@@ -1,11 +1,18 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useIBAL } from "@/lib/store";
 import StudentHome from "./StudentHome";
-import TeacherHome from "./TeacherHome";
-import OwnerHome from "./OwnerHome";
-import StaffHome from "./StaffHome";
-import OpsScreen from "@/components/screens/ops/OpsScreen";
+
+/* the heavy role rooms travel light — the student home paints
+   first (the default door), and each role's own room arrives
+   on demand: a teacher never ships the owner's dashboard to
+   a phone that will not open it. */
+
+const TeacherHome = dynamic(() => import("./TeacherHome"), { ssr: false });
+const OwnerHome = dynamic(() => import("./OwnerHome"), { ssr: false });
+const StaffHome = dynamic(() => import("./StaffHome"), { ssr: false });
+const OpsScreen = dynamic(() => import("@/components/screens/ops/OpsScreen"), { ssr: false });
 
 /* ============================================================
    HOME — one route, six rooms.

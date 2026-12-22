@@ -49,7 +49,7 @@ export default function StaffHome() {
   const [processed, setProcessed] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
-    const t = setTimeout(() => setLoading(false), 500);
+    const t = setTimeout(() => setLoading(false), 220);
     return () => clearTimeout(t);
   }, []);
 

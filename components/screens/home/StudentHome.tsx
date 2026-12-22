@@ -32,7 +32,7 @@ export default function StudentHome() {
   const [now, setNow] = useState(new Date());
 
   useEffect(() => {
-    const t = setTimeout(() => setLoading(false), 900);
+    const t = setTimeout(() => setLoading(false), 220);
     return () => clearTimeout(t);
   }, []);
 
