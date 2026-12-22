@@ -3,7 +3,7 @@
 import {
   createContext, useContext, useEffect, useMemo, useRef, useState, useCallback,
 } from "react";
-import type { Post } from "@/lib/data";
+import type { Post, Msg } from "@/lib/data";
 import type { ReactionKey } from "@/components/lumen/ReactionBar";
 import type { Role, NotifCategory, ApplicationKind } from "@/lib/roles";
 import { ROLES, ROLE_MIGRATION, NOTIF_CATEGORIES, can } from "@/lib/roles";
@@ -113,29 +113,9 @@ const SAFE_USER_KEYS = new Set<keyof User>([
 export type Streak = { current: number; best: number; lastActive: string }; // lastActive: YYYY-MM-DD
 
 /* messages the house remembers — what you sent survives the reload.
-   Media references point into the local vault (IndexedDB), and later
-   to Storage paths once the platform connects. */
-export type ChatExtraMedia = {
-  key: string;        // vault key or storage path
-  mime: string;
-  name: string;
-  size: number;
-  dur?: number;       // seconds — voice/video
-  w?: number; h?: number; // images
-};
-
-export type ChatExtra = {
-  id: string;
-  who: string;                       // "me" or a person id
-  kind: string;                      // text | image | voice | video | doc | sticker ...
-  text: string;
-  at: string;
-  receipt?: "sent" | "delivered" | "read";
-  replyTo?: { who: string; text: string };
-  forwarded?: boolean;
-  media?: ChatExtraMedia;
-  mentions?: string[];
-};
+   A full Msg (polls, quizzes, docs, voice) with its media reference:
+   a vault key now, a Storage path later. */
+export type ChatExtra = Msg;
 
 export type Toast = { id: number; text: string; tone: "ok" | "noor" | "live" };
 
@@ -925,7 +905,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const pushChatMsg = useCallback((convId: string, msg: ChatExtra) => {
+  const pushChatMsg = useCallback((convId: string, msg: Msg) => {
     setChatExtra((c) => ({
       ...c,
       [convId]: [...(c[convId] ?? []), msg].slice(-200),

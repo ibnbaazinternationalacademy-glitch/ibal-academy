@@ -9,6 +9,8 @@ import {
 } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { CONVERSATIONS, PEOPLE, STICKERS, type Conversation, type Msg } from "@/lib/data";
+import { vaultURL, revokeURL } from "@/lib/vault";
+import { peaksFrom, getMedia } from "@/lib/media";
 import { Avatar } from "@/components/ui/controls";
 import { Sheet } from "@/components/app/kit";
 import { useLongPress, SwipeableRow } from "@/components/app/gestures";
@@ -944,28 +946,35 @@ export function MessageBubble({
 
           {m.kind === "image" && (
             <div className="flex flex-col gap-2">
-              <div className="relative h-36 w-56 max-w-full overflow-hidden rounded-[var(--r-sm)] sm:w-64" style={{ background: "linear-gradient(160deg, rgba(239,230,209,0.14), rgba(183,169,216,0.10) 60%, rgba(255,255,255,0.04))" }}>
-                <div className="grain absolute inset-0" />
-                <div className="absolute inset-3 rounded-t-full border border-[rgba(255,255,255,0.14)]" />
-                <p className="ar absolute bottom-2 left-0 right-0 text-center text-[1rem] text-[var(--noor)]">الْبُرُوج</p>
-              </div>
-              <p className="text-[0.8rem] leading-[1.5] text-[var(--l-60)]">{m.text}</p>
+              {m.media ? (
+                <MediaImage m={m} mine={mine} />
+              ) : (
+                <div className="relative h-36 w-56 max-w-full overflow-hidden rounded-[var(--r-sm)] sm:w-64" style={{ background: "linear-gradient(160deg, rgba(239,230,209,0.14), rgba(183,169,216,0.10) 60%, rgba(255,255,255,0.04))" }}>
+                  <div className="grain absolute inset-0" />
+                  <div className="absolute inset-3 rounded-t-full border border-[rgba(255,255,255,0.14)]" />
+                  <p className="ar absolute bottom-2 left-0 right-0 text-center text-[1rem] text-[var(--noor)]">الْبُرُوج</p>
+                </div>
+              )}
+              {m.text && <p className="text-[0.8rem] leading-[1.5] text-[var(--l-60)]">{m.text}</p>}
             </div>
           )}
 
           {m.kind === "doc" && m.doc && (
-            <button className="group/doc flex w-[264px] max-w-full flex-col overflow-hidden rounded-[var(--r-md)] text-left" style={{ boxShadow: "inset 0 0 0 1px var(--l-10)" }} aria-label={`Open document: ${m.doc.name}`}>
+            <button
+              onClick={() => openDoc(m)}
+              className="group/doc flex w-[264px] max-w-full flex-col overflow-hidden rounded-[var(--r-md)] text-left" style={{ boxShadow: "inset 0 0 0 1px var(--l-10)" }} aria-label={`Open document: ${m.doc.name}`}
+            >
               <span className="flex items-center gap-3 px-4 py-3.5" style={{ background: "rgba(239,230,209,0.07)" }}>
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--r-sm)]" style={{ background: "rgba(239,230,209,0.10)", boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.2)" }}>
                   <FileText size={16} color="var(--noor)" />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[0.88rem] leading-[1.4] text-[var(--l-100)]">{m.doc.name}</span>
-                  <span className="mono mt-1 block text-[0.5rem] tracking-[0.12em] text-[var(--l-20)]">PDF · {m.doc.size.toUpperCase()}</span>
+                  <span className="mono mt-1 block text-[0.5rem] tracking-[0.12em] text-[var(--l-20)]">{m.media ? m.media.mime.split("/")[1]?.toUpperCase() ?? "FILE" : "PDF"} · {m.doc.size.toUpperCase()}</span>
                 </span>
               </span>
               <span className="flex items-center justify-between px-4 py-2.5 transition-colors group-hover/doc:bg-[rgba(255,255,255,0.05)]" style={{ background: "rgba(255,255,255,0.03)" }}>
-                <span className="mono text-[0.5rem] tracking-[0.14em] text-[var(--noor-deep)]">STUDY SHEET</span>
+                <span className="mono text-[0.5rem] tracking-[0.14em] text-[var(--noor-deep)]">{m.media ? "OPEN IN HAND" : "STUDY SHEET"}</span>
                 <span className="mono flex items-center gap-1 text-[0.5rem] tracking-[0.14em] text-[var(--l-40)] transition-colors group-hover/doc:text-[var(--noor)]">OPEN <ChevronRight size={10} /></span>
               </span>
             </button>
@@ -1015,21 +1024,94 @@ export function MessageBubble({
   );
 }
 
+/* a real image behind a bubble — loaded from the vault, object URL leased
+   for the lifetime of the view and revoked when it unmounts. Seeded
+   messages without a file keep their designed gradient. */
+function MediaImage({ m, mine }: { m: Msg; mine: boolean }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    let leased: string | null = null;
+    vaultURL(m.media!.key).then((u) => {
+      if (!alive) { revokeURL(u); return; }
+      leased = u;
+      if (u) setUrl(u); else setFailed(true);
+    });
+    return () => { alive = false; if (leased) revokeURL(leased); };
+  }, [m.media!.key]);
+  const ratio = m.media?.w && m.media?.h ? m.media.w / m.media.h : 16 / 9;
+  return (
+    <button
+      onClick={() => { if (url) window.open(url, "_blank"); }}
+      className="relative block max-w-full overflow-hidden rounded-[var(--r-sm)]"
+      style={{ width: mine ? 248 : 256, aspectRatio: `${ratio}`, background: "rgba(255,255,255,0.04)" }}
+      aria-label="Open image"
+    >
+      {url ? (
+        <img src={url} alt={m.text || "Shared image"} className="h-full w-full object-cover" />
+      ) : failed ? (
+        <span className="mono flex h-full w-full items-center justify-center text-[0.5rem] tracking-[0.14em] text-[var(--l-20)]">IMAGE LEFT THE VAULT</span>
+      ) : (
+        <span className="flex h-full w-full items-center justify-center">{
+          <motion.span animate={{ opacity: [0.3, 0.8, 0.3] }} transition={{ duration: 1.6, repeat: Infinity }} className="h-4 w-4 rounded-full" style={{ background: "var(--l-20)" }} />
+        }</span>
+      )}
+    </button>
+  );
+}
+
+/* a real document opens — the vault hands the file back */
+async function openDoc(m: Msg) {
+  if (!m.media) return;
+  const url = await vaultURL(m.media.key);
+  if (url) window.open(url, "_blank");
+}
+
 /* the voice note — a held breath with a waveform.
    Premium: it seeks to any breath, bends time (1× · 1.5× · 2×),
    keeps highlights where Noor can find them, and carries her
-   summary beneath the words. */
+   summary beneath the words. When a real recording sits behind
+   the bubble, a real <audio> element carries it — true duration,
+   true position, true speed. */
 function VoiceBubble({ m, mine }: { m: Msg; mine: boolean }) {
   const [playing, setPlaying] = useState(false);
   const [pos, setPos] = useState(0);
   const [speed, setSpeed] = useState<1 | 1.5 | 2>(1);
   const [kept, setKept] = useState(false);
-  const dur = m.dur ?? 12;
-  const bars = useMemo(() => Array.from({ length: 28 }, (_, i) => 5 + ((i * 7) % 13) + (i % 3)), []);
+  const [audioURL, setAudioURL] = useState<string | null>(null);
+  const [peaks, setPeaks] = useState<number[] | null>(null);
+  const [realDur, setRealDur] = useState<number | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const dur = realDur ?? m.dur ?? 12;
+  const bars = useMemo(
+    () => peaks ?? Array.from({ length: 28 }, (_, i) => 5 + ((i * 7) % 13) + (i % 3)),
+    [peaks],
+  );
   const waveRef = useRef<HTMLDivElement>(null);
 
+  /* a real recording loads once — blob, waveform, true length */
   useEffect(() => {
-    if (!playing) return;
+    if (!m.media) return;
+    let alive = true;
+    let leased: string | null = null;
+    (async () => {
+      const v = await getMedia(m.media!.key);
+      if (!alive || !v) return;
+      const u = URL.createObjectURL(v.blob);
+      leased = u;
+      setAudioURL(u);
+      const p = await peaksFrom(v.blob, 56);
+      if (alive && p.length) setPeaks(p.map((x) => Math.max(0.12, Math.min(1, x))));
+    })();
+    return () => { alive = false; if (leased) revokeURL(leased); };
+  }, [m.media]);
+
+  const stopClock = () => setPlaying(false);
+
+  /* the simulated clock only runs when there is no real audio behind it */
+  useEffect(() => {
+    if (!playing || audioRef.current) return;
     const step = 0.5 * speed;
     const iv = setInterval(() => {
       setPos((p) => {
@@ -1038,23 +1120,58 @@ function VoiceBubble({ m, mine }: { m: Msg; mine: boolean }) {
       });
     }, 500);
     return () => clearInterval(iv);
-  }, [playing, dur, speed]);
+  }, [playing, dur, speed, audioRef.current]);
 
   const seek = (clientX: number) => {
     const el = waveRef.current;
     if (!el) return;
     const r = el.getBoundingClientRect();
     const pct = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
-    setPos(pct * dur);
+    const next = pct * dur;
+    setPos(next);
+    if (audioRef.current) audioRef.current.currentTime = next;
   };
 
-  const pct = pos / dur;
+  const toggle = () => {
+    const a = audioRef.current;
+    if (a) {
+      if (playing) { a.pause(); stopClock(); }
+      else {
+        a.playbackRate = speed;
+        a.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
+      }
+    } else {
+      setPlaying((p) => !p);
+    }
+  };
+
+  const bumpSpeed = () => {
+    const next = (speed === 1 ? 1.5 : speed === 1.5 ? 2 : 1) as 1 | 1.5 | 2;
+    setSpeed(next);
+    if (audioRef.current) audioRef.current.playbackRate = next;
+  };
+
+  const pct = dur > 0 ? pos / dur : 0;
 
   return (
     <div className="flex min-w-[232px] flex-col gap-1.5">
+      {audioURL && (
+        <audio
+          ref={audioRef}
+          src={audioURL}
+          preload="metadata"
+          onLoadedMetadata={(e) => {
+            const d = e.currentTarget.duration;
+            if (Number.isFinite(d) && d > 0) setRealDur(Math.round(d));
+          }}
+          onTimeUpdate={(e) => setPos(e.currentTarget.currentTime)}
+          onEnded={() => { setPlaying(false); setPos(0); }}
+          className="hidden"
+        />
+      )}
       <div className="flex items-center gap-3">
         <button
-          onClick={() => setPlaying((p) => !p)}
+          onClick={toggle}
           aria-label={playing ? "Pause voice note" : "Play voice note"}
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-all hover:scale-105"
           style={{ background: mine ? "rgba(239,230,209,0.9)" : "rgba(239,230,209,0.16)", boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.3)" }}
@@ -1079,12 +1196,13 @@ function VoiceBubble({ m, mine }: { m: Msg; mine: boolean }) {
             aria-hidden={false}
           >
             {bars.map((h, i) => {
+              const hv = Math.max(4, (h > 1.01 ? h * 26 : h * 1.6));
               const lit = i / bars.length <= pct;
               return (
                 <span
                   key={i}
                   className="w-[3px] rounded-full transition-colors duration-200"
-                  style={{ height: Math.min(26, h * 1.6), background: lit ? "var(--noor)" : "rgba(255,255,255,0.22)", boxShadow: lit ? "0 0 6px rgba(239,230,209,0.5)" : "none" }}
+                  style={{ height: Math.min(26, hv), background: lit ? "var(--noor)" : "rgba(255,255,255,0.22)", boxShadow: lit ? "0 0 6px rgba(239,230,209,0.5)" : "none" }}
                 />
               );
             })}
@@ -1092,7 +1210,7 @@ function VoiceBubble({ m, mine }: { m: Msg; mine: boolean }) {
           <p className="mono flex items-center gap-2 text-[0.5rem] tracking-[0.12em] text-[var(--l-20)]">
             {playing || pos > 0 ? `${Math.floor(pos)}″ / ${dur}″` : `${dur}″ VOICE`}
             <button
-              onClick={() => setSpeed((s) => (s === 1 ? 1.5 : s === 1.5 ? 2 : 1))}
+              onClick={bumpSpeed}
               aria-label={`Playback speed ${speed}×`}
               className="mono rounded-full px-1.5 py-0.5 text-[0.5rem] tracking-[0.08em] text-[var(--l-60)] transition-colors hover:text-[var(--noor)]"
               style={{ boxShadow: "inset 0 0 0 1px var(--l-10)" }}

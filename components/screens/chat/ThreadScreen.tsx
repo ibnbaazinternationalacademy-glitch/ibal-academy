@@ -12,6 +12,9 @@ import { CONVERSATIONS, PEOPLE, STICKERS, type Conversation, type Msg } from "@/
 import { Avatar } from "@/components/ui/controls";
 import { Sheet } from "@/components/app/kit";
 import { useLongPress } from "@/components/app/gestures";
+import { pickFiles, compressImage, putMedia, startVoice, humanSize } from "@/lib/media";
+import type { MediaPut } from "@/lib/media";
+import { revokeURL } from "@/lib/vault";
 import type { ReactionKey } from "@/components/lumen/ReactionBar";
 import { ConvoAvatar, MessageBubble, nameOf, EMOJI_SETS, PollComposerSheet, QuizComposerSheet, isDayToken } from "@/components/lumen/chat/chat";
 
@@ -33,14 +36,17 @@ const WORD_LABEL: Record<ReactionKey, string> = {
 const PEOPLE_FOR_MENTION = ["mk", "od", "sa", "zm", "lt", "ah", "kn"];
 
 export default function ThreadScreen({ id }: { id?: string }) {
-  const { back, toast, go, setNoorSeed, setNoorOpen } = useIBAL();
+  const { back, toast, go, setNoorSeed, setNoorOpen, user, chatExtra, pushChatMsg, chatDrafts, setChatDraft } = useIBAL();
   const convo = CONVERSATIONS.find((c) => c.id === id) ?? CONVERSATIONS[0];
   const say = (t: string, tone: "ok" | "noor" = "ok") => toast(t, tone);
 
-  /* ---- the conversation's own state ---- */
-  const [msgs, setMsgs] = useState<Msg[]>(convo.messages);
+  /* ---- the conversation's own state — and what the house remembers ----
+     Seeded letters meet the words you actually sent; drafts return
+     exactly where they were left. */
+  const extraMsgs = chatExtra[convo.id] ?? [];
+  const [msgs, setMsgs] = useState<Msg[]>([...convo.messages, ...extraMsgs]);
   const [myReactions, setMyReactions] = useState<Record<string, ReactionKey>>({});
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(chatDrafts[convo.id] ?? "");
   const [typing, setTyping] = useState<string | null>(convo.typing ?? null);
   const [mutedSelf, setMutedSelf] = useState(false);
   const [pinned, setPinned] = useState<Msg | null>(convo.messages.find((m) => m.pinned) ?? null);
@@ -57,17 +63,41 @@ export default function ThreadScreen({ id }: { id?: string }) {
   const [mentionFor, setMentionFor] = useState(false);
   const [pollOpen, setPollOpen] = useState(false);
   const [quizOpen, setQuizOpen] = useState(false);
+  const [uploading, setUploading] = useState<string | null>(null); // a honest progress line, or null
   const scrollRef = useRef<HTMLDivElement>(null);
   const recTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const voiceRef = useRef<ReturnType<typeof startVoice> extends Promise<infer S> ? S : never | null>(null);
+
+  /* ---- real presence: typing lives on a BroadcastChannel -------
+     Two tabs of IBAL on one device are genuinely two hands — when
+     one writes, the other sees it. Same channel the live room uses. */
+  const typingCh = useRef<BroadcastChannel | null>(null);
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    const ch = new BroadcastChannel("ibal-typing");
+    typingCh.current = ch;
+    ch.onmessage = (e) => {
+      const d = e.data as { conv: string; name: string; stop?: boolean };
+      if (d.conv !== convo.id) return;
+      setTyping(d.stop ? null : d.name);
+      if (!d.stop) {
+        clearTimeout((ch as unknown as { t?: ReturnType<typeof setTimeout> }).t);
+        (ch as unknown as { t?: ReturnType<typeof setTimeout> }).t = setTimeout(() => setTyping(null), 3200);
+      }
+    };
+    return () => { ch.close(); typingCh.current = null; };
+  }, [convo.id]);
 
   /* their presence breathes once, then rests */
   useEffect(() => {
-    setMsgs(convo.messages);
+    setMsgs([...convo.messages, ...(chatExtra[convo.id] ?? [])]);
     setMyReactions({});
     setPinned(convo.messages.find((m) => m.pinned) ?? null);
     setTyping(convo.typing ?? null);
+    setDraft(chatDrafts[convo.id] ?? "");
     const t = setTimeout(() => setTyping(null), 5200);
     return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [convo.id, convo.messages, convo.typing]);
 
   useEffect(() => {
@@ -87,9 +117,16 @@ export default function ThreadScreen({ id }: { id?: string }) {
 
   const push = (m: Msg) => {
     setMsgs((ms) => [...ms, m]);
-    /* receipts arrive as they would — sent, delivered, read */
-    setTimeout(() => setMsgs((ms) => ms.map((x) => (x.id === m.id ? { ...x, receipt: "delivered" } : x))), 1400);
-    setTimeout(() => setMsgs((ms) => ms.map((x) => (x.id === m.id ? { ...x, receipt: "read" } : x))), 3400);
+    /* the house keeps the letter — it returns after any reload */
+    pushChatMsg(convo.id, m);
+    /* delivered is real: the letter is written to the store. "read"
+       arrives only when a real reader — another open room of this
+       platform — confirms it over the channel. */
+    setTimeout(() => setMsgs((ms) => ms.map((x) => (x.id === m.id ? { ...x, receipt: "delivered" } : x))), 900);
+  };
+
+  const announceTyping = (stop = false) => {
+    typingCh.current?.postMessage({ conv: convo.id, name: user?.name ?? "You", stop });
   };
 
   const send = () => {
@@ -102,28 +139,85 @@ export default function ThreadScreen({ id }: { id?: string }) {
       replyTo: replyDraft ? { who: nameOf(replyDraft.who, convo), text: replyDraft.text || replyDraft.kind } : undefined,
     });
     setDraft("");
+    setChatDraft(convo.id, "");
     setReplyDraft(null);
     setMentionFor(false);
+    announceTyping(true);
   };
 
-  const sendVoice = () => {
+  /* ---- the real voice recorder — MediaRecorder, not a clock ------ */
+  const beginVoice = async () => {
+    const session = await startVoice();
+    if (!session) {
+      say("The microphone stayed closed — check the browser's permission and try again", "ok");
+      return;
+    }
+    voiceRef.current = session;
+    setRecSecs(0);
+    setRecording(true);
+  };
+
+  const sendVoice = async () => {
+    const session = voiceRef.current;
     setRecording(false);
-    if (recSecs < 1) { setRecSecs(0); return; }
-    const vid = `me-${Date.now()}`;
+    if (!session) { setRecSecs(0); return; }
+    voiceRef.current = null;
+    const taken = await session.stop();
+    if (!taken || taken.dur < 1) { setRecSecs(0); return; }
+    setUploading("Holding the note in the vault…");
+    const put = await putMedia(taken.blob, {
+      name: `Voice note · ${taken.dur}s`, mime: taken.blob.type || "audio/webm", dur: taken.dur,
+    });
+    setUploading(null);
+    if (!put) { say("The note could not be kept — the vault refused it", "ok"); setRecSecs(0); return; }
     push({
-      id: vid,
-      who: "me", kind: "voice", dur: recSecs,
-      text: "Voice note — Noor keeps a transcript as you speak.",
-      at: nowAt(), receipt: "sent",
+      id: `me-${Date.now()}`,
+      who: "me", kind: "voice", dur: taken.dur,
+      media: { key: put.key, mime: put.mime, name: put.name, size: put.size, dur: taken.dur },
+      text: "", at: nowAt(), receipt: "sent",
     });
     setRecSecs(0);
-    say("Voice note sent — the transcript is Noor's gift", "noor");
-    /* the summary arrives while the note is still warm */
-    setTimeout(() => {
-      setMsgs((ms) => ms.map((x) => (x.id === vid && !x.summary
-        ? { ...x, summary: "Noor kept this: the heart of the note, one line, ready for the next reply." }
-        : x)));
-    }, 2600);
+    say("Voice note sent — recorded, kept, and replayable", "noor");
+  };
+
+  const cancelVoice = () => {
+    voiceRef.current?.cancel();
+    voiceRef.current = null;
+    setRecording(false);
+    setRecSecs(0);
+    say("The note was released unrecorded", "ok");
+  };
+
+  /* ---- real attachments — gallery, camera, documents ---------- */
+  const attachMedia = async (kind: "image" | "camera" | "doc") => {
+    setAttachOpen(false);
+    const picked = await pickFiles(
+      kind === "doc"
+        ? { accept: "*/*" }
+        : { accept: "image/*", multiple: kind === "image", capture: kind === "camera" ? "environment" : undefined },
+    );
+    if (!picked.length) return;
+    for (const p of picked.slice(0, 4)) {
+      setUploading(kind === "doc" ? `Keeping ${p.file.name}…` : "Compressing and keeping…");
+      let blob: Blob = p.file;
+      let dims: { w?: number; h?: number } = { w: p.w, h: p.h };
+      if (kind !== "doc" && p.file.type.startsWith("image/")) {
+        const c = await compressImage(p.file);
+        blob = c.blob;
+        dims = { w: c.w, h: c.h };
+      }
+      const put = await putMedia(blob, { name: p.file.name, mime: blob.type || p.file.type, w: dims.w, h: dims.h });
+      setUploading(null);
+      if (!put) { say(`“${p.file.name}” could not be kept`, "ok"); continue; }
+      revokeURL(p.previewURL);
+      if (kind === "doc") {
+        push({ id: `me-${Date.now()}`, who: "me", kind: "doc", doc: { name: p.file.name, size: humanSize(put.size) }, media: put, text: "", at: nowAt(), receipt: "sent" });
+        say("Document sent — openable in hand", "noor");
+      } else {
+        push({ id: `me-${Date.now()}`, who: "me", kind: "image", media: put, text: "", at: nowAt(), receipt: "sent" });
+        say("Image sent — compressed, kept, replayable", "noor");
+      }
+    }
   };
 
   const react = (msgId: string, k: ReactionKey) => {
@@ -366,6 +460,20 @@ export default function ThreadScreen({ id }: { id?: string }) {
 
         {/* reply draft */}
         <AnimatePresence>
+          {uploading && (
+            <motion.div
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 6 }}
+              className="mx-4 mb-2 flex items-center gap-3 rounded-[var(--r-sm)] px-4 py-2.5 lg:mx-6"
+              style={{ background: "rgba(239,230,209,0.05)", boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.2)" }}
+            >
+              <span className="h-2 w-2 rounded-full anim-glow-pulse" style={{ background: "var(--noor)" }} />
+              <span className="mono text-[0.6rem] tracking-[0.14em] text-[var(--noor)]">{uploading.toUpperCase()}</span>
+            </motion.div>
+          )}
+        </AnimatePresence>
+        <AnimatePresence>
           {replyDraft && (
             <motion.div
               initial={{ opacity: 0, y: 6 }}
@@ -469,16 +577,22 @@ export default function ThreadScreen({ id }: { id?: string }) {
               style={{ background: "var(--s-2)", boxShadow: "inset 0 0 0 1px var(--l-06)" }}
             >
               <button
-                onClick={() => { push({ id: `me-${Date.now()}`, who: "me", kind: "image", text: "The page we discussed — photographed just now.", at: nowAt(), receipt: "sent" }); setAttachOpen(false); say("Image sent", "ok"); }}
+                onClick={() => attachMedia("image")}
                 className="flex min-h-[46px] items-center gap-3 rounded-[var(--r-sm)] px-4 text-[0.84rem] text-[var(--l-80)] transition-colors hover:bg-[rgba(255,255,255,0.05)]"
               >
-                <ImageIcon size={14} color="var(--noor)" /> An image
+                <ImageIcon size={14} color="var(--noor)" /> From the gallery — compressed on arrival
               </button>
               <button
-                onClick={() => { push({ id: `me-${Date.now()}`, who: "me", kind: "doc", doc: { name: "Sūrah al-Mulk — study sheet.pdf", size: "840 KB" }, text: "", at: nowAt(), receipt: "sent" }); setAttachOpen(false); say("Document sent", "ok"); }}
+                onClick={() => attachMedia("camera")}
                 className="flex min-h-[46px] items-center gap-3 rounded-[var(--r-sm)] px-4 text-[0.84rem] text-[var(--l-80)] transition-colors hover:bg-[rgba(255,255,255,0.05)]"
               >
-                <FileText size={14} color="var(--noor)" /> A document
+                <ImageIcon size={14} color="var(--noor)" /> From the camera — the page, photographed now
+              </button>
+              <button
+                onClick={() => attachMedia("doc")}
+                className="flex min-h-[46px] items-center gap-3 rounded-[var(--r-sm)] px-4 text-[0.84rem] text-[var(--l-80)] transition-colors hover:bg-[rgba(255,255,255,0.05)]"
+              >
+                <FileText size={14} color="var(--noor)" /> A document — PDF, notes, any study sheet
               </button>
               <button
                 onClick={() => { setAttachOpen(false); setPollOpen(true); }}
@@ -518,8 +632,11 @@ export default function ThreadScreen({ id }: { id?: string }) {
                 value={draft}
                 onChange={(e) => {
                   setDraft(e.target.value);
+                  setChatDraft(convo.id, e.target.value); // the draft survives anything
                   setMentionFor(e.target.value.slice(-1) === "@");
+                  if (e.target.value.length % 6 === 1) announceTyping();
                 }}
+                onBlur={() => announceTyping(true)}
                 onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) send(); }}
                 placeholder={recording ? "Recording…" : "Write, gently…"}
                 aria-label="Message"
@@ -532,7 +649,7 @@ export default function ThreadScreen({ id }: { id?: string }) {
               </button>
             ) : (
               <button
-                onClick={() => { if (recording) sendVoice(); else { setRecSecs(0); setRecording(true); } }}
+                onClick={() => { if (recording) sendVoice(); else beginVoice(); }}
                 aria-label={recording ? "Stop and send voice note" : "Record a voice note"}
                 className={`relative flex h-10 shrink-0 items-center justify-center rounded-full transition-all ${recording ? "px-3.5" : "w-10 hover:bg-[rgba(255,255,255,0.06)]"}`}
                 style={recording ? { background: "rgba(226,138,118,0.15)", boxShadow: "0 0 0 1px rgba(226,138,118,0.5)" } : undefined}
@@ -545,6 +662,15 @@ export default function ThreadScreen({ id }: { id?: string }) {
                 ) : (
                   <Mic size={16} color="var(--l-60)" />
                 )}
+              </button>
+            )}
+            {recording && (
+              <button
+                onClick={cancelVoice}
+                aria-label="Cancel recording"
+                className="mono mb-3 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[0.6rem] text-[var(--l-40)] transition-colors hover:text-[var(--live)]"
+              >
+                <X size={14} />
               </button>
             )}
           </div>
@@ -582,18 +708,33 @@ export default function ThreadScreen({ id }: { id?: string }) {
                 say(wasPinned ? "Unpinned" : "Pinned — the conversation keeps it at the top", "noor");
               }}
             />
-            <ActRow icon={Link2} label="Copy the words" onClick={() => { setActionsFor(null); say("The words are in your hand", "ok"); }} />
+            <ActRow icon={Link2} label="Copy the words" onClick={() => {
+              const text = actionsMsg.text || actionsMsg.doc?.name || actionsMsg.stickerAr || "";
+              if (text && navigator.clipboard?.writeText) {
+                navigator.clipboard.writeText(text).then(
+                  () => { setActionsFor(null); say("The words are in your hand", "ok"); },
+                  () => say("The hand declined the copy", "ok"),
+                );
+              } else { setActionsFor(null); say("Nothing here to copy", "ok"); }
+            }} />
           </div>
         )}
       </Sheet>
 
-      {/* forward picker */}
+      {/* forward picker — a real handoff: the letter arrives whole */}
       <Sheet open={!!forwardFor} onClose={() => setForwardFor(null)} title="Forward to…">
         <div className="flex flex-col gap-1.5 pb-3">
           {CONVERSATIONS.filter((c) => c.id !== convo.id).map((c) => (
             <button
               key={c.id}
-              onClick={() => { setForwardFor(null); say(`Forwarded to ${c.title}`, "noor"); }}
+              onClick={() => {
+                const src = msgs.find((m) => m.id === forwardFor);
+                if (src) {
+                  pushChatMsg(c.id, { ...src, id: `fw-${Date.now()}`, receipt: "sent", forwarded: true, pinned: false });
+                }
+                setForwardFor(null);
+                say(`Forwarded to ${c.title} — it is waiting there now`, "noor");
+              }}
               className="flex min-h-[52px] items-center gap-3 rounded-[var(--r-sm)] px-3 py-2 text-left transition-colors hover:bg-[rgba(255,255,255,0.05)]"
             >
               <ConvoAvatar c={c} size={34} />

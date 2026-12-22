@@ -349,6 +349,15 @@ export type Msg = {
   mentions?: string[];
   pinned?: boolean;
   stickerAr?: string;     // the word a sticker carries
+  forwarded?: boolean;    // arrived by another hand's forwarding
+  media?: {               // a real file behind the bubble — a vault key now, a Storage path later
+    key: string;
+    mime: string;
+    name: string;
+    size: number;         // bytes
+    dur?: number;         // seconds (voice/video)
+    w?: number; h?: number;
+  };
 };
 
 export type Conversation = {
