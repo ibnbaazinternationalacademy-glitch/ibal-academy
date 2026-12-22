@@ -230,6 +230,11 @@ body {
   border-radius: 9999px;
   filter: blur(90px);
 }
+@media (max-width: 430px) {
+  .ambient {
+    filter: blur(46px); /* phones: same glow, half the GPU tax */
+  }
+}
 
 /* warm focus glow — used when something is active / selected */
 .glow-warm {

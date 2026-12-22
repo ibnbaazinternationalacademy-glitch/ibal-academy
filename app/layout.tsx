@@ -29,7 +29,7 @@ const serif = Instrument_Serif({
    (300 light, 400 regular, 600 semibold) — every unused weight
    was bytes on the wire for nothing. */
 const arabic = IBM_Plex_Sans_Arabic({
-  weight: ["300", "400", "600"],
+  weight: ["400", "600"], // 300 dropped — two files fewer on every load, the light weight appears nowhere at reading sizes
   subsets: ["arabic"],
   variable: "--font-arabic",
   display: "swap",
@@ -52,7 +52,6 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  maximumScale: 1,
 };
 
 export default function RootLayout({

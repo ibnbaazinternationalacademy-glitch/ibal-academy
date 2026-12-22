@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, MotionConfig } from "framer-motion";
-import { useEffect } from "react";
+import React, { useEffect } from "react";
 import dynamic from "next/dynamic";
 import { IBALProvider, useIBAL, baseRoute } from "@/lib/store";
 import Ambient from "./Ambient";
@@ -25,6 +25,41 @@ import HomeScreen from "@/components/screens/home/HomeScreen";
 
 const Lazy = (p: () => Promise<{ default: React.ComponentType<any> }>) =>
   dynamic(p, { ssr: false, loading: () => <ScreenBreath /> });
+
+/* a failed chunk must never blank a route — flaky networks deserve
+   a second chance, stated plainly */
+class ChunkBoundary extends React.Component<
+  { children: React.ReactNode; retryKey: string },
+  { failed: boolean; n: number }
+> {
+  state = { failed: false, n: 0 };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(err: unknown) {
+    /* chunk loads fail on mobile networks; the retry remounts the
+       loader so the browser tries the fetch again */
+    console.warn("screen chunk failed to load", err);
+  }
+  render() {
+    if (this.state.failed) {
+      return (
+        <div className="flex min-h-[50vh] flex-col items-center justify-center gap-5 px-8 text-center">
+          <NoorDot size={10} />
+          <p className="text-[0.9rem] leading-[1.7] text-[var(--l-40)]">
+            This room did not arrive — the road here faltered.
+          </p>
+          <button
+            key={this.state.n}
+            onClick={() => { this.setState({ failed: false, n: this.state.n + 1 }); }}
+            className="mono flex min-h-[44px] items-center justify-center rounded-full border border-[rgba(239,230,209,0.3)] px-6 text-[0.58rem] tracking-[0.16em] text-[var(--noor)] transition-colors hover:bg-[rgba(239,230,209,0.08)]"
+          >
+            TRY AGAIN
+          </button>
+        </div>
+      );
+    }
+    return <React.Fragment key={this.props.retryKey}>{this.props.children}</React.Fragment>;
+  }
+}
 
 function ScreenBreath() {
   return (
@@ -241,7 +276,9 @@ function Root() {
         style={{ transitionTimingFunction: "cubic-bezier(0.16, 1, 0.3, 1)" }}
       >
         <AnimatePresence mode="popLayout" initial={false}>
-          <Screen key={route} wide={WIDE_ROUTES.has(baseRoute(route))} full={FULL_ROUTES.has(baseRoute(route))} pad={SCREEN_PAD[baseRoute(route)]}>{renderScreen(route, param)}</Screen>
+          <ChunkBoundary retryKey={route}>
+            <Screen key={route} wide={WIDE_ROUTES.has(baseRoute(route))} full={FULL_ROUTES.has(baseRoute(route))} pad={SCREEN_PAD[baseRoute(route)]}>{renderScreen(route, param)}</Screen>
+          </ChunkBoundary>
         </AnimatePresence>
       </main>
       <NoorOverlay />
