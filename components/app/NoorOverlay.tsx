@@ -9,7 +9,7 @@ import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { useModal } from "./kit";
 import NoorOrb, { NoorDot } from "@/components/noor/NoorOrb";
-import { NOOR_ANSWERS, NOOR_TOOLS } from "@/lib/data";
+import { NOOR_ANSWERS, NOOR_TOOLS } from "@/lib/data-core";
 
 /* ============================================================
    NOOR — the AI of IBAL. Not a chatbot page: a room where

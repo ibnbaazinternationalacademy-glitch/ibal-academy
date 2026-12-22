@@ -3,7 +3,7 @@
 import {
   createContext, useContext, useEffect, useMemo, useRef, useState, useCallback,
 } from "react";
-import type { Post, Msg } from "@/lib/data";
+import type { Post, Msg } from "@/lib/data-core";
 import type { ReactionKey } from "@/components/lumen/ReactionBar";
 import type { Role, NotifCategory, ApplicationKind } from "@/lib/roles";
 import { ROLES, ROLE_MIGRATION, NOTIF_CATEGORIES, can } from "@/lib/roles";

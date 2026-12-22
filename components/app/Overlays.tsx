@@ -9,7 +9,7 @@ import { NOTIF_CATEGORIES, CATEGORY_META, type NotifCategory } from "@/lib/roles
 import { Avatar } from "@/components/ui/controls";
 import { EmptyState, Sheet, useModal } from "./kit";
 import { NoorDot } from "@/components/noor/NoorOrb";
-import { COURSES, LIVE, LIBRARY, PEOPLE, POSTS } from "@/lib/data";
+import { COURSES, LIVE, LIBRARY, PEOPLE, POSTS } from "@/lib/data-core";
 
 /* ============================================================
    CORE OVERLAYS — search that opens like a breath;

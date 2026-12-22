@@ -8,7 +8,7 @@ import {
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { celebrate } from "@/lib/celebrate";
-import { COURSES, LIVE, PEOPLE, POSTS, greetingFor, MULK_LESSONS } from "@/lib/data";
+import { COURSES, LIVE, PEOPLE, POSTS, greetingFor, MULK_LESSONS } from "@/lib/data-core";
 import { Avatar, Chip } from "@/components/ui/controls";
 import { PORTALS } from "@/lib/roles";
 import { CoverArt, LightBar, LoadingRows, NoorHint, Ring, SectionTitle } from "@/components/app/kit";
