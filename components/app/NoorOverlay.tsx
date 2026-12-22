@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import {
-  ArrowUp, BookOpen, Calendar, FileText, Languages, ListChecks, Mic, MicOff, Search, X,
+  ArrowUp, BookOpen, Calendar, FileText, Languages, ListChecks, Mic, MicOff, Orbit, Search, X,
 } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
@@ -60,7 +60,7 @@ const ORIGIN_HINTS: Record<string, string> = {
 };
 
 export default function NoorOverlay() {
-  const { noorOpen, setNoorOpen, user, noorState, setNoorState, noorSeed, setNoorSeed, route } = useIBAL();
+  const { noorOpen, setNoorOpen, user, noorState, setNoorState, noorSeed, setNoorSeed, route, go } = useIBAL();
   const [msgs, setMsgs] = useState<Msg[]>(() => sessionMsgs);
   const [input, setInput] = useState("");
   const [voice, setVoice] = useState(false);
@@ -252,6 +252,15 @@ export default function NoorOverlay() {
                     aria-label="Ask Noor"
                     className="min-w-0 flex-1 bg-transparent text-[1rem] text-[var(--l-100)] outline-none placeholder:text-[var(--l-20)]"
                   />
+                  <button
+                    onClick={() => { close(); go("noor"); }}
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-all duration-300 hover:scale-105 active:scale-95"
+                    style={{ background: "rgba(239,230,209,0.1)", boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.25)" }}
+                    aria-label="Open the full Noor workspace"
+                    title="Open the full Noor workspace — history, memory, tools"
+                  >
+                    <Orbit size={15} color="var(--noor)" strokeWidth={1.8} />
+                  </button>
                   <button
                     onClick={() => ask(input)}
                     className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-transform duration-300 hover:scale-105 active:scale-95"

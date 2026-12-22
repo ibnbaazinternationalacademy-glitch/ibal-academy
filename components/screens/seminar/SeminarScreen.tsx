@@ -53,6 +53,31 @@ export default function SeminarScreen() {
     } catch { /* the hand declined — no noise */ }
   };
 
+  /* add to calendar — a real file, in the hour the hand lives in */
+  const calendar = () => {
+    const dt = (t: number) => new Date(t).toISOString().replace(/[-:]/g, "").replace(/\.000/, "");
+    const end = SEMINAR.startsAt + 2 * 3600000;
+    const ics = [
+      "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//IBAL//Seminar//EN", "BEGIN:VEVENT",
+      `UID:ibal-seminar-${SEMINAR.startsAt}@ibal.app`,
+      `DTSTAMP:${dt(Date.now())}`, `DTSTART:${dt(SEMINAR.startsAt)}`, `DTEND:${dt(end)}`,
+      `SUMMARY:${SEMINAR.title} — IBAL`,
+      `DESCRIPTION:${SEMINAR.tagline.replace(/,/g, "\\,")}`,
+      "LOCATION:IBAL — the live hall",
+      "BEGIN:VALARM", "TRIGGER:-PT30M", "ACTION:DISPLAY", "DESCRIPTION:The seminar begins in half an hour", "END:VALARM",
+      "END:VEVENT", "END:VCALENDAR",
+    ].join("\r\n");
+    try {
+      const url = URL.createObjectURL(new Blob([ics], { type: "text/calendar" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "ibal-seminar.ics";
+      a.click();
+      URL.revokeObjectURL(url);
+      toast("The evening is in your calendar — a reminder rings half an hour before", "noor");
+    } catch { /* the download was declined — the seat is still held */ }
+  };
+
   return (
     <div className="flex flex-col gap-10 pt-1">
       {/* the door card */}
@@ -115,6 +140,14 @@ export default function SeminarScreen() {
             >
               <Share2 size={13} /> INVITE SOMEONE
             </button>
+            {!ended && (
+              <button
+                onClick={calendar}
+                className="mono flex min-h-[52px] items-center justify-center gap-2 rounded-full border border-[rgba(239,230,209,0.3)] px-7 text-[0.62rem] tracking-[0.16em] text-[var(--noor)] transition-colors hover:bg-[rgba(239,230,209,0.08)]"
+              >
+                <CalendarDays size={13} /> ADD TO CALENDAR
+              </button>
+            )}
           </div>
         </div>
       </motion.div>

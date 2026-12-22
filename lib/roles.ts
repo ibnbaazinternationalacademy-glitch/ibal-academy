@@ -179,6 +179,9 @@ export const RAIL: Record<Role, RailGroup[]> = {
       { route: "social", icon: "Users", label: "Circle" },
       { route: "messages", icon: "MessagesSquare", label: "Messages" },
     ]},
+    { label: "Intelligence", items: [
+      { route: "noor", icon: "Orbit", label: "Noor AI" },
+    ]},
     { label: "Utilities", items: [
       { route: "tools", icon: "Clock", label: "Tools" },
     ]},
@@ -198,6 +201,9 @@ export const RAIL: Record<Role, RailGroup[]> = {
       { route: "social", icon: "Users", label: "Circle" },
       { route: "messages", icon: "MessagesSquare", label: "Messages" },
     ]},
+    { label: "Intelligence", items: [
+      { route: "noor", icon: "Orbit", label: "Noor AI" },
+    ]},
     { label: "Utilities", items: [
       { route: "tools", icon: "Clock", label: "Tools" },
     ]},
@@ -216,6 +222,9 @@ export const RAIL: Record<Role, RailGroup[]> = {
       { route: "social", icon: "Users", label: "Circle" },
       { route: "messages", icon: "MessagesSquare", label: "Messages" },
     ]},
+    { label: "Intelligence", items: [
+      { route: "noor", icon: "Orbit", label: "Noor AI" },
+    ]},
     { label: "Utilities", items: [
       { route: "tools", icon: "Clock", label: "Tools" },
     ]},
@@ -232,6 +241,9 @@ export const RAIL: Record<Role, RailGroup[]> = {
       { route: "social", icon: "Users", label: "Circle" },
       { route: "messages", icon: "MessagesSquare", label: "Messages" },
     ]},
+    { label: "Intelligence", items: [
+      { route: "noor", icon: "Orbit", label: "Noor AI" },
+    ]},
     { label: "Utilities", items: [
       { route: "tools", icon: "Clock", label: "Tools" },
     ]},
@@ -247,6 +259,9 @@ export const RAIL: Record<Role, RailGroup[]> = {
       { route: "social", icon: "Users", label: "Circle" },
       { route: "messages", icon: "MessagesSquare", label: "Messages" },
     ]},
+    { label: "Intelligence", items: [
+      { route: "noor", icon: "Orbit", label: "Noor AI" },
+    ]},
     { label: "Utilities", items: [
       { route: "tools", icon: "Clock", label: "Tools" },
     ]},
@@ -258,6 +273,9 @@ export const RAIL: Record<Role, RailGroup[]> = {
     { label: "Community", items: [
       { route: "social", icon: "Users", label: "Circle" },
       { route: "messages", icon: "MessagesSquare", label: "Messages" },
+    ]},
+    { label: "Intelligence", items: [
+      { route: "noor", icon: "Orbit", label: "Noor AI" },
     ]},
     { label: "Utilities", items: [
       { route: "tools", icon: "Clock", label: "Tools" },
@@ -271,7 +289,8 @@ export type Portal = { id: string; icon: string; label: string; note: string };
 
 export const PORTALS: Record<Role, Portal[]> = {
   student: [
-    { id: "library", icon: "Bookmark", label: "Library", note: "Books & research" },
+        { id: "noor", icon: "Orbit", label: "Noor AI", note: "Ask, plan, understand" },
+{ id: "library", icon: "Bookmark", label: "Library", note: "Books & research" },
     { id: "live", icon: "Radio", label: "Live", note: "Halaqahs tonight" },
     { id: "groups", icon: "UsersRound", label: "Groups", note: "Your circles" },
     { id: "classroom", icon: "GraduationCap", label: "Classroom", note: "Tasks & grades" },
@@ -279,7 +298,8 @@ export const PORTALS: Record<Role, Portal[]> = {
     { id: "social/reels", icon: "Play", label: "Shorts", note: "Knowledge in 30s" },
   ],
   teacher: [
-    { id: "classroom", icon: "GraduationCap", label: "Classroom", note: "Courses & grading" },
+        { id: "noor", icon: "Orbit", label: "Noor AI", note: "Pulse, plans, drafts" },
+{ id: "classroom", icon: "GraduationCap", label: "Classroom", note: "Courses & grading" },
     { id: "live", icon: "Radio", label: "Live", note: "Host a session" },
     { id: "groups", icon: "UsersRound", label: "Groups", note: "Your circles" },
     { id: "library", icon: "Bookmark", label: "Library", note: "Source texts" },
@@ -287,7 +307,8 @@ export const PORTALS: Record<Role, Portal[]> = {
     { id: "messages", icon: "MessagesSquare", label: "Messages", note: "Student questions" },
   ],
   owner: [
-    { id: "institution", icon: "Landmark", label: "Institution", note: "Bayt al-ʿUlūm" },
+        { id: "noor", icon: "Orbit", label: "Noor AI", note: "Growth reads, reports" },
+{ id: "institution", icon: "Landmark", label: "Institution", note: "Bayt al-ʿUlūm" },
     { id: "classroom", icon: "GraduationCap", label: "Classes", note: "18 courses" },
     { id: "live", icon: "Radio", label: "Live", note: "Institution events" },
     { id: "groups", icon: "UsersRound", label: "Groups", note: "Student circles" },
@@ -295,7 +316,8 @@ export const PORTALS: Record<Role, Portal[]> = {
     { id: "messages", icon: "MessagesSquare", label: "Messages", note: "Teachers & staff" },
   ],
   staff: [
-    { id: "institution", icon: "Landmark", label: "Institution", note: "Applications desk" },
+        { id: "noor", icon: "Orbit", label: "Noor AI", note: "The desk, summarized" },
+{ id: "institution", icon: "Landmark", label: "Institution", note: "Applications desk" },
     { id: "classroom", icon: "GraduationCap", label: "Classes", note: "Schedules" },
     { id: "live", icon: "Radio", label: "Live", note: "Support sessions" },
     { id: "tools", icon: "Clock", label: "Tools", note: "Focus & prayer" },
@@ -303,14 +325,16 @@ export const PORTALS: Record<Role, Portal[]> = {
     { id: "social", icon: "Users", label: "Circle", note: "Community voice" },
   ],
   moderator: [
-    { id: "ops", icon: "ShieldCheck", label: "Moderation", note: "Queue & reports" },
+        { id: "noor", icon: "Orbit", label: "Noor AI", note: "Queue reads, drafts" },
+{ id: "ops", icon: "ShieldCheck", label: "Moderation", note: "Queue & reports" },
     { id: "live", icon: "Radio", label: "Live", note: "Monitor sessions" },
     { id: "social", icon: "Users", label: "Circle", note: "Reported posts" },
     { id: "messages", icon: "MessagesSquare", label: "Messages", note: "Mod channel" },
     { id: "tools", icon: "Clock", label: "Tools", note: "Focus & prayer" },
   ],
   admin: [
-    { id: "ops", icon: "ShieldCheck", label: "Operations", note: "Platform control" },
+        { id: "noor", icon: "Orbit", label: "Noor AI", note: "Platform summaries" },
+{ id: "ops", icon: "ShieldCheck", label: "Operations", note: "Platform control" },
     { id: "institution", icon: "Landmark", label: "Institutions", note: "Directory" },
     { id: "live", icon: "Radio", label: "Live", note: "Monitor sessions" },
     { id: "social", icon: "Users", label: "Circle", note: "Flagged content" },

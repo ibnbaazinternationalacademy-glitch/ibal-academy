@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
-  Home, BookOpen, Users, UsersRound, Search, Bell, ScrollText, Radio, Bookmark, GraduationCap, Landmark, MessagesSquare, PanelLeftClose, PanelLeftOpen, Settings, Clock, ShieldCheck, ShieldAlert, Sparkles,
+  Home, BookOpen, Users, UsersRound, Search, Bell, ScrollText, Radio, Bookmark, GraduationCap, Landmark, MessagesSquare, PanelLeftClose, PanelLeftOpen, Settings, Clock, ShieldCheck, ShieldAlert, Sparkles, Orbit,
 } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL, baseRoute } from "@/lib/store";
@@ -45,7 +45,7 @@ const HOME_ITEM: RailItem = { route: "home", icon: "Home", label: "Home" };
 
 const ICONS: Record<string, React.ComponentType<{ size?: number; strokeWidth?: number; color?: string; className?: string }>> = {
   BookOpen, ScrollText, Bookmark, Radio, GraduationCap, Landmark,
-  Users, UsersRound, MessagesSquare, Clock, ShieldCheck, ShieldAlert, Home, Sparkles,
+  Users, UsersRound, MessagesSquare, Clock, ShieldCheck, ShieldAlert, Home, Sparkles, Orbit,
 };
 
 /* the mobile dock — the universal wings every role shares:

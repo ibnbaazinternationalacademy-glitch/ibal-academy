@@ -102,6 +102,7 @@ const OpsScreen = Lazy(() => import("@/components/screens/ops/OpsScreen"));
 const SeminarScreen = Lazy(() => import("@/components/screens/seminar/SeminarScreen"));
 const ToolsScreen = Lazy(() => import("@/components/screens/tools/ToolsScreen"));
 const InviteScreen = Lazy(() => import("@/components/screens/growth/InviteScreen"));
+const NoorWorkspace = Lazy(() => import("@/components/screens/noor/NoorWorkspace"));
 
 /* ============================================================
    IBAL — the application root.
@@ -135,6 +136,7 @@ function renderScreen(route: string, param: string | undefined) {
   if (route === "seminar") return <SeminarScreen />;
   if (route === "tools") return <ToolsScreen />;
   if (route === "invite") return <InviteScreen />;
+  if (route === "noor") return <NoorWorkspace />;
   switch (route) {
     case "home": return <HomeScreen />;
     case "social": return <SocialScreen />;
@@ -158,13 +160,13 @@ function renderScreen(route: string, param: string | undefined) {
 const WIDE_ROUTES = new Set([
   "home", "learn", "library", "social", "quran", "groups", "classroom", "institution", "live",
   "learn/course", "live/room", "live/replay", "messages", "messages/thread", "social/reels",
-  "profile", "profile/settings", "groups/detail", "ops", "tools", "invite", "seminar",
+  "profile", "profile/settings", "groups/detail", "ops", "tools", "invite", "seminar", "noor",
 ]);
 
 /* routes that own the whole canvas after the rail — messaging is
    one of them: a conversation fills the room, never floats in a
    centered column (Discord's law, Telegram's law) */
-const FULL_ROUTES = new Set(["messages", "messages/thread"]);
+const FULL_ROUTES = new Set(["messages", "messages/thread", "noor"]);
 
 /* routes that own every pixel — the immersive rooms are
    edge-to-edge (reels, the live room, the thread carry their
@@ -174,6 +176,7 @@ const SCREEN_PAD: Record<string, string> = {
   "live/room": "px-0 pb-0 pt-0 lg:px-8 lg:py-6",
   "messages/thread": "px-0 pb-0 pt-0",
   "messages": "px-0 pb-0 pt-0",
+  "noor": "px-0 pb-0 pt-0",
   "social/reels": "px-0 pb-0 pt-0",
   "library/reader": "px-5 pb-40 pt-[max(18px,env(safe-area-inset-top))] md:px-8 lg:pb-16 lg:pt-8",
   "quran/surah": "px-5 pb-40 pt-[max(18px,env(safe-area-inset-top))] md:px-8 lg:pb-16 lg:pt-8",
