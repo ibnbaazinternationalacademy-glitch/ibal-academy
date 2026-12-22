@@ -27,7 +27,7 @@ const PORTAL_ICONS: Record<string, React.ComponentType<{ size?: number; strokeWi
 };
 
 export default function StudentHome() {
-  const { user, go, enrolled, setNoorOpen, setSearchOpen, unreadNotifs } = useIBAL();
+  const { user, go, enrolled, setNoorOpen, setSearchOpen, unreadNotifs, streak, lessonDone } = useIBAL();
   const [loading, setLoading] = useState(true);
   const [now, setNow] = useState(new Date());
 
@@ -41,7 +41,10 @@ export default function StudentHome() {
   const firstName = user?.name.split(" ")[0] ?? "friend";
   const course = COURSES.find((c) => c.enrolled && c.progress) ?? COURSES[0];
   const lesson = MULK_LESSONS.find((l) => l.state === "current") ?? MULK_LESSONS[0];
-  const minutesDone = 18;
+  /* the honest numbers — the streak the hand earned, the minutes truly given */
+  const streakDays = streak.current;
+  const lessonsDoneCount = Object.values(lessonDone).filter(Boolean).length;
+  const minutesDone = Math.min(lessonsDoneCount * 8, user?.goalMinutes ?? 30);
   const goalPct = Math.round((minutesDone / (user?.goalMinutes ?? 30)) * 100);
 
   /* the day's goal met is a moment worth one breath of light —
@@ -130,7 +133,7 @@ export default function StudentHome() {
           {greeting}, {firstName}.
         </h1>
         <p className="mono mt-3 text-[0.62rem] tracking-[0.18em] text-[var(--l-40)]">
-          12-DAY STREAK · {minutesDone} OF {user?.goalMinutes ?? 30} MINUTES TODAY
+          {streakDays > 1 ? `${streakDays}-DAY STREAK` : "DAY ONE — THE STREAK STARTS NOW"} · {minutesDone} OF {user?.goalMinutes ?? 30} MINUTES TODAY
         </p>
       </div>
       <Ring value={goalPct} size={84}>

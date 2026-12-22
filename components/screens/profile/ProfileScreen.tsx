@@ -44,7 +44,7 @@ const ACH_ICONS: Record<string, React.ComponentType<{ size?: number; color?: str
 };
 
 export default function ProfileScreen() {
-  const { user, go, saved, likes, follows, enrolled, myPosts, toast } = useIBAL();
+  const { user, go, saved, likes, follows, enrolled, myPosts, toast, streak } = useIBAL();
   const [tab, setTab] = useState("Achievements");
   const [certOpen, setCertOpen] = useState<(typeof CERTIFICATES)[number] | null>(null);
   const [cardSpec, setCardSpec] = useState<ShareSpec | null>(null);
@@ -58,14 +58,15 @@ export default function ProfileScreen() {
   const courseCount = Object.keys(enrolled).length;
   const lessonsDone = MULK_LESSONS.filter((l) => l.state === "done").length;
   const friendsCount = Object.keys(follows).length;
-  const todayPct = Math.min(100, Math.round((18 / (user?.goalMinutes ?? 30)) * 100));
+  const minutesGiven = Math.min(lessonsDone * 8, user?.goalMinutes ?? 30);
+  const todayPct = Math.min(100, Math.round((minutesGiven / (user?.goalMinutes ?? 30)) * 100));
   const mySavedPosts = POSTS.filter((p) => savedPostIds.includes(p.id));
 
   /* the journey of light — one honest arithmetic over the record */
   const nur = nurFrom({
     lessonsDone,
     courses: courseCount,
-    streakDays: 12,
+    streakDays: streak.current,
     certificates: CERTIFICATES.length,
     achievements: ACHIEVEMENTS.length,
     saved: savedCount,
@@ -110,7 +111,7 @@ export default function ProfileScreen() {
           <div className="mt-7 flex items-center justify-center">
             {/* counted, never invented — a number that is still zero
                 does not deserve headline status */}
-            <StatNum n="12" l="DAY STREAK" border={false} />
+            <StatNum n={String(streak.current)} l={streak.current === 1 ? "DAY — IT STARTS NOW" : "DAY STREAK"} border={false} />
             {lessonsDone > 0 && <StatNum n={String(lessonsDone)} l={lessonsDone === 1 ? "LESSON" : "LESSONS"} />}
             {courseCount > 0 && <StatNum n={String(courseCount)} l={courseCount === 1 ? "COURSE" : "COURSES"} />}
             {friendsCount > 0 && (
@@ -125,7 +126,7 @@ export default function ProfileScreen() {
               </Ring>
               <div className="text-left">
                 <p className="mono text-[0.58rem] tracking-[0.16em] text-[var(--l-40)]">DAILY GOAL</p>
-                <p className="serif italic mt-1 text-[1.3rem] text-[var(--noor-deep)]">18 / {user?.goalMinutes ?? 30} MIN</p>
+                <p className="serif italic mt-1 text-[1.3rem] text-[var(--noor-deep)]">{minutesGiven} / {user?.goalMinutes ?? 30} MIN</p>
               </div>
             </div>
             <div className="hidden h-12 md:block"><div className="h-full w-px bg-[var(--l-10)]" /></div>

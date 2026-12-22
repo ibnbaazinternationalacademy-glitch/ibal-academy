@@ -41,6 +41,8 @@ const TIMELINE = [
 
 export default function OwnerHome() {
   const { user, go, setNoorOpen, setSearchOpen, unreadNotifs, toast, audit, pushNotif } = useIBAL();
+  /* a founder's own academy is pending verification until the platform says otherwise */
+  const ownHouse = !!user?.institution && user.institution !== INSTITUTION.name;
   const [loading, setLoading] = useState(true);
   const [now, setNow] = useState(new Date());
 
@@ -113,11 +115,11 @@ export default function OwnerHome() {
           <h1 className="serif text-[length:var(--t-h2)] leading-tight text-[var(--l-100)]">{greeting}, {firstName}.</h1>
           <span className="glass glass--veil flex items-center gap-1.5 rounded-full px-3 py-1.5">
             <BadgeCheck size={12} color="var(--noor)" />
-            <span className="mono text-[0.52rem] tracking-[0.14em] text-[var(--noor)]">VERIFIED INSTITUTION</span>
+            <span className="mono text-[0.52rem] tracking-[0.14em] text-[var(--noor)]">ownHouse ? "YOUR HOUSE — VERIFICATION PENDING" : "VERIFIED INSTITUTION"</span>
           </span>
         </div>
         <p className="mono mt-3 text-[0.62rem] tracking-[0.18em] text-[var(--l-40)]">
-          {INSTITUTION.name.toUpperCase()} · {INSTITUTION.est.toUpperCase()} · {admin.attendance}% ATTENDANCE THIS WEEK
+          {user?.institution ?? INSTITUTION.name.toUpperCase()} · {INSTITUTION.est.toUpperCase()} · {admin.attendance}% ATTENDANCE THIS WEEK
         </p>
       </div>
       <button
