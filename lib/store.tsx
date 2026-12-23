@@ -222,6 +222,7 @@ type Ctx = {
   /* the voice that is yours */
   myPosts: Post[];
   addPost: (p: Post) => void;
+  removeMyPost: (id: string) => void;
   /* the notification center — records, not a single read flag */
   notifItems: NotifItem[];
   unreadNotifs: number;
@@ -624,7 +625,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     const t = window.setTimeout(flush, 400);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hydrated, user, enrolled, saved, follows, myPosts, reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound, soundPrefs, notifItems, auditLog, flags, applications, streak, lessonDone, quizBest, chatDrafts, chatExtra, npVersion]);
+  }, [hydrated, user, enrolled, saved, follows, myPosts, comments, reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound, soundPrefs, notifItems, auditLog, flags, applications, streak, lessonDone, quizBest, chatDrafts, chatExtra, npVersion]);
 
   /* the last seconds of play ride home with the session, not against it */
   useEffect(() => {
@@ -976,6 +977,13 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     setMyPosts((m) => [p, ...m]);
   }, []);
 
+  /* a hand may take back its own words — the comments that gathered
+     under them go with them; no one else's words are touched */
+  const removeMyPost = useCallback((id: string) => {
+    setMyPosts((m) => m.filter((p) => p.id !== id));
+    setComments((c) => c.filter((cm) => cm.postId !== id));
+  }, []);
+
   /* the teacher's vessel — created in the classroom, kept by the account */
   const createCourse = useCallback((title: string) => {
     setTeacherCourses((c) => [
@@ -1172,7 +1180,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       teacherCourses, createCourse,
       announcements, announce,
       comments, addComment,
-      myPosts, addPost,
+      myPosts, addPost, removeMyPost,
       notifItems, unreadNotifs, markNotifRead, markNotifsRead, pushNotif,
       auditLog, audit, flags, setFlag,
       noorState, setNoorState,
@@ -1195,7 +1203,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     [hydrated, user, completeOnboarding, signOut, route, dir, go, back, searchOpen, noorOpen,
       saved, toggleSave, likes, toggleLike, reactions, setReaction, noorSeed,
       follows, toggleFollow, enrolled, enroll,
-      myPosts, addPost, notifItems, unreadNotifs, markNotifRead, markNotifsRead, pushNotif,
+      myPosts, addPost, removeMyPost, notifItems, unreadNotifs, markNotifRead, markNotifsRead, pushNotif,
       auditLog, audit, flags, setFlag, noorState, reduceMotion, ambientOn,
       textLarge, theme, setTheme, notifs, celebrateSound,
       nowPlaying, playMedia, toggleMedia, seekMedia, tickMedia, playQueueIndex, closeMedia,

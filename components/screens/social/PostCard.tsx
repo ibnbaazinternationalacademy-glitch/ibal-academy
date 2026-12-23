@@ -21,7 +21,7 @@ import { PEOPLE, type Post } from "@/lib/data";
    ============================================================ */
 
 export default function PostCard({ post, onProfile }: { post: Post; onProfile?: (id: string) => void }) {
-  const { saved, toggleSave, likes, toggleLike, comments, addComment, go, toast, user } = useIBAL();
+  const { saved, toggleSave, likes, toggleLike, comments, addComment, removeMyPost, go, toast, user } = useIBAL();
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [shared, setShared] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -97,6 +97,16 @@ export default function PostCard({ post, onProfile }: { post: Post; onProfile?: 
               >
                 <MenuItem label="Copy link" onClick={() => { setMenuOpen(false); share(); }} />
                 <MenuItem label={isSaved ? "Remove from saved" : "Save post"} onClick={() => { setMenuOpen(false); toggleSave(post.id, "your collection"); }} />
+                {post.author === "me" && (
+                  <MenuItem
+                    label="Delete this post"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      removeMyPost(post.id);
+                      toast("Your post was removed — its comments went with it", "ok");
+                    }}
+                  />
+                )}
                 <MenuItem label="Not interested" onClick={() => { setMenuOpen(false); toast("Noted — the Circle will quiet this thread", "ok"); }} />
               </motion.div>
             )}
