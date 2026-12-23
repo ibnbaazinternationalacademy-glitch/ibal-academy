@@ -4,3 +4,7 @@ node_modules/
 tsconfig.tsbuildinfo
 tool-results/
 qa-*.png
+
+# secrets never travel — env files stay on this machine
+.env*
+!.env.example

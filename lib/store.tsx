@@ -8,6 +8,10 @@ import type { ReactionKey } from "@/components/lumen/ReactionBar";
 import type { Role, NotifCategory, ApplicationKind } from "@/lib/roles";
 import { ROLES, ROLE_MIGRATION, NOTIF_CATEGORIES, can } from "@/lib/roles";
 import { DEFAULT_THEME, applyTheme, watchSystemTheme, isThemeId, type ThemeId } from "@/lib/themes";
+import {
+  currentIdentity, onAuthChange, signOut as cloudSignOut,
+  isCloudConfigured, type SessionIdentity,
+} from "@/lib/auth";
 
 /* ============================================================
    IBAL STORE — state, router and the quiet services of the OS.
@@ -242,6 +246,8 @@ type Ctx = {
   playQueueIndex: (i: number) => void;
   closeMedia: () => void;
   updateUser: (patch: Partial<User>) => void;
+  /* the cloud door — a verified session binds to the lamp */
+  bindIdentity: (id: SessionIdentity) => void;
   signOut: () => void;
   /* applications — intent becomes authority only through review */
   applications: Application[];
@@ -783,11 +789,61 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     window.history.replaceState(null, "", "#/home");
   }, [touchStreak]);
 
+  /* ---- the cloud door --------------------------------------------
+     When Supabase Auth carries a live session (signup, sign in,
+     Google, or a returning visit with a remembered session), the
+     identity the platform verified becomes the user's identity:
+     the guest becomes an account, the studies stay on the desk. */
+  const bindIdentity = useCallback((id: SessionIdentity) => {
+    setUser((u) => {
+      if (u && u.id === id.id) {
+        return { ...u, email: id.email ?? u.email, guest: false };
+      }
+      const name =
+        id.name?.trim() || u?.name?.trim() ||
+        (id.email ? id.email.split("@")[0] : "") || "Idris Karim";
+      return {
+        id: id.id,
+        email: id.email,
+        guest: false,
+        name,
+        initials: name.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "IB",
+        ar: u?.ar ?? "",
+        role: u?.role ?? "student",
+        interests: u?.interests ?? [],
+        arabicLevel: u?.arabicLevel ?? "reading",
+        goalMinutes: u?.goalMinutes ?? 30,
+        institution: u?.institution ?? null,
+        intention: u?.intention ?? "understand",
+        avatarKey: u?.avatarKey ?? null,
+      };
+    });
+  }, []);
+
+  /* the session speaks first, then keeps speaking — a Google
+     return, a letter confirmed, a sign-out from another device */
+  useEffect(() => {
+    if (!hydrated || !isCloudConfigured()) return;
+    let off: (() => void) | undefined;
+    let alive = true;
+    currentIdentity().then((id) => {
+      if (!alive) return;
+      if (id) bindIdentity(id);
+      off = onAuthChange((next) => {
+        if (next) bindIdentity(next);
+        else setUser((u) => (u && !u.guest ? null : u));
+      });
+    });
+    return () => { alive = false; off?.(); };
+  }, [hydrated, bindIdentity]);
+
   /* ---- sign out — the hand leaves, the room is swept -------------
      Identity, applications and the personal record go with the
      hand; the preferences (theme, motion, text) stay with the
-     device, because they were never the account's to carry. */
+     device, because they were never the account's to carry.
+     The cloud session is revoked too, not merely forgotten. */
   const signOut = useCallback(() => {
+    if (isCloudConfigured()) cloudSignOut().catch(() => {});
     setUser(null);
     setApplications([]);
     setMyPosts([]);
@@ -1026,6 +1082,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       celebrateSound, setCelebrateSound,
       nowPlaying, playMedia, toggleMedia, seekMedia, tickMedia, playQueueIndex, closeMedia,
       updateUser,
+      bindIdentity,
       signOut,
       applications, submitApplication, reviewApplication,
       streak, activityDays, lessonDone, quizBest, recordQuizScore, markLessonDone,

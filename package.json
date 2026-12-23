@@ -9,6 +9,7 @@
     "start": "next start -p 3000"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.121.0",
     "framer-motion": "^12.23.0",
     "lucide-react": "^0.545.0",
     "next": "^15.5.0",

@@ -867,7 +867,7 @@ as $fn$
 $fn$;
 
 -- Capability matrix (mirrors lib/roles.ts)
-create or replace function public.has_cap(p_uid uuid default null, p_cap text)
+create or replace function public.has_cap(p_uid uuid default null, p_cap text default null)
 returns boolean
 language plpgsql stable security definer
 set search_path = public
