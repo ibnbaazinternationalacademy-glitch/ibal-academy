@@ -218,7 +218,7 @@ export function Tabs({
   id: string;
 }) {
   return (
-    <div className="relative">
+    <div className="relative min-w-0 max-w-full">
       {/* scroll fades — a truncated tab is a lie; a fading edge invites the swipe */}
       <span aria-hidden className="pointer-events-none absolute right-0 top-0 z-10 h-full w-8 bg-gradient-to-l from-[var(--s-2)] to-transparent" />
       <span aria-hidden className="pointer-events-none absolute left-0 top-0 z-10 h-full w-8 bg-gradient-to-r from-[var(--s-2)] to-transparent" />

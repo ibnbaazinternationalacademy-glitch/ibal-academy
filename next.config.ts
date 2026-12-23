@@ -1,6 +1,11 @@
 import type { NextConfig } from "next";
 
+/* dev and production keep separate build homes — a dev recompile may
+   never clobber the artifacts a running production server reads. */
+const distDir = process.env.IBAL_PROD_BUILD ? ".next-prod" : ".next";
+
 const nextConfig: NextConfig = {
+  distDir,
   devIndicators: false,
   poweredByHeader: false,
   reactStrictMode: true,

@@ -691,7 +691,7 @@ function ToggleSimple({ on, onChange, label }: { on: boolean; onChange: (v: bool
       aria-label={label}
       onClick={() => onChange(!on)}
       className="relative h-7 w-12 shrink-0 rounded-full transition-colors duration-300"
-      style={{ background: on ? "rgba(239,230,209,0.85)" : "rgba(255,255,255,0.09)" }}
+      style={{ background: on ? "var(--noor)" : "var(--glass-fill-c)" }}
     >
       <motion.span
         layout

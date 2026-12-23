@@ -111,12 +111,18 @@ export default function Shell() {
     return () => window.removeEventListener("keydown", onKey);
   }, [setSearchOpen, searchOpen]);
 
-  /* Home raises the alerts sheet — the only place the cluster lives */
+  /* Home raises the alerts sheet — the only place the cluster lives.
+     The sheet follows the hand: a route change closes it, so it
+     never blocks a room the user asked for. */
   useEffect(() => {
     const onNotifs = () => setNotifOpen(true);
     window.addEventListener("ibal:notifs", onNotifs);
     return () => window.removeEventListener("ibal:notifs", onNotifs);
   }, []);
+
+  useEffect(() => {
+    setNotifOpen(false);
+  }, [route]);
 
   /* the dock is a shy host: it yields while you scroll down and
      returns the moment you look up — attention follows content */
@@ -151,11 +157,19 @@ export default function Shell() {
         className={`fixed inset-x-0 top-0 z-40 hidden h-14 lg:flex lg:pl-[var(--rail-w,220px)] ${chromeless || focus ? "lg:hidden" : ""}`}
         style={{ transition: "padding 420ms cubic-bezier(0.16, 1, 0.3, 1)" }}
       >
-        <div className="absolute inset-0 bg-gradient-to-b from-[rgba(2,2,3,0.85)] via-[rgba(2,2,3,0.42)] to-transparent" />
+        {/* the header is chrome over content — it occludes, every theme */}
+        <div
+          className="absolute inset-0 backdrop-blur-xl"
+          style={{ background: "var(--chrome-bar)" }}
+        />
+        <div
+          className="absolute inset-x-0 bottom-0 h-px"
+          style={{ background: "linear-gradient(90deg, transparent, var(--hairline) 12%, var(--hairline) 88%, transparent)" }}
+        />
         <div className="relative flex flex-1 items-center justify-end gap-1.5 px-8">
           <button
             onClick={() => setSearchOpen(true)}
-            className="glass glass--veil flex h-10 w-10 items-center justify-center rounded-full transition-all duration-300 hover:bg-[rgba(255,255,255,0.07)] active:scale-95"
+            className="glass glass--veil flex h-10 w-10 items-center justify-center rounded-full transition-all duration-300 hover:bg-[var(--hover-veil)] active:scale-95"
             aria-label="Search — Command K"
           >
             <Search size={15} strokeWidth={1.6} color="var(--l-60)" />
@@ -163,13 +177,13 @@ export default function Shell() {
           <button
             onClick={() => go("messages")}
             aria-label="Messages"
-            className="glass glass--veil relative flex h-10 w-10 items-center justify-center rounded-full transition-all duration-300 hover:bg-[rgba(255,255,255,0.07)] active:scale-95"
+            className="glass glass--veil relative flex h-10 w-10 items-center justify-center rounded-full transition-all duration-300 hover:bg-[var(--hover-veil)] active:scale-95"
           >
             <MessagesSquare size={15} strokeWidth={1.6} color="var(--l-60)" />
           </button>
           <button
             onClick={() => setNotifOpen(true)}
-            className="glass glass--veil relative flex h-10 w-10 items-center justify-center rounded-full transition-all duration-300 hover:bg-[rgba(255,255,255,0.07)] active:scale-95"
+            className="glass glass--veil relative flex h-10 w-10 items-center justify-center rounded-full transition-all duration-300 hover:bg-[var(--hover-veil)] active:scale-95"
             aria-label={unreadNotifs ? `Notifications — ${unreadNotifs} unread` : "Notifications"}
           >
             <Bell size={15} strokeWidth={1.6} color="var(--l-60)" />
@@ -211,7 +225,7 @@ export default function Shell() {
             aria-label={collapsed ? "Expand the rail" : "Fold the rail to icons"}
             aria-expanded={!collapsed}
             title={`${collapsed ? "Expand" : "Fold"} (⌘B)`}
-            className={`glass glass--veil flex h-9 w-9 items-center justify-center rounded-full transition-all hover:bg-[rgba(255,255,255,0.08)] active:scale-95 ${collapsed ? "" : "mr-1"}`}
+            className={`glass glass--veil flex h-9 w-9 items-center justify-center rounded-full transition-all hover:bg-[var(--hover-veil)] active:scale-95 ${collapsed ? "" : "mr-1"}`}
           >
             {collapsed ? <PanelLeftOpen size={14} color="var(--l-40)" /> : <PanelLeftClose size={14} color="var(--l-40)" />}
           </button>
@@ -250,7 +264,7 @@ export default function Shell() {
             onClick={() => go("noor")}
             aria-label="Open the Noor workspace"
             title="The Noor workspace — the intelligence layer"
-            className={`group relative flex min-h-[44px] w-full items-center rounded-[var(--r-sm)] py-2 transition-colors hover:bg-[rgba(255,255,255,0.05)] ${collapsed ? "justify-center" : "gap-3.5 px-2.5"}`}
+            className={`group relative flex min-h-[44px] w-full items-center rounded-[var(--r-sm)] py-2 transition-colors hover:bg-[var(--hover-veil)] ${collapsed ? "justify-center" : "gap-3.5 px-2.5"}`}
           >
             <NoorOrb size={26} state="idle" />
             {!collapsed && <span className="text-[0.84rem] font-medium text-[var(--l-60)] transition-colors group-hover:text-[var(--l-100)]">Noor</span>}
@@ -258,7 +272,7 @@ export default function Shell() {
           <button
             onClick={() => go("profile/settings")}
             aria-label={`Settings — ${user?.name ?? "account"}`}
-            className={`group relative flex min-h-[44px] w-full items-center rounded-[var(--r-sm)] py-2 transition-colors hover:bg-[rgba(255,255,255,0.05)] ${collapsed ? "justify-center" : "gap-3.5 px-2.5"}`}
+            className={`group relative flex min-h-[44px] w-full items-center rounded-[var(--r-sm)] py-2 transition-colors hover:bg-[var(--hover-veil)] ${collapsed ? "justify-center" : "gap-3.5 px-2.5"}`}
           >
             <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center">
               <Avatar initials={user?.initials ?? "—"} size={26} />
@@ -276,7 +290,7 @@ export default function Shell() {
         className={`pointer-events-none fixed inset-x-0 bottom-0 z-40 pt-8 transition-transform duration-500 lg:hidden ${docked ? "translate-y-0" : "translate-y-[150%]"}`}
         style={{ transitionTimingFunction: "cubic-bezier(0.32,0.72,0,1)", paddingBottom: "max(20px, env(safe-area-inset-bottom))" }}
       >
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-[rgba(0,0,0,0.88)] to-transparent" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-36" style={{ background: "var(--dock-pool)" }} />
         <div className="pointer-events-auto relative mx-auto w-fit">
           <div className="glass glass--prism flex items-center gap-1 rounded-full px-3 py-2.5">
             {TABS.slice(0, 2).map((it) => (
@@ -329,8 +343,8 @@ function RailItemBtn({
           transition={{ duration: settling ? 0 : DUR.glide, ease: EASE.rise }}
           className="absolute inset-0 rounded-[var(--r-sm)]"
           style={{
-            background: "linear-gradient(180deg, rgba(255,255,255,0.07), rgba(255,255,255,0.025))",
-            boxShadow: "inset 0 1px 0 rgba(255,255,255,0.12)",
+            background: "linear-gradient(180deg, var(--rail-active-a), var(--rail-active-b))",
+            boxShadow: "inset 0 1px 0 var(--rail-active-edge)",
           }}
         />
       )}

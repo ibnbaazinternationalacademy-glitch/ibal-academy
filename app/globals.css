@@ -28,9 +28,9 @@
      Never below 40% for readable text; below that, light is structure. */
   --l-100: rgba(255, 255, 255, 0.96);
   --l-80: rgba(255, 255, 255, 0.80);
-  --l-60: rgba(255, 255, 255, 0.58);
-  --l-40: rgba(255, 255, 255, 0.40);
-  --l-20: rgba(255, 255, 255, 0.20);
+  --l-60: rgba(255, 255, 255, 0.66);
+  --l-40: rgba(255, 255, 255, 0.58);
+  --l-20: rgba(255, 255, 255, 0.46);
   --l-10: rgba(255, 255, 255, 0.11);
   --l-06: rgba(255, 255, 255, 0.065);
   --l-03: rgba(255, 255, 255, 0.032);
@@ -77,15 +77,27 @@
 
   /* ---- GLASS TOKENS · the material itself is themeable ------------
      Every glass literal in this sheet maps 1:1 to a token, so a
-     theme re-lights the same material instead of replacing it. */
+     theme re-lights the same material instead of replacing it.
+
+     THE OCCLUSION LAW (product law, not taste): a glass surface
+     is a calibrated material — it may *tint* what is behind it,
+     but no text behind it may ever display through it. Every
+     glass variant therefore carries a --*-back occlusion floor:
+     a near-opaque stratum-colored backing beneath the luminance
+     gradient, matched to its theme. The white fills above remain
+     the edge-light sheen; the floor does the occlusion work.
+     Blur remains for ambient depth, not for legibility. */
   --glass-fill-a: rgba(255,255,255,0.045);
   --glass-fill-b: rgba(255,255,255,0.016);
   --glass-fill-c: rgba(255,255,255,0.028);
+  --glass-back: rgba(7, 7, 10, 0.93);
   --veil-fill-a: rgba(255,255,255,0.028);
   --veil-fill-b: rgba(255,255,255,0.010);
+  --veil-back: rgba(6, 6, 9, 0.90);
   --prism-fill-a: rgba(255,255,255,0.07);
   --prism-fill-b: rgba(255,255,255,0.022);
   --prism-fill-c: rgba(255,255,255,0.040);
+  --prism-back: rgba(7, 7, 10, 0.94);
   --edge-a: rgba(255,255,255,0.30);
   --edge-b: rgba(255,255,255,0.07);
   --edge-c: rgba(255,255,255,0.03);
@@ -115,6 +127,15 @@
   --luminous-a: rgba(239, 230, 209, 0.30);
   --luminous-b: rgba(239, 230, 209, 0.05);
   --focus-ring: rgba(239, 230, 209, 0.6);
+  --vignette: rgba(0, 0, 0, 0.55);
+
+  /* ---- ACCENT SOLID · the filled-ink recipe ------------------------
+     Any surface filled with the accent and carrying text uses this
+     pair: the fill derives from the theme's own accent (color-mix),
+     the ink flips with the family. Never hardcode the ivory again —
+     on light themes ivory-on-ivory is invisible ink. */
+  --accent-solid: color-mix(in srgb, var(--noor) 92%, transparent);
+  --accent-solid-ink: #0b0a08;
 
   /* ---- MESSAGE BUBBLES · readability is law ------------------------
      A message is a solid surface, never a ghost. Ink and surface
@@ -131,7 +152,19 @@
   --bubble-note: rgba(183,169,216,0.10);
   --bubble-note-ink: rgba(226,222,244,0.9);
   --bubble-choice-ink: rgba(244,241,234,0.95);
-  --thread-head-scrim: linear-gradient(180deg, rgba(2,2,3,0.92) 40%, rgba(2,2,3,0.55) 80%, transparent);
+  --thread-head-scrim: linear-gradient(180deg, rgba(2,2,3,0.97) 42%, rgba(2,2,3,0.90) 78%, rgba(2,2,3,0.42));
+
+  /* ---- CHROME OVER CONTENT · theme-aware occlusion ---------------
+     Floating chrome (headers, docks, pools, stamp chips) may no
+     longer hardcode dark ink: light themes re-cut every pool. */
+  --chrome-bar: rgba(4, 4, 6, 0.92);
+  --dock-pool: linear-gradient(0deg, rgba(0,0,0,0.88), rgba(0,0,0,0.42) 46%, transparent);
+  --hover-veil: rgba(255, 255, 255, 0.07);
+  --rail-active-a: rgba(255,255,255,0.07);
+  --rail-active-b: rgba(255,255,255,0.025);
+  --rail-active-edge: rgba(255,255,255,0.12);
+  --stamp-chip: rgba(0, 0, 0, 0.38);
+  --stamp-chip-ink: rgba(255, 255, 255, 0.66);
 }
 
 /* ============================================================
@@ -184,7 +217,10 @@ body {
    ============================================================ */
 
 .serif { font-family: var(--font-serif), var(--font-arabic), Georgia, serif; font-weight: 400; }
-.mono  { font-family: var(--font-mono), ui-monospace, monospace; }
+/* numerals that hold their ground — every count, stamp and timer
+   rendered in the data voice never jiggles as digits tick */
+.mono  { font-family: var(--font-mono), ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+.tnum  { font-variant-numeric: tabular-nums; }
 
 .kicker {
   font-family: var(--font-mono), ui-monospace, monospace;
@@ -208,7 +244,10 @@ body {
 .glass {
   position: relative;
   border-radius: var(--r-md);
-  background: linear-gradient(180deg, var(--glass-fill-a), var(--glass-fill-b) 55%, var(--glass-fill-c));
+  /* occlusion floor first (background-color), luminance sheen above */
+  background:
+    linear-gradient(180deg, var(--glass-fill-a), var(--glass-fill-b) 55%, var(--glass-fill-c))
+    var(--glass-back);
   backdrop-filter: blur(22px) saturate(1.25);
   -webkit-backdrop-filter: blur(22px) saturate(1.25);
   box-shadow:
@@ -233,7 +272,9 @@ body {
 }
 
 .glass--veil {
-  background: linear-gradient(180deg, var(--veil-fill-a), var(--veil-fill-b));
+  background:
+    linear-gradient(180deg, var(--veil-fill-a), var(--veil-fill-b))
+    var(--veil-back);
   backdrop-filter: blur(14px) saturate(1.15);
   -webkit-backdrop-filter: blur(14px) saturate(1.15);
 }
@@ -242,7 +283,9 @@ body {
 }
 
 .glass--prism {
-  background: linear-gradient(180deg, var(--prism-fill-a), var(--prism-fill-b) 55%, var(--prism-fill-c));
+  background:
+    linear-gradient(180deg, var(--prism-fill-a), var(--prism-fill-b) 55%, var(--prism-fill-c))
+    var(--prism-back);
   backdrop-filter: blur(34px) saturate(1.35);
   -webkit-backdrop-filter: blur(34px) saturate(1.35);
   box-shadow:
@@ -291,6 +334,19 @@ body {
 @media (max-width: 430px) {
   .ambient {
     filter: blur(46px); /* phones: same glow, half the GPU tax */
+  }
+}
+
+/* phones: the occlusion floor carries legibility, so nested blur
+   stacks collapse — same material, half the GPU compositing */
+@media (max-width: 640px) {
+  .glass, .glass--veil, .glass--prism {
+    backdrop-filter: blur(10px) saturate(1.1);
+    -webkit-backdrop-filter: blur(10px) saturate(1.1);
+  }
+  .glass .glass, .glass--veil .glass--veil {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 }
 
@@ -573,9 +629,9 @@ body {
   --s-5: #ffffff;
   --l-100: rgba(16, 16, 22, 0.94);
   --l-80: rgba(16, 16, 22, 0.78);
-  --l-60: rgba(16, 16, 22, 0.56);
-  --l-40: rgba(16, 16, 22, 0.40);
-  --l-20: rgba(16, 16, 22, 0.16);
+  --l-60: rgba(16, 16, 22, 0.68);
+  --l-40: rgba(16, 16, 22, 0.62);
+  --l-20: rgba(16, 16, 22, 0.60);
   --l-10: rgba(16, 16, 22, 0.10);
   --l-06: rgba(16, 16, 22, 0.06);
   --l-03: rgba(16, 16, 22, 0.032);
@@ -649,9 +705,9 @@ body {
   --s-5: #f4f4f6;
   --l-100: rgba(10, 10, 12, 0.95);
   --l-80: rgba(10, 10, 12, 0.80);
-  --l-60: rgba(10, 10, 12, 0.58);
-  --l-40: rgba(10, 10, 12, 0.42);
-  --l-20: rgba(10, 10, 12, 0.16);
+  --l-60: rgba(10, 10, 12, 0.68);
+  --l-40: rgba(10, 10, 12, 0.62);
+  --l-20: rgba(10, 10, 12, 0.60);
   --l-10: rgba(10, 10, 12, 0.10);
   --l-06: rgba(10, 10, 12, 0.06);
   --l-03: rgba(10, 10, 12, 0.032);
@@ -725,9 +781,9 @@ body {
   --s-5: #fffdf8;
   --l-100: rgba(38, 30, 18, 0.95);
   --l-80: rgba(38, 30, 18, 0.80);
-  --l-60: rgba(38, 30, 18, 0.58);
-  --l-40: rgba(38, 30, 18, 0.42);
-  --l-20: rgba(38, 30, 18, 0.18);
+  --l-60: rgba(38, 30, 18, 0.72);
+  --l-40: rgba(38, 30, 18, 0.68);
+  --l-20: rgba(38, 30, 18, 0.65);
   --l-10: rgba(38, 30, 18, 0.11);
   --l-06: rgba(38, 30, 18, 0.065);
   --l-03: rgba(38, 30, 18, 0.035);
@@ -799,3 +855,89 @@ body {
 [data-theme="light"] img,
 [data-theme="pure"] img,
 [data-theme="paper"] img { filter: none; }
+
+/* ============================================================
+   OCCLUSION LAW — per-theme glass floors & chrome pools · v1.2
+   Each theme's glass carries a backing tinted from its own
+   strata, near-opaque: what is behind a glass surface may tint
+   it, but no text behind it can ever display through it.
+   Light themes re-cut every pool and chip that used to hardcode
+   dark ink — chrome obeys the theme, never the reverse.
+   ============================================================ */
+
+/* dark family — stratum-tinted floors */
+[data-theme="gold"] {
+  --glass-back: rgba(11, 10, 6, 0.93);
+  --veil-back: rgba(10, 9, 5, 0.90);
+  --prism-back: rgba(11, 10, 6, 0.94);
+}
+[data-theme="royal"] {
+  --glass-back: rgba(9, 5, 16, 0.93);
+  --veil-back: rgba(8, 4, 14, 0.90);
+  --prism-back: rgba(9, 5, 16, 0.94);
+}
+[data-theme="emerald"] {
+  --glass-back: rgba(4, 10, 8, 0.93);
+  --veil-back: rgba(3, 9, 7, 0.90);
+  --prism-back: rgba(4, 10, 8, 0.94);
+}
+[data-theme="ocean"] {
+  --glass-back: rgba(4, 8, 15, 0.93);
+  --veil-back: rgba(3, 7, 13, 0.90);
+  --prism-back: rgba(4, 8, 15, 0.94);
+}
+[data-theme="sunset"] {
+  --glass-back: rgba(11, 6, 3, 0.93);
+  --veil-back: rgba(10, 5, 3, 0.90);
+  --prism-back: rgba(11, 6, 3, 0.94);
+}
+
+/* light family — daylight floors, ink chrome */
+[data-theme="light"] {
+  --glass-back: rgba(255, 255, 255, 0.90);
+  --veil-back: rgba(255, 255, 255, 0.88);
+  --prism-back: rgba(255, 255, 255, 0.92);
+  --chrome-bar: rgba(250, 250, 252, 0.92);
+  --dock-pool: linear-gradient(0deg, rgba(224, 225, 230, 0.92), rgba(224, 225, 230, 0.48) 46%, transparent);
+  --hover-veil: rgba(16, 16, 22, 0.06);
+  --rail-active-a: rgba(16, 16, 22, 0.075);
+  --rail-active-b: rgba(16, 16, 22, 0.03);
+  --rail-active-edge: rgba(16, 16, 22, 0.10);
+  --stamp-chip: rgba(16, 16, 22, 0.07);
+  --stamp-chip-ink: rgba(16, 16, 22, 0.58);
+  --vignette: rgba(92, 90, 84, 0.16);
+  --accent-solid-ink: #fdfcfa;
+  --thread-head-scrim: linear-gradient(180deg, rgba(243,243,245,0.97) 42%, rgba(243,243,245,0.92) 78%, rgba(243,243,245,0.55));
+}
+[data-theme="pure"] {
+  --glass-back: rgba(255, 255, 255, 0.92);
+  --veil-back: rgba(255, 255, 255, 0.90);
+  --prism-back: rgba(255, 255, 255, 0.94);
+  --chrome-bar: rgba(255, 255, 255, 0.94);
+  --dock-pool: linear-gradient(0deg, rgba(230, 230, 234, 0.92), rgba(230, 230, 234, 0.48) 46%, transparent);
+  --hover-veil: rgba(10, 10, 12, 0.055);
+  --rail-active-a: rgba(10, 10, 12, 0.07);
+  --rail-active-b: rgba(10, 10, 12, 0.028);
+  --rail-active-edge: rgba(10, 10, 12, 0.09);
+  --stamp-chip: rgba(10, 10, 12, 0.065);
+  --stamp-chip-ink: rgba(10, 10, 12, 0.56);
+  --vignette: rgba(80, 80, 86, 0.14);
+  --accent-solid-ink: #fdfcfa;
+  --thread-head-scrim: linear-gradient(180deg, rgba(255,255,255,0.97) 42%, rgba(255,255,255,0.93) 78%, rgba(255,255,255,0.58));
+}
+[data-theme="paper"] {
+  --glass-back: rgba(255, 253, 246, 0.90);
+  --veil-back: rgba(255, 253, 246, 0.88);
+  --prism-back: rgba(255, 253, 246, 0.92);
+  --chrome-bar: rgba(251, 247, 238, 0.92);
+  --dock-pool: linear-gradient(0deg, rgba(231, 224, 208, 0.92), rgba(231, 224, 208, 0.48) 46%, transparent);
+  --hover-veil: rgba(38, 30, 18, 0.06);
+  --rail-active-a: rgba(38, 30, 18, 0.075);
+  --rail-active-b: rgba(38, 30, 18, 0.03);
+  --rail-active-edge: rgba(38, 30, 18, 0.10);
+  --stamp-chip: rgba(38, 30, 18, 0.07);
+  --stamp-chip-ink: rgba(38, 30, 18, 0.58);
+  --vignette: rgba(94, 80, 56, 0.16);
+  --accent-solid-ink: #fdfcfa;
+  --thread-head-scrim: linear-gradient(180deg, rgba(244,239,228,0.97) 42%, rgba(244,239,228,0.92) 78%, rgba(244,239,228,0.55));
+}

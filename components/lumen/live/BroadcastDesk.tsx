@@ -308,7 +308,7 @@ export default function BroadcastDesk({
               Not now
             </Button>
           </div>
-          <p className="mono mt-4 text-[0.52rem] tracking-[0.14em] text-[var(--l-20)]">APPROVED CREATORS MAY ALSO GO LIVE — SOON, BY INVITATION</p>
+          <p className="mono mt-4 text-[0.52rem] tracking-[0.14em] text-[var(--l-20)]">YOU HOLD THE HOST DESK · SCHEDULED GATHERINGS CARRY THEIR OWN TITLE INTO THE ROOM</p>
         </div>
       </Sheet>
     </div>

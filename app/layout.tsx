@@ -60,17 +60,18 @@ export const metadata: Metadata = {
     title: "IBAL — Learning in the Light",
     description:
       "Learn · Community · Live · Noor AI — the AI-native ecosystem for Islamic learning, with sources cited and numbers never invented.",
-    images: [{ url: "/icon-512.png", width: 512, height: 512, alt: "IBAL — the Noor glyph" }],
+    images: [{ url: "/og.png", width: 1200, height: 630, alt: "IBAL — Learning, in the light." }],
   },
   twitter: {
-    card: "summary",
+    card: "summary_large_image",
     title: "IBAL — Learning in the Light",
     description: "Learn · Community · Live · Noor AI — the AI-native ecosystem for Islamic learning.",
-    images: ["/icon-512.png"],
+    images: ["/og.png"],
   },
   robots: { index: true, follow: true },
   icons: {
     icon: [
+      { url: "/favicon.ico", sizes: "48x48" },
       { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
       { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
     ],

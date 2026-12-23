@@ -403,7 +403,7 @@ export default function ThreadScreen({ id }: { id?: string }) {
         style={{ scrollbarWidth: "none" }}
       >
         {convo.kind === "live" && (
-          <p className="mono mb-4 self-center rounded-full bg-black/30 px-4 py-1.5 text-[0.5rem] tracking-[0.16em] text-[var(--l-20)] backdrop-blur-sm">
+          <p className="mono mb-4 self-center rounded-full bg-[var(--stamp-chip)] px-4 py-1.5 text-[0.5rem] tracking-[0.16em] text-[var(--stamp-chip-ink)] backdrop-blur-sm">
             THE ROOM SPEAKS — WORDS LIVE AND PASSING, NOOR&apos;S KEPT
           </p>
         )}
@@ -417,7 +417,7 @@ export default function ThreadScreen({ id }: { id?: string }) {
               style={{ marginTop: i === 0 ? 0 : showDay ? 14 : first ? 16 : 3 }}
             >
               {showDay && (
-                <p className="mono mb-3 self-center rounded-full bg-black/30 px-4 py-1.5 text-[0.5rem] tracking-[0.16em] text-[var(--l-20)]">{m.at}</p>
+                <p className="mono mb-3 self-center rounded-full bg-[var(--stamp-chip)] px-4 py-1.5 text-[0.5rem] tracking-[0.16em] text-[var(--stamp-chip-ink)]">{m.at}</p>
               )}
               {unreadBefore && (
                 <div className="mb-3 flex items-center gap-3" role="separator" aria-label="Unread messages begin">

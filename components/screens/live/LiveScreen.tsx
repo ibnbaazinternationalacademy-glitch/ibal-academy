@@ -131,7 +131,8 @@ export default function LiveScreen() {
               </button>
               <button
                 onClick={() => (l.status === "soon" ? go("live/waiting") : toast(`${l.when} — the seat is yours`, "noor"))}
-                className="mono min-h-[44px] shrink-0 rounded-full border border-[rgba(239,230,209,0.28)] px-5 text-[0.6rem] tracking-[0.16em] text-[var(--noor)] transition-colors hover:bg-[rgba(239,230,209,0.08)]"
+                className="mono min-h-[44px] shrink-0 rounded-full px-5 text-[0.6rem] tracking-[0.16em] text-[var(--noor)] transition-colors hover:bg-[var(--hover-veil)]"
+                style={{ boxShadow: "inset 0 0 0 1px var(--edge-a)" }}
               >
                 {l.status === "soon" ? "ENTER" : "RESERVE"}
               </button>
@@ -148,7 +149,7 @@ export default function LiveScreen() {
             { id: "r1", title: "Tafsīr Circle — al-Burūj", meta: "LAST WEEK · 58 MIN · CHAPTERS 6" },
             { id: "r2", title: "Fiqh of Zakāh — Q&A", meta: "TWO WEEKS AGO · 46 MIN · CHAPTERS 4" },
           ].map((r) => (
-            <button key={r.id} onClick={() => go("live/replay")} className="glass grain group min-h-[120px] rounded-[var(--r-md)] p-5.5 text-left transition-colors hover:bg-[rgba(255,255,255,0.045)] active:scale-[0.99]">
+            <button key={r.id} onClick={() => go("live/replay")} className="glass grain group min-h-[120px] rounded-[var(--r-md)] p-5.5 text-left transition-colors hover:bg-[var(--hover-veil)] active:scale-[0.99]">
               <div className="flex items-center justify-between">
                 <Chip>REPLAY</Chip>
                 <span className="mono text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">{r.meta}</span>

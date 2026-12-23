@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   BarChart3, Camera, ChevronLeft, ChevronRight, FileText, Hand,
-  LayoutPanelLeft, Mic, MicOff, MonitorPlay, MonitorUp, Radio,
+  LayoutPanelLeft, Mic, MicOff, MonitorPlay, MonitorUp, Pause, Play, Radio,
   Send, Shield, Sparkles, Users, VideoOff, X,
 } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
@@ -14,7 +14,7 @@ import { PEOPLE, TEACHER_QUESTIONS } from "@/lib/data";
 import { Avatar } from "@/components/ui/controls";
 import type { ReactionKey } from "@/components/lumen/ReactionBar";
 import { chromeMotion, ImmersiveSheet, useImmersiveChrome } from "@/components/lumen/immersive/immersive";
-import { joinLive, startRecording, rememberRecording, type LiveHandle, type RoomState, type BusChat, type BusQA, type BusHand } from "@/lib/liveBus";
+import { joinLive, startRecording, rememberRecording, type LiveHandle, type RoomState, type BusChat, type BusQA, type BusHand, type RecSession } from "@/lib/liveBus";
 import LiveQA, { type QAItem } from "@/components/lumen/live/LiveQA";
 import LiveNotes, { type LiveNote } from "@/components/lumen/live/LiveNotes";
 import LiveNoor from "@/components/lumen/live/LiveNoor";
@@ -89,7 +89,7 @@ export default function LiveClassroom() {
   const [busQA, setBusQA] = useState<BusQA[]>([]);
   const [busHands, setBusHands] = useState<BusHand[]>([]);
   const [pollVotes, setPollVotes] = useState<number[]>([0, 0, 0]);
-  const recRef = useRef<{ stop: () => Promise<{ key: string; dur: number; size: number } | null> } | null>(null);
+  const recRef = useRef<RecSession | null>(null);
   const [recording, setRecording] = useState(false);
   const peakRef = useRef(1);
   const chatCountRef = useRef(0);
@@ -139,15 +139,19 @@ export default function LiveClassroom() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /* the host's honest recorder — the session becomes a replay */
+  /* the host's honest recorder — the session becomes a replay.
+     Pause and resume rest the recorder without ending the session;
+     the thumbnail frame comes home with the recording. */
+  const [recPaused, setRecPaused] = useState(false);
   const toggleRecording = async () => {
     if (recording) {
       const taken = await recRef.current?.stop();
       recRef.current = null;
       setRecording(false);
+      setRecPaused(false);
       if (taken) {
         rememberRecording("main-hall", taken.key, { dur: taken.dur, title: "The open hall", at: Date.now() });
-        toast("Recording kept — the replay will carry it", "noor");
+        toast(taken.thumbKey ? "Recording kept — its thumbnail and replay are with the cohort" : "Recording kept — the replay will carry it", "noor");
       } else {
         toast("The recording came back empty", "ok");
       }
@@ -455,29 +459,63 @@ export default function LiveClassroom() {
     people: `THE ROOM · ${audience} GATHERED`,
   };
 
+  /* ---- the room's honest identity ------------------------------
+     The bus's state is the truth of who stands on the stage: the
+     host who opened the room, or the gathering this room keeps.
+     The featured session (Maryam's halaqah) is the room's own
+     history — shown only while the bus carries nothing yet. */
+  const stage = (() => {
+    const st = roomState;
+    if (st) {
+      const mine = st.hostId === "me";
+      const name = mine ? (user?.name ?? "The host") : st.host;
+      const initials = mine
+        ? (user?.initials ?? name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase())
+        : name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+      return {
+        name,
+        initials,
+        title: st.title,
+        sub: mine ? `HOSTING · ${st.title.toUpperCase()}` : "TEACHING · IN THE OPEN HALL",
+        pinned: st.pinned,
+      };
+    }
+    const t = PEOPLE["mk"];
+    return {
+      name: t.name,
+      initials: t.initials,
+      title: "Halaqah — Arabic Morphology",
+      sub: "TEACHING · THE SCALES OF THE VERB",
+      pinned: { who: "Maryam K.", text: "The scale everyone asks about — تَفَاعَلَ — is pinned to your notes at 14:02." } as { who: string; text: string },
+    };
+  })();
+
   /* ---- the canvas — the lecture is the screen ---------------- */
 
   const canvas = (
     <div
       className={`absolute inset-0 overflow-hidden ${deskLeft && !presenting ? "lg:left-[232px]" : "left-0"} ${deskRight && !presenting ? "lg:right-[324px]" : "right-0"}`}
-      style={{ transitionProperty: "left, right", transitionDuration: "420ms", transitionTimingFunction: "cubic-bezier(0.16,1,0.3,1)" }}
+      /* geometry repositions instantly — layout properties are never
+         animated on a container this large (the motion law) */
     >
       {/* the generative stage — same light as the laboratory */}
       <div aria-hidden className="absolute inset-0" style={{ background: "radial-gradient(52% 68% at 50% 26%, rgba(239,230,209,0.10), transparent 72%), radial-gradient(40% 50% at 82% 84%, rgba(183,169,216,0.08), transparent 70%), linear-gradient(180deg, var(--s-3), var(--s-void))" }} />
       <div aria-hidden className="grain absolute inset-0" />
       <div aria-hidden className="absolute left-[12%] top-[16%] h-[52%] w-[24%] rounded-t-full border border-[rgba(255,255,255,0.06)]" />
 
-      {/* the teacher, centre stage */}
+      {/* the teacher, centre stage — the bus's state is the truth:
+          whoever opened the room stands here, and the featured
+          gathering is the room's own kept history */}
       <div className="absolute left-1/2 top-[40%] -translate-x-1/2 -translate-y-1/2 text-center">
         <motion.span animate={{ opacity: [0.85, 1, 0.85] }} transition={{ duration: 3.4, repeat: Infinity, ease: "easeInOut" }} className="block">
           <span className="mx-auto flex h-[88px] w-[88px] items-center justify-center rounded-full text-[1.3rem] font-medium text-[var(--l-80)]"
             style={{ background: "linear-gradient(180deg, var(--s-4), var(--s-2))", boxShadow: "0 0 0 1px rgba(239,230,209,0.28), 0 0 60px -8px rgba(239,230,209,0.4)" }}
             aria-hidden>
-            MK
+            {stage.initials}
           </span>
         </motion.span>
-        <p className="serif mt-5 text-[1.35rem] text-[var(--l-100)]">Maryam Khalil</p>
-        <p className="mono mt-2 text-[0.54rem] tracking-[0.24em] text-[var(--l-40)]">TEACHING · THE SCALES OF THE VERB</p>
+        <p className="serif mt-5 text-[1.35rem] text-[var(--l-100)]">{stage.name}</p>
+        <p className="mono mt-2 text-[0.54rem] tracking-[0.24em] text-[var(--l-40)]">{stage.sub}</p>
         {share && <p className="mono mt-3 text-[0.56rem] tracking-[0.16em] text-[var(--warn)]">YOUR SCREEN IS SHARED WITH THE ROOM</p>}
       </div>
 
@@ -506,7 +544,7 @@ export default function LiveClassroom() {
 
   const titleBar = (
     <motion.div {...chromeMotion(chrome)} className="absolute left-4 top-[62px] z-10 flex min-w-0 items-center gap-3 lg:left-5 lg:top-[66px]">
-      <h1 className="serif max-w-[60vw] truncate text-[1.05rem] text-[var(--l-100)] lg:max-w-[34ch]">Halaqah — Arabic Morphology</h1>
+      <h1 className="serif max-w-[60vw] truncate text-[1.05rem] text-[var(--l-100)] lg:max-w-[34ch]">{stage.title}</h1>
     </motion.div>
   );
 
@@ -569,7 +607,7 @@ export default function LiveClassroom() {
 
       {/* ============ pinned — floats above the controls ========== */}
       <motion.div {...chromeMotion(chrome && !presenting, -8)} className="absolute inset-x-4 bottom-[126px] z-10 lg:inset-x-auto lg:bottom-[92px] lg:left-1/2 lg:-translate-x-1/2">
-        <PinnedMessage by="Maryam K." text="The scale everyone asks about — تَفَاعَلَ — is pinned to your notes at 14:02." />
+        {stage.pinned && <PinnedMessage by={stage.pinned.who} text={stage.pinned.text} />}
       </motion.div>
 
       {/* ============ MOBILE — the one pill, the sheets ============ */}
@@ -595,6 +633,19 @@ export default function LiveClassroom() {
           <PillButton label="Participants" icon={Users} active={panel === "people"} onClick={() => openPanel("people")} />
           {isHost && <PillButton label="Host tools" icon={Shield} active={hostOpen} onClick={() => { setHostOpen(true); poke(); }} />}
           {isHost && <PillButton label={recording ? "Recording — every second kept" : "Record the session for the replay"} icon={Radio} active={recording} onClick={() => { toggleRecording(); poke(); }} />}
+          {isHost && recording && (
+            <PillButton
+              label={recPaused ? "Resume the recording" : "Rest the recording"}
+              icon={recPaused ? Play : Pause}
+              active={false}
+              onClick={() => {
+                if (!recRef.current) return;
+                if (recPaused) { recRef.current.resume(); setRecPaused(false); toast("The recording resumes — kept from here", "noor"); }
+                else { recRef.current.pause(); setRecPaused(true); toast("The recording rests — the session continues", "ok"); }
+                poke();
+              }}
+            />
+          )}
         </div>
       </motion.div>
 
@@ -767,10 +818,24 @@ export default function LiveClassroom() {
               </DeskButton>
               <DeskButton label={recording ? "Recording — every second kept" : "Record the session for the replay"} active={recording} onClick={() => { toggleRecording(); poke(); }}>
                 <span className="relative flex items-center justify-center">
-                  {recording && <span className="absolute h-6 w-6 rounded-full anim-glow-pulse" style={{ background: "rgba(226,138,118,0.4)" }} />}
+                  {recording && !recPaused && <span className="absolute h-6 w-6 rounded-full anim-glow-pulse" style={{ background: "rgba(226,138,118,0.4)" }} />}
                   <Radio size={16} strokeWidth={1.7} className="relative" />
                 </span>
               </DeskButton>
+              {recording && (
+                <DeskButton
+                  label={recPaused ? "Resume the recording" : "Rest the recording"}
+                  active={recPaused}
+                  onClick={() => {
+                    if (!recRef.current) return;
+                    if (recPaused) { recRef.current.resume(); setRecPaused(false); toast("The recording resumes — kept from here", "noor"); }
+                    else { recRef.current.pause(); setRecPaused(true); toast("The recording rests — the session continues", "ok"); }
+                    poke();
+                  }}
+                >
+                  {recPaused ? <Play size={16} strokeWidth={1.7} /> : <Pause size={16} strokeWidth={1.7} />}
+                </DeskButton>
+              )}
             </>
           )}
           <span className="mx-1 h-6 w-px bg-[var(--l-06)]" aria-hidden />

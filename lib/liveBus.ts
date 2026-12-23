@@ -318,9 +318,18 @@ export function joinLive(
 /* ---- recording — a real capture leg for the host --------------
    getUserMedia carries the host's camera and voice into a
    MediaRecorder; the blob lands in the vault under a stable
-   key the replay and reels can find. Failures are honest. */
+   key the replay and reels can find. The recorder can rest
+   (pause) and resume without closing the session, and on stop
+   a real thumbnail frame is drawn from the last live frame.
+   Failures are honest. */
 
-export type RecSession = { stop: () => Promise<{ key: string; dur: number; size: number } | null>; cancel: () => void };
+export type RecSession = {
+  stop: () => Promise<{ key: string; dur: number; size: number; thumbKey?: string } | null>;
+  cancel: () => void;
+  pause: () => boolean;
+  resume: () => boolean;
+  paused: () => boolean;
+};
 
 export async function startRecording(name: string): Promise<RecSession | null> {
   try {
@@ -331,7 +340,58 @@ export async function startRecording(name: string): Promise<RecSession | null> {
     rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
     rec.start(1000);
     const startedAt = Date.now();
+    /* the thumbnail's source — the live video leg, held until stop */
+    const videoTrack = stream.getVideoTracks()[0] as MediaStreamTrack | undefined;
+    let pausedNow = false;
     const { vaultPut, vaultKey } = await import("@/lib/vault");
+
+    /* one honest frame — drawn from the track's own still, never invented */
+    const makeThumb = async (): Promise<string | undefined> => {
+      try {
+        if (!videoTrack) return undefined;
+        /* ImageCapture when the engine ships it; the video decode otherwise.
+           (Some TS DOM libs type ImageCapture without grabFrame — the
+           capability is runtime-checked, the cast is the seam.) */
+        const IC = typeof ImageCapture !== "undefined"
+          ? (ImageCapture as unknown as new (t: MediaStreamTrack) => { grabFrame: () => Promise<{ width: number; height: number } & CanvasImageSource> | null })
+          : undefined;
+        let img: ({ width: number; height: number } & CanvasImageSource) | null = null;
+        if (IC) {
+          try { img = await new IC(videoTrack).grabFrame(); } catch { img = null; }
+        }
+        let w: number, h: number, source: CanvasImageSource;
+        if (img) {
+          w = img.width; h = img.height; source = img;
+        } else {
+          /* ImageCapture unavailable — decode the recorded blob itself */
+          const blob = new Blob(chunks, { type: "video/webm" });
+          if (!blob.size) return undefined;
+          const url = URL.createObjectURL(blob);
+          try {
+            const v = document.createElement("video");
+            v.muted = true; v.src = url;
+            await new Promise<void>((res, rej) => { v.onloadeddata = () => res(); v.onerror = () => rej(new Error("decode")); v.load(); });
+            w = v.videoWidth; h = v.videoHeight; source = v;
+          } finally {
+            setTimeout(() => URL.revokeObjectURL(url), 4000);
+          }
+        }
+        if (!w || !h) return undefined;
+        const canvas = document.createElement("canvas");
+        canvas.width = 640;
+        canvas.height = Math.max(1, Math.round((h / w) * 640));
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return undefined;
+        ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+        const thumb = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.72));
+        if (!thumb || !thumb.size) return undefined;
+        const key = vaultKey("thumb");
+        const ok = await vaultPut(key, thumb, { name: "replay-thumb.jpg", mime: "image/jpeg" });
+        return ok ? key : undefined;
+      } catch {
+        return undefined; // a missing thumbnail never blocks the recording
+      }
+    };
 
     return {
       stop: () => new Promise((resolve) => {
@@ -341,7 +401,8 @@ export async function startRecording(name: string): Promise<RecSession | null> {
           if (!blob.size) return resolve(null);
           const key = vaultKey("rec");
           await vaultPut(key, blob, { name, mime: "video/webm" });
-          resolve({ key, dur: Math.max(1, Math.round((Date.now() - startedAt) / 1000)), size: blob.size });
+          const thumbKey = await makeThumb();
+          resolve({ key, dur: Math.max(1, Math.round((Date.now() - startedAt) / 1000)), size: blob.size, thumbKey });
         };
         rec.stop();
       }),
@@ -349,6 +410,15 @@ export async function startRecording(name: string): Promise<RecSession | null> {
         stream.getTracks().forEach((t) => t.stop());
         try { rec.stop(); } catch { /* not running */ }
       },
+      pause: () => {
+        try { if (rec.state === "recording") { rec.pause(); pausedNow = true; return true; } return false; }
+        catch { return false; }
+      },
+      resume: () => {
+        try { if (rec.state === "paused") { rec.resume(); pausedNow = false; return true; } return false; }
+        catch { return false; }
+      },
+      paused: () => pausedNow,
     };
   } catch {
     return null; // the camera or microphone stayed closed — the caller says so

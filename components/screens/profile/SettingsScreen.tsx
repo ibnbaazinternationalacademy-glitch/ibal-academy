@@ -142,7 +142,7 @@ export default function SettingsScreen() {
         <SectionTitle kicker="WHO IBAL SERVES" title="Account" />
         <div className="flex flex-col gap-2.5">
           <Row icon={User} title={user?.name ?? "—"} meta={`${(ROLE_DEFS[user?.role ?? "student"].label).toUpperCase()} · ${user?.arabicLevel.toUpperCase()}`} onClick={() => go("profile")} />
-          {user?.email && <Row icon={Globe} title={user.email} meta="ACCOUNT EMAIL · SIGNED IN" onClick={() => {}} />}
+          {user?.email && <Row icon={Globe} title={user.email} meta="ACCOUNT EMAIL · SIGNED IN" right={<span className="h-2 w-2 rounded-full" style={{ background: "var(--ok)", boxShadow: "0 0 10px rgba(157,184,162,0.7)" }} aria-hidden />} />}
           {user?.guest && (
             <div className="glass glass--veil rounded-[var(--r-md)] px-5.5 py-4.5">
               <p className="mono mb-2 text-[0.6rem] tracking-[0.16em] text-[var(--l-40)]">A BORROWED LAMP</p>

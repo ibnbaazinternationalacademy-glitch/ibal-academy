@@ -76,6 +76,7 @@ export type User = {
   goalMinutes: number;
   institution: string | null;
   intention: string;
+  avatarKey?: string | null;  // the hand's photograph, kept in the vault
 };
 
 /* ---- applications — the door teaching and institutions pass through ------
@@ -108,6 +109,7 @@ const APPLICATION_GRANT: Record<ApplicationKind, Role> = {
    profiles guard trigger: the client and the database agree. */
 const SAFE_USER_KEYS = new Set<keyof User>([
   "name", "initials", "ar", "interests", "arabicLevel", "goalMinutes", "institution", "intention",
+  "avatarKey", // the hand's own photograph — a vault key, a Storage path later
 ]);
 
 /* the honest streak — earned by showing up, reset by absence */
@@ -249,7 +251,11 @@ type Ctx = {
   streak: Streak;
   activityDays: Record<string, number>;
   lessonDone: Record<string, boolean>;
-  markLessonDone: (id: string) => void;
+  markLessonDone: (id: string, opts?: { quiet?: boolean }) => void;
+  /* the best score a hand ever earned on a quiz — kept, because the
+     toast says it is kept ("quiz — lesson 12 · best 3 of 4") */
+  quizBest: Record<string, number>;
+  recordQuizScore: (id: string, score: number, of: number) => void;
   /* chat that survives the reload — your words stay where you left them */
   chatDrafts: Record<string, string>;
   setChatDraft: (convId: string, text: string) => void;
@@ -353,6 +359,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
   /* the record of days — date → minutes studied; the heatmap's only source */
   const [activityDays, setActivityDays] = useState<Record<string, number>>({});
   const [lessonDone, setLessonDone] = useState<Record<string, boolean>>({});
+  const [quizBest, setQuizBest] = useState<Record<string, number>>({});
   const [chatDrafts, setChatDrafts] = useState<Record<string, string>>({});
   const [chatExtra, setChatExtra] = useState<Record<string, ChatExtra[]>>({});
   const [route, setRoute] = useState("home");
@@ -408,6 +415,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
             goalMinutes: typeof u.goalMinutes === "number" && u.goalMinutes > 0 ? u.goalMinutes : 30,
             institution: typeof u.institution === "string" && u.institution.trim() ? u.institution : null,
             intention: typeof u.intention === "string" && u.intention.trim() ? u.intention : "understand",
+            avatarKey: typeof u.avatarKey === "string" && u.avatarKey ? u.avatarKey : null,
           });
         }
         const rec = (v: unknown) =>
@@ -480,6 +488,13 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
         if (s?.lessonDone && typeof s.lessonDone === "object" && !Array.isArray(s.lessonDone)) {
           setLessonDone(s.lessonDone);
         }
+        if (s?.quizBest && typeof s.quizBest === "object" && !Array.isArray(s.quizBest)) {
+          const qb: Record<string, number> = {};
+          for (const [k, v] of Object.entries(s.quizBest as Record<string, unknown>)) {
+            if (typeof v === "number" && v >= 0 && v <= 100) qb[k] = v;
+          }
+          if (Object.keys(qb).length) setQuizBest(qb);
+        }
         /* chat returns — drafts and the words you sent */
         if (s?.chatDrafts && typeof s.chatDrafts === "object" && !Array.isArray(s.chatDrafts)) {
           setChatDrafts(s.chatDrafts);
@@ -544,9 +559,9 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound,
       theme,
       nowPlaying: npSafe, notifItems, auditLog, flags,
-      applications, streak, activityDays, lessonDone, chatDrafts, chatExtra,
+      applications, streak, activityDays, lessonDone, quizBest, chatDrafts, chatExtra,
     };
-  }, [user, enrolled, saved, follows, myPosts, reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound, theme, notifItems, auditLog, flags, applications, streak, activityDays, lessonDone, chatDrafts, chatExtra]);
+  }, [user, enrolled, saved, follows, myPosts, reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound, theme, notifItems, auditLog, flags, applications, streak, activityDays, lessonDone, quizBest, chatDrafts, chatExtra]);
   const payloadRef = useRef(buildPayload);
   payloadRef.current = buildPayload;
 
@@ -560,7 +575,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     const t = window.setTimeout(flush, 400);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hydrated, user, enrolled, saved, follows, myPosts, reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound, notifItems, auditLog, flags, applications, streak, lessonDone, chatDrafts, chatExtra, npVersion]);
+  }, [hydrated, user, enrolled, saved, follows, myPosts, reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound, notifItems, auditLog, flags, applications, streak, lessonDone, quizBest, chatDrafts, chatExtra, npVersion]);
 
   /* the last seconds of play ride home with the session, not against it */
   useEffect(() => {
@@ -740,8 +755,11 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     setNpVersion((v) => v + 1);
   }, []);
 
-  /* ---- the honest streak — showing up is the whole trick ----------- */
-  const touchStreak = useCallback(() => {
+  /* ---- the honest streak — showing up is the whole trick -----------
+     Every act of study lands here: lessons (10 min), a quiz (5 min),
+     a listening session. The heatmap and the daily goal ring are
+     fed by this one record — never invented elsewhere. */
+  const touchStreak = useCallback((min = 10) => {
     const today = new Date();
     const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     const todayStr = day(today);
@@ -752,7 +770,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       return { current, best: Math.max(current, s.best), lastActive: todayStr };
     });
     /* the record of days — the heatmap is earned, never invented */
-    setActivityDays((a) => ({ ...a, [todayStr]: (a[todayStr] ?? 0) + 10 }));
+    setActivityDays((a) => ({ ...a, [todayStr]: (a[todayStr] ?? 0) + Math.max(1, Math.round(min)) }));
   }, []);
 
   const completeOnboarding = useCallback((u: User, opts?: { sample?: boolean }) => {
@@ -938,16 +956,26 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     return true;
   }, [user, applications, pushNotif]);
 
-  const markLessonDone = useCallback((id: string) => {
+  const markLessonDone = useCallback((id: string, opts?: { quiet?: boolean }) => {
     let first = false;
     setLessonDone((m) => {
       if (m[id]) return m;
       first = true;
       return { ...m, [id]: true };
     });
-    touchStreak();
-    if (first) toast("Lesson complete — the streak grows by one day", "noor");
+    touchStreak(10);
+    if (first && !opts?.quiet) toast("Lesson complete — the streak grows by one day", "noor");
   }, [touchStreak, toast]);
+
+  /* the quiz's honest record — the best score is kept, the toast tells the truth */
+  const recordQuizScore = useCallback((id: string, score: number, of: number) => {
+    setQuizBest((q) => {
+      const prev = q[id];
+      if (prev !== undefined && prev >= score) return q;
+      return { ...q, [id]: score };
+    });
+    touchStreak(5);
+  }, [touchStreak]);
 
   /* ---- chat that survives the reload ------------------------------ */
   const setChatDraft = useCallback((convId: string, text: string) => {
@@ -1000,7 +1028,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       updateUser,
       signOut,
       applications, submitApplication, reviewApplication,
-      streak, activityDays, lessonDone, markLessonDone,
+      streak, activityDays, lessonDone, quizBest, recordQuizScore, markLessonDone,
       chatDrafts, setChatDraft, chatExtra, pushChatMsg,
       toasts, toast, dismissToast,
     }),
@@ -1012,7 +1040,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       textLarge, theme, setTheme, notifs, celebrateSound,
       nowPlaying, playMedia, toggleMedia, seekMedia, tickMedia, playQueueIndex, closeMedia,
       updateUser, applications, submitApplication, reviewApplication,
-      streak, activityDays, lessonDone, markLessonDone,
+      streak, activityDays, lessonDone, quizBest, recordQuizScore, markLessonDone,
       chatDrafts, setChatDraft, chatExtra, pushChatMsg,
       toasts, toast, dismissToast]
   );

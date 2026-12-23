@@ -500,7 +500,7 @@ export function ChatThread({
       {/* ---- messages ---- */}
       <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto py-1" style={{ scrollbarWidth: "none" }}>
         {convo.kind === "live" && (
-          <p className="mono self-center rounded-full bg-black/30 px-4 py-1.5 text-[0.5rem] tracking-[0.16em] text-[var(--l-20)] backdrop-blur-sm">
+          <p className="mono self-center rounded-full bg-[var(--stamp-chip)] px-4 py-1.5 text-[0.5rem] tracking-[0.16em] text-[var(--stamp-chip-ink)] backdrop-blur-sm">
             THE ROOM SPEAKS — WORDS LIVE AND PASSING, NOOR&apos;S KEPT
           </p>
         )}
@@ -514,7 +514,7 @@ export function ChatThread({
               style={{ marginTop: i === 0 ? 0 : showDay ? 14 : first ? 16 : 3 }}
             >
               {showDay && (
-                <p className="mono mb-3 self-center rounded-full bg-black/30 px-4 py-1.5 text-[0.5rem] tracking-[0.16em] text-[var(--l-20)]">{m.at}</p>
+                <p className="mono mb-3 self-center rounded-full bg-[var(--stamp-chip)] px-4 py-1.5 text-[0.5rem] tracking-[0.16em] text-[var(--stamp-chip-ink)]">{m.at}</p>
               )}
               <MessageBubble
                 key={m.id}
@@ -855,7 +855,7 @@ export function MessageBubble({
 
   if (system) {
     return (
-      <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="mono self-center rounded-full bg-black/30 px-4 py-1.5 text-center text-[0.5rem] tracking-[0.16em] text-[var(--l-20)]">
+      <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="mono self-center rounded-full bg-[var(--stamp-chip)] px-4 py-1.5 text-center text-[0.5rem] tracking-[0.16em] text-[var(--stamp-chip-ink)]">
         {m.text.toUpperCase()}
       </motion.div>
     );
@@ -1174,7 +1174,7 @@ function VoiceBubble({ m, mine }: { m: Msg; mine: boolean }) {
           onClick={toggle}
           aria-label={playing ? "Pause voice note" : "Play voice note"}
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-all hover:scale-105"
-          style={{ background: mine ? "rgba(239,230,209,0.9)" : "rgba(239,230,209,0.16)", boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.3)" }}
+          style={{ background: mine ? "var(--accent-solid)" : "var(--glass-fill-c)", boxShadow: "inset 0 0 0 1px var(--edge-a)" }}
         >
           {playing ? <Pause size={13} color="var(--s-2)" /> : <Play size={13} color={mine ? "var(--s-2)" : "var(--noor)"} className="ml-0.5" />}
         </button>

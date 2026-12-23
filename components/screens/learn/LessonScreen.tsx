@@ -19,7 +19,7 @@ import { celebrate } from "@/lib/celebrate";
    ============================================================ */
 
 export default function LessonScreen({ id }: { id: string }) {
-  const { go, toast, setNoorOpen, saved, toggleSave, nowPlaying, playMedia } = useIBAL();
+  const { go, toast, setNoorOpen, saved, toggleSave, nowPlaying, playMedia, markLessonDone } = useIBAL();
   const course = COURSES.find((c) => c.id === id);
   const lessonIdx = Math.max(0, MULK_LESSONS.findIndex((l) => l.state === "current"));
   const lesson = MULK_LESSONS[lessonIdx];
@@ -74,6 +74,10 @@ export default function LessonScreen({ id }: { id: string }) {
   const complete = () => {
     setCompleted(true);
     setPlaying(false);
+    /* the honest ledger — the streak, the heatmap and the daily goal
+       all learn from this one call. The screen already celebrates, so
+       the ledger stays quiet about its own housekeeping. */
+    markLessonDone(lesson.id, { quiet: true });
     /* the ceremony — completion as light, shareable as a card.
        A deliberate act fires every time; the engine only silences
        the ambient joys. */

@@ -226,14 +226,16 @@ export function Avatar({
   initials,
   size = 40,
   tone = "default",
+  src,
 }: {
   initials: string;
   size?: number;
   tone?: "default" | "noor";
+  src?: string | null;
 }) {
   return (
     <span
-      className="relative flex shrink-0 items-center justify-center rounded-full font-medium"
+      className="relative flex shrink-0 items-center justify-center overflow-hidden rounded-full font-medium"
       style={{
         width: size,
         height: size,
@@ -247,7 +249,12 @@ export function Avatar({
         letterSpacing: "0.06em",
       }}
     >
-      {initials}
+      {src ? (
+        /* the hand's own photograph — initials rest beneath, unseen */
+        <img src={src} alt="" className="h-full w-full object-cover" aria-hidden />
+      ) : (
+        initials
+      )}
     </span>
   );
 }

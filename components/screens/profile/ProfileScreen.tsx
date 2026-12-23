@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import {
-  Award, BadgeCheck, BookOpen, CalendarCheck, Flame, GraduationCap, Mic, Moon, Radio,
+  Award, BadgeCheck, BookOpen, CalendarCheck, Camera, Flame, GraduationCap, Image as ImageIcon, Mic, Moon, Radio,
   Scroll, Settings, Share2, Sparkles, ScrollText, Users,
 } from "lucide-react";
 import { DUR, EASE } from "@/lib/motion";
@@ -11,8 +11,11 @@ import { useIBAL, type Role } from "@/lib/store";
 import { can } from "@/lib/roles";
 import { ACHIEVEMENTS, CERTIFICATES, CIRCLE_WEEK, LIBRARY, MULK_LESSONS, PEOPLE, POSTS } from "@/lib/data";
 import { NUR_LEVELS, levelFor, nurFrom } from "@/lib/progress";
+import { compressImage, pickFiles, putMedia } from "@/lib/media";
+import { revokeURL } from "@/lib/vault";
 import { Avatar } from "@/components/ui/controls";
 import { BackButton, EmptyState, LightBar, Ring, Sheet, StatNum, Tabs } from "@/components/app/kit";
+import CameraSheet, { type CameraResult } from "@/components/app/CameraSheet";
 import PostCard from "@/components/screens/social/PostCard";
 import { ShareCardSheet } from "@/components/lumen/ShareCard";
 import { InviteSheet } from "@/components/lumen/Invite";
@@ -44,11 +47,108 @@ const ACH_ICONS: Record<string, React.ComponentType<{ size?: number; color?: str
 };
 
 export default function ProfileScreen() {
-  const { user, go, saved, likes, follows, enrolled, myPosts, toast, streak, activityDays } = useIBAL();
+  const { user, go, saved, likes, follows, enrolled, myPosts, toast, streak, activityDays, updateUser } = useIBAL();
   const [tab, setTab] = useState("Achievements");
   const [certOpen, setCertOpen] = useState<(typeof CERTIFICATES)[number] | null>(null);
   const [cardSpec, setCardSpec] = useState<ShareSpec | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
+
+  /* ---- the hand's own photograph -------------------------------
+     Camera or gallery, compressed in the browser, kept in the
+     vault; the record carries the key, the screen carries the
+     light. What fails, fails honestly. */
+  const [camOpen, setCamOpen] = useState(false);
+  const [photoMenu, setPhotoMenu] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let url: string | null = null;
+    let alive = true;
+    const load = async () => {
+      const key = user?.avatarKey;
+      if (!key) { setAvatarUrl(null); return; }
+      const { vaultURL } = await import("@/lib/vault");
+      const u = await vaultURL(key);
+      if (!alive) { if (u) revokeURL(u); return; }
+      url = u;
+      setAvatarUrl(u);
+    };
+    void load();
+    return () => { alive = false; if (url) revokeURL(url); };
+  }, [user?.avatarKey]);
+
+  const acceptPhoto = async (r: CameraResult) => {
+    setCamOpen(false);
+    setPhotoBusy(true);
+    try {
+      const put = await putMedia(r.blob, { name: "avatar.jpg", mime: "image/jpeg", w: r.w, h: r.h });
+      if (!put) {
+        toast("The photograph could not be kept — the vault stayed closed", "ok");
+        return;
+      }
+      updateUser({ avatarKey: put.key });
+      toast("Your photograph is kept — the light of the house, worn by you", "noor");
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const chooseFromGallery = async () => {
+    const picked = await pickFiles({ accept: "image/*" });
+    const file = picked[0]?.file;
+    if (!file) return;
+    setPhotoBusy(true);
+    try {
+      const c = await compressImage(file, 1024, 0.86);
+      const put = await putMedia(c.blob, { name: "avatar.jpg", mime: "image/jpeg", w: c.w, h: c.h });
+      if (!put) {
+        toast("The photograph could not be kept — the vault stayed closed", "ok");
+        return;
+      }
+      updateUser({ avatarKey: put.key });
+      toast("Your photograph is kept", "noor");
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  /* a small sheet of honest ways to arrive at a photo */
+  const photoSheet = (
+    <Sheet open={photoMenu} onClose={() => setPhotoMenu(false)} title="Your photograph">
+      <div className="flex flex-col gap-2.5 pb-2">
+        <button
+          onClick={() => { setPhotoMenu(false); setCamOpen(true); }}
+          className="flex min-h-[56px] items-center gap-4 rounded-[var(--r-md)] px-4.5 py-3.5 text-left transition-colors hover:bg-[rgba(255,255,255,0.045)]"
+          style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}
+        >
+          <span className="glass glass--veil flex h-10 w-10 items-center justify-center rounded-full"><Camera size={15} strokeWidth={1.6} color="var(--noor)" /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[0.9rem] font-medium text-[var(--l-100)]">Take a photograph</span>
+            <span className="mono mt-1 block text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">THE LENS OPENS — FRONT OR BACK</span>
+          </span>
+        </button>
+        <button
+          onClick={() => { setPhotoMenu(false); void chooseFromGallery(); }}
+          className="flex min-h-[56px] items-center gap-4 rounded-[var(--r-md)] px-4.5 py-3.5 text-left transition-colors hover:bg-[rgba(255,255,255,0.045)]"
+          style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}
+        >
+          <span className="glass glass--veil flex h-10 w-10 items-center justify-center rounded-full"><ImageIcon size={15} strokeWidth={1.6} color="var(--l-60)" /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[0.9rem] font-medium text-[var(--l-100)]">Choose from the gallery</span>
+            <span className="mono mt-1 block text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">COMPRESSED HERE, NEVER ELSEWHERE</span>
+          </span>
+        </button>
+        {user?.avatarKey && (
+          <button
+            onClick={() => { setPhotoMenu(false); updateUser({ avatarKey: null }); toast("The photograph was lifted — initials return", "ok"); }}
+            className="mono min-h-[44px] rounded-full px-4 text-[0.56rem] tracking-[0.16em] text-[var(--l-40)] transition-colors hover:text-[var(--live)]"
+          >
+            REMOVE PHOTOGRAPH
+          </button>
+        )}
+      </div>
+    </Sheet>
+  );
 
   /* everything here is counted, not invented */
   const savedPostIds = Object.keys(saved).filter((id) => POSTS.some((p) => p.id === id));
@@ -153,7 +253,17 @@ export default function ProfileScreen() {
       <motion.section initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: DUR.rise, ease: EASE.rise }} className="glass glass--prism grain relative overflow-hidden rounded-[var(--r-xl)] p-7 text-center md:p-9">
         <div aria-hidden className="absolute inset-x-0 top-0 h-44" style={{ background: "radial-gradient(70% 100% at 50% 0%, rgba(239,230,209,0.10), transparent 75%)" }} />
         <div className="relative flex flex-col items-center">
-          <Avatar initials={user?.initials ?? "—"} size={88} tone="noor" />
+          <div className="relative">
+            <Avatar initials={user?.initials ?? "—"} size={88} tone="noor" src={avatarUrl} />
+            <button
+              onClick={() => setPhotoMenu(true)}
+              className="glass glass--veil absolute -bottom-1 -right-1 flex h-9 w-9 items-center justify-center rounded-full transition-all duration-300 hover:scale-105 active:scale-95"
+              aria-label={avatarUrl ? "Change your photograph" : "Add your photograph"}
+              title={avatarUrl ? "Change your photograph" : "Add your photograph"}
+            >
+              <Camera size={14} strokeWidth={1.7} color="var(--noor)" />
+            </button>
+          </div>
           <h1 className="serif mt-5 text-[1.9rem] text-[var(--l-100)]">{user?.name}</h1>
           <p className="ar mt-1 text-[1.1rem] text-[var(--l-40)]">{user?.ar}</p>
           <p className="mono mt-3 flex items-center gap-2 text-[0.6rem] tracking-[0.2em] text-[var(--l-40)]">
@@ -490,6 +600,15 @@ export default function ProfileScreen() {
       {/* the two quiet doors — one card, one invitation */}
       <ShareCardSheet open={!!cardSpec} onClose={() => setCardSpec(null)} spec={cardSpec} />
       <InviteSheet open={inviteOpen} onClose={() => setInviteOpen(false)} />
+      {photoSheet}
+      <CameraSheet open={camOpen} onClose={() => setCamOpen(false)} onCapture={(r) => void acceptPhoto(r)} label="Your photograph" />
+      {photoBusy && (
+        <div className="fixed inset-x-0 bottom-6 z-[60] flex justify-center" role="status">
+          <span className="glass glass--prism mono rounded-full px-5 py-3 text-[0.56rem] tracking-[0.16em] text-[var(--l-80)]">
+            KEEPING THE PHOTOGRAPH…
+          </span>
+        </div>
+      )}
 
       {/* certificate — a document held in light, not a dead link */}
       </div>

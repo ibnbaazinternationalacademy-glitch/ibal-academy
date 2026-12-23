@@ -90,7 +90,7 @@ export function Library({
         key={v}
         onClick={() => { setView(v); setFolder(null); }}
         className={`mono flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-full px-3 text-[0.52rem] tracking-[0.12em] transition-colors ${active ? "text-[var(--s-abyss)]" : "border border-[var(--l-10)] text-[var(--l-40)] hover:text-[var(--l-80)]"}`}
-        style={active ? { background: "rgba(239,230,209,0.85)" } : undefined}
+        style={active ? { background: "var(--accent-solid)", color: "var(--accent-solid-ink)" } : undefined}
         aria-pressed={active}
       >
         {Icon && <Icon strokeWidth={1.7} size={11} />} {label}
@@ -99,7 +99,7 @@ export function Library({
   };
 
   const chip = "mono flex min-h-[32px] shrink-0 items-center rounded-full px-3 text-[0.52rem] tracking-[0.12em] transition-colors";
-  const activeChip = { background: "rgba(239,230,209,0.85)", color: "var(--s-abyss)" } as const;
+  const activeChip = { background: "var(--accent-solid)", color: "var(--accent-solid-ink)" } as const;
   const idleChip = { border: "1px solid var(--l-10)", color: "var(--l-40)" } as const;
 
   const rowFor = (c: NoorConversation) => {
@@ -203,8 +203,8 @@ export function Library({
       <div className="px-4">
         <button
           onClick={onNew}
-          className="flex min-h-[44px] w-full items-center gap-3 rounded-[var(--r-md)] px-4 py-3 text-[0.86rem] font-medium text-[var(--s-abyss)] transition-transform active:scale-[0.985]"
-          style={{ background: "linear-gradient(140deg, rgba(239,230,209,0.94), rgba(239,230,209,0.78))" }}
+          className="flex min-h-[44px] w-full items-center gap-3 rounded-[var(--r-md)] px-4 py-3 text-[0.86rem] font-medium transition-transform active:scale-[0.985]"
+          style={{ background: "var(--accent-solid)", color: "var(--accent-solid-ink)" }}
         >
           <SquarePen size={15} strokeWidth={1.8} /> New conversation
         </button>

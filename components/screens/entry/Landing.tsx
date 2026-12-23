@@ -7,6 +7,8 @@ import {
 import { EASE, DUR } from "@/lib/motion";
 import NoorDot from "@/components/noor/NoorOrb";
 import { Button } from "@/components/ui/controls";
+import { useIBAL } from "@/lib/store";
+import { THEMES, type ThemeId } from "@/lib/themes";
 
 /* ============================================================
    THE STORY — the landing chapter of the First Light.
@@ -14,7 +16,78 @@ import { Button } from "@/components/ui/controls";
    what is IBAL, why it matters, why now, why here.
    Every surface below is real — data from the product itself,
    rendered in Lumen glass. Nothing staged, nothing fake.
+
+   THE DOOR'S OWN LIGHT — before any account exists, the hand
+   chooses the canvas: five lights from the platform's own
+   theme engine (never a second system), applied the moment
+   one is chosen — no reload, no flash — and carried through
+   onboarding into the product.
    ============================================================ */
+
+/* the five landing lights — drawn from the ten-theme engine,
+   presented under the names a stranger understands */
+const PICKER: { id: ThemeId; label: string }[] = [
+  { id: "oled", label: "OLED Dark" },
+  { id: "light", label: "Light" },
+  { id: "paper", label: "Warm Paper" },
+  { id: "ocean", label: "Midnight" },
+  { id: "royal", label: "Purple" },
+];
+
+function ChooseLight() {
+  const { theme, setTheme } = useIBAL();
+  return (
+    <div role="group" aria-label="Choose your light — the theme applies immediately">
+      <Kicker>CHOOSE YOUR LIGHT</Kicker>
+      <div className="mt-4 flex flex-wrap gap-2.5">
+        {PICKER.map(({ id, label }) => {
+          const t = THEMES.find((x) => x.id === id);
+          if (!t) return null;
+          const active = theme === id;
+          return (
+            <button
+              key={id}
+              onClick={() => setTheme(id)}
+              aria-pressed={active}
+              aria-label={`${label} theme`}
+              className="group flex items-center gap-2.5 rounded-full py-2 pl-2 pr-4 transition-all duration-300 active:scale-[0.97]"
+              style={{
+                boxShadow: active
+                  ? "inset 0 0 0 1px var(--edge-a), 0 0 24px -8px var(--glow-near)"
+                  : "inset 0 0 0 1px var(--l-10)",
+                background: active ? "var(--glass-fill-a)" : "transparent",
+              }}
+            >
+              <span
+                className="relative h-6 w-6 shrink-0 rounded-full"
+                style={{
+                  background: t.swatch.canvas,
+                  boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.16), 0 2px 8px -2px rgba(0,0,0,0.5)",
+                }}
+                aria-hidden
+              >
+                <span
+                  className="absolute left-1 top-1 h-2.5 w-2.5 rounded-full"
+                  style={{ background: t.swatch.accent }}
+                />
+              </span>
+              <span
+                className={`text-[0.78rem] font-medium transition-colors ${
+                  active ? "text-[var(--l-100)]" : "text-[var(--l-40)] group-hover:text-[var(--l-80)]"
+                }`}
+              >
+                {label}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="mono mt-3.5 text-[0.54rem] tracking-[0.16em] text-[var(--l-20)]">
+        APPLIES NOW — NO RELOAD · CHANGES ANYTIME IN SETTINGS
+      </p>
+    </div>
+  );
+}
 
 const RISE = {
   initial: { opacity: 0, y: 26, filter: "blur(8px)" },
@@ -71,9 +144,9 @@ function PathScene() {
         </div>
       </div>
       <div className="mt-4 flex items-center gap-3">
-        <span className="flex h-8 w-8 items-center justify-center rounded-full text-[0.6rem] font-medium text-[var(--s-abyss)]" style={{ background: "linear-gradient(140deg, rgba(239,230,209,0.9), rgba(239,230,209,0.6))" }}>AH</span>
+        <span className="flex h-8 w-8 items-center justify-center rounded-full text-[0.6rem] font-medium" style={{ background: "var(--accent-solid)", color: "var(--accent-solid-ink)" }}>AH</span>
         <span className="text-[0.8rem] text-[var(--l-60)]">Abdulrahman Haddad</span>
-        <span className="ml-auto flex items-center gap-2 rounded-full px-3.5 py-2 text-[0.78rem] font-medium text-[var(--s-abyss)]" style={{ background: "rgba(239,230,209,0.92)" }}>
+        <span className="ml-auto flex items-center gap-2 rounded-full px-3.5 py-2 text-[0.78rem] font-medium" style={{ background: "var(--accent-solid)", color: "var(--accent-solid-ink)" }}>
           Continue lesson 12 <ArrowRight size={12} />
         </span>
       </div>
@@ -162,6 +235,9 @@ export default function Landing({
             meet in real time, and Noor: a companion that answers
             <span className="text-[var(--l-100)]"> only with sources</span>.
           </p>
+        </motion.div>
+        <motion.div {...RISE} transition={{ ...RISE.transition, delay: 0.08 }} className="mt-10 md:max-w-[560px]">
+          <ChooseLight />
         </motion.div>
         <motion.div {...RISE} transition={{ ...RISE.transition, delay: 0.15 }} className="mt-9 flex flex-col items-stretch gap-3.5 md:mt-12 md:max-w-[380px]">
           <Button variant="primary" className="w-full" onClick={onBegin}>
