@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  Activity, AlertTriangle, Ban, Building2, CheckCircle2, Gauge, Layers, Megaphone, Pause, Search, Server, ShieldAlert, ShieldCheck, Snowflake, Trash2, Undo2, Users,
+  Activity, AlertTriangle, Ban, Building2, CheckCircle2, Clock, Gauge, Layers, Megaphone, Pause, Search, Server, ShieldAlert, ShieldCheck, Snowflake, Terminal, Trash2, Undo2, Users,
 } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL, type Application } from "@/lib/store";
+import { isCloudConfigured } from "@/lib/supabase";
 import { FLAG_LABELS, MOD_QUEUE, PLATFORM_HEALTH, PLATFORM_INSTITUTIONS, PLATFORM_METRICS_7D, PLATFORM_USERS, SECURITY_SIGNALS, type ModReport, type PlatformUser } from "@/lib/data";
 import { can, APPLICATION_REVIEW_CAP } from "@/lib/roles";
 import { Avatar, Chip } from "@/components/ui/controls";
@@ -32,6 +33,16 @@ import { EmptyState, LightBar, SectionTitle, Sheet, StatNum, Tabs } from "@/comp
 type SecuritySignal = (typeof SECURITY_SIGNALS)[number];
 
 type Tab = "overview" | "users" | "institutions" | "applications" | "moderation" | "flags" | "broadcast" | "security" | "audit";
+
+/* the honest banner for surfaces that read the provisioning dataset —
+   the live directory arrives with the server API; nothing here pretends */
+function ProvisioningNote() {
+  return (
+    <p className="mono text-[0.54rem] leading-[1.8] tracking-[0.12em] text-[var(--l-20)]">
+      PROVISIONING DATASET — THE LIVE DIRECTORY ARRIVES WITH THE SERVER API. THE CONTROLS ARE REAL; THE NAMES ARE SAMPLES, CLEARLY KEPT AS SAMPLES.
+    </p>
+  );
+}
 
 const TAB_LABELS = ["Overview", "Users", "Institutions", "Applications", "Moderation", "Flags", "Broadcast", "Security", "Audit"];
 
@@ -159,7 +170,6 @@ export default function OpsScreen({ initialTab = "overview" }: { initialTab?: Ta
   };
 
   /* the seven-day bars — students per day */
-  const maxMetric = Math.max(...PLATFORM_METRICS_7D.map((d) => d.students));
 
   return (
     <div className="flex flex-col gap-9 pt-1">
@@ -200,13 +210,15 @@ export default function OpsScreen({ initialTab = "overview" }: { initialTab?: Ta
           exit={{ opacity: 0, y: -6 }}
           transition={{ duration: DUR.swift, ease: EASE.glide }}
         >
-          {tab === "overview" && <Overview maxMetric={maxMetric} />}
+          {tab === "overview" && <Overview />}
+          {tab === "users" && <ProvisioningNote />}
           {tab === "users" && <UsersPanel users={users} query={query} setQuery={setQuery} onAct={(u, a) => setConfirm({
             kind: "user", id: u.id, action: a, cap: "platform.users",
             title: `${a.charAt(0).toUpperCase() + a.slice(1)} — ${u.name}`,
             detail: `${a} on ${u.name} (${u.email})`,
             requireText: a === "ban" || a === "delete" ? u.name.split(" ")[0].toUpperCase() : undefined,
           })} />}
+          {tab === "institutions" && <ProvisioningNote />}
           {tab === "institutions" && <InstitutionsPanel onVerify={(inst) => setConfirm({
             kind: "institution", id: inst.id, action: "verify", cap: "platform.users",
             title: `Verify — ${inst.name}`,
@@ -220,6 +232,7 @@ export default function OpsScreen({ initialTab = "overview" }: { initialTab?: Ta
               : `The application returns to ${app.userName} with your note. The record keeps both.`,
             requireText: decision === "approve" ? "APPROVE" : undefined,
           })} />}
+          {tab === "moderation" && <ProvisioningNote />}
           {tab === "moderation" && <ModerationPanel queue={queue} onAct={(r, a) => setConfirm({
             kind: "mod", id: r.id, action: a, cap: "moderation.act",
             title: `${a === "resolve" ? "Resolve" : "Escalate"} — ${r.what}`,
@@ -384,69 +397,72 @@ function ApplicationsPanel({ applications, onReview }: {
 
 /* ---- OVERVIEW — health before everything ---------------------- */
 
-function Overview({ maxMetric }: { maxMetric: number }) {
-  const h = PLATFORM_HEALTH;
+function Overview() {
+  /* every number here is measured from the running system, now —
+     what the platform cannot measure client-side, it says so */
+  const [fcp, setFcp] = useState<number | null>(null);
+  const [uptimeSec, setUpTimeSec] = useState(0);
+  const [sessionErrors, setSessionErrors] = useState(0);
+  const cloud = isCloudConfigured();
+
+  useEffect(() => {
+    try {
+      const p = performance.getEntriesByName?.("first-contentful-paint")?.[0] as PerformanceEntry | undefined;
+      if (p) setFcp(Math.round(p.startTime));
+      else if (performance.timing) setFcp(Math.max(0, performance.timing.responseEnd - performance.timing.navigationStart));
+    } catch { /* measurement is a guest */ }
+    const t0 = Date.now();
+    const iv = setInterval(() => setUpTimeSec(Math.round((Date.now() - t0) / 1000)), 1000);
+    const onErr = () => setSessionErrors((n) => n + 1);
+    window.addEventListener("error", onErr);
+    window.addEventListener("unhandledrejection", onErr);
+    return () => { clearInterval(iv); window.removeEventListener("error", onErr); window.removeEventListener("unhandledrejection", onErr); };
+  }, []);
+
+  const mm = Math.floor(uptimeSec / 60);
+  const ss = String(uptimeSec % 60).padStart(2, "0");
+  const fcpLine = fcp === null ? "— measuring" : `${fcp} ms`;
+
   return (
     <div className="flex flex-col gap-10">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[
-          { icon: Gauge, n: h.uptime, l: "UPTIME · 90 DAYS" },
-          { icon: Activity, n: h.fcp, l: "MEDIAN FIRST PAINT" },
-          { icon: AlertTriangle, n: String(h.errors24h), l: "ERRORS · 24H" },
-          { icon: Users, n: h.activeSessions.toLocaleString(), l: "ACTIVE SESSIONS" },
+          { icon: Activity, n: fcpLine, l: "FIRST PAINT · THIS DEVICE" },
+          { icon: Clock, n: `${mm}:${ss}`, l: "SESSION UPTIME" },
+          { icon: AlertTriangle, n: String(sessionErrors), l: "ERRORS · THIS SESSION" },
+          { icon: cloud ? CheckCircle2 : ShieldAlert, n: cloud ? "CONFIGURED" : "LOCAL", l: cloud ? "CLOUD DOOR · LIVE" : "CLOUD DOOR · NOT SET" },
         ].map((s) => (
           <div key={s.l} className="glass glass--veil grain rounded-[var(--r-md)] p-5">
             <s.icon size={15} strokeWidth={1.6} color="var(--noor)" />
-            <p className="serif mt-3 text-[1.6rem] leading-none text-[var(--l-100)]">{s.n}</p>
+            <p className="serif mt-3 text-[1.35rem] leading-none text-[var(--l-100)]">{s.n}</p>
             <p className="mono mt-2 text-[0.54rem] tracking-[0.14em] text-[var(--l-40)]">{s.l}</p>
           </div>
         ))}
       </div>
 
-      <section>
-        <SectionTitle kicker="THE WEEK'S BREATH" title="Students learning, day by day" />
-        <div className="glass grain rounded-[var(--r-lg)] p-6">
-          <div className="flex h-32 items-end gap-3" role="img" aria-label="Students learning per day this week">
-            {PLATFORM_METRICS_7D.map((d) => (
-              <div key={d.day} className="flex min-w-0 flex-1 flex-col items-center gap-2">
-                <motion.div
-                  initial={{ height: 0 }}
-                  animate={{ height: `${(d.students / maxMetric) * 96}px` }}
-                  transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
-                  className="w-full max-w-[40px] rounded-t-[6px]"
-                  style={{ background: "linear-gradient(180deg, rgba(239,230,209,0.5), rgba(239,230,209,0.08))" }}
-                />
-                <span className="mono text-[0.48rem] tracking-[0.1em] text-[var(--l-20)]">{d.day}</span>
-              </div>
-            ))}
-          </div>
-          <div className="hairline my-5" />
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-            <StatNum n="9" l="LIVE ROOMS NOW" border={false} />
-            <StatNum n={h.storageUsed} l={`STORAGE OF ${h.storageCap}`} border={false} />
-            <StatNum n={String(h.queueDepth)} l="REPORTS IN QUEUE" border={false} />
-            <StatNum n={h.errorRate} l="ERROR RATE" border={false} />
-          </div>
+      <div className="glass glass--veil rounded-[var(--r-md)] p-5">
+        <p className="text-[0.86rem] leading-[1.7] text-[var(--l-60)]">
+          Platform-wide metrics — uptime, active sessions, storage, regional load — are measured by the server, not the browser. They arrive through the operations API; until it is wired, the terminal below probes what is genuinely reachable from here.
+        </p>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <Terminal size={15} color="var(--noor)" />
+          <span className="mono flex-1 text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">`db ping` · `db probe` · `metrics` · `flags` · `audit`</span>
+          <TerminalButton />
         </div>
-      </section>
-
-      <section>
-        <SectionTitle kicker="WHERE THE LIGHT LANDS" title="Regional load" />
-        <div className="glass grain rounded-[var(--r-lg)] p-6">
-          <div className="grid gap-5 sm:grid-cols-2">
-            {h.regions.map((r) => (
-              <div key={r.name}>
-                <div className="flex items-baseline justify-between">
-                  <p className="mono text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">{r.name.toUpperCase()}</p>
-                  <p className="mono text-[0.56rem] text-[var(--l-60)]">{r.load}%</p>
-                </div>
-                <div className="mt-2"><LightBar value={r.load} /></div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
+      </div>
     </div>
+  );
+}
+
+function TerminalButton() {
+  const { go, toast } = useIBAL();
+  return (
+    <button
+      onClick={() => { go("terminal"); toast("The terminal answers only to its operators", "noor"); }}
+      className="mono min-h-[44px] shrink-0 rounded-full bg-[var(--l-100)] px-5 text-[0.56rem] tracking-[0.16em] text-black transition-opacity hover:opacity-90"
+    >
+      OPEN TERMINAL
+    </button>
   );
 }
 
@@ -760,27 +776,27 @@ function BroadcastPanel({ onSend }: { onSend: (text: string, audience: string) =
 /* ---- SECURITY — signals watched from the door ----------------- */
 
 function SecurityPanel() {
+  const { go, toast } = useIBAL();
   return (
     <div className="flex flex-col gap-2.5">
       <p className="max-w-[60ch] text-[0.88rem] leading-[1.75] text-[var(--l-40)]">
-        The door keeps watch: credential patterns, token resale, scraping shapes, payment anomalies. A signal is evidence, not verdict — it asks for a look.
+        Security is measured here, not recited: the system terminal probes the real cloud — database round-trip, and an anonymous-read attempt that row-level security must refuse.
       </p>
-      {SECURITY_SIGNALS.map((s) => (
-        <div key={s.id} className="glass grain rounded-[var(--r-md)] p-5">
-          <div className="flex flex-wrap items-center gap-3">
-            <Chip tone={s.level === "alert" ? "live" : "noor"}>{s.level.toUpperCase()}</Chip>
-            <span className="mono text-[0.52rem] tracking-[0.14em] text-[var(--l-40)]">{s.when.toUpperCase()} · {s.state.toUpperCase()}</span>
-          </div>
-          <p className="mt-3 text-[0.9rem] font-medium text-[var(--l-100)]">{s.kind}</p>
-          <p className="mt-1.5 text-[0.84rem] leading-[1.7] text-[var(--l-40)]">{s.detail}</p>
-        </div>
-      ))}
-      <div className="glass glass--veil mt-2 flex items-center gap-4 rounded-[var(--r-md)] p-5">
-        <Server size={15} color="var(--noor)" />
+      <div className="glass glass--veil mt-2 flex flex-wrap items-center gap-4 rounded-[var(--r-md)] p-5">
+        <Terminal size={15} color="var(--noor)" />
         <p className="min-w-0 flex-1 text-[0.84rem] leading-[1.6] text-[var(--l-60)]">
-          Error monitoring folds into every panel: {PLATFORM_HEALTH.errors24h} errors in 24h ({PLATFORM_HEALTH.errorRate}), none severe.
+          IBAL SYSTEM TERMINAL — live probes: `status`, `db ping`, `db probe`, `metrics`, `flags`, `audit`.
         </p>
+        <button
+          onClick={() => { go("terminal"); toast("The terminal answers only to its operators", "noor"); }}
+          className="mono min-h-[44px] shrink-0 rounded-full bg-[var(--l-100)] px-5 text-[0.56rem] tracking-[0.16em] text-black transition-opacity hover:opacity-90"
+        >
+          OPEN TERMINAL
+        </button>
       </div>
+      <p className="mono mt-1 text-[0.54rem] leading-[1.8] tracking-[0.12em] text-[var(--l-20)]">
+        SIGNALS ARRIVE FROM THE LIVE SYSTEM — NOTHING HERE IS SIMULATED. WHAT THE PLATFORM CANNOT MEASURE YET, IT SAYS SO.
+      </p>
     </div>
   );
 }

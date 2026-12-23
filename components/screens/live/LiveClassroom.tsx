@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
+import { play as playSound } from "@/lib/audio";
 import { can } from "@/lib/roles";
 import { PEOPLE, TEACHER_QUESTIONS } from "@/lib/data";
 import { Avatar } from "@/components/ui/controls";
@@ -619,11 +620,12 @@ export default function LiveClassroom() {
             label={mic ? "Mute microphone" : "Unmute microphone"}
             icon={mic ? Mic : MicOff}
             active={mic}
-            onClick={() => { setMic((m) => !m); toast(mic ? "Your mic rests — the room still hears the teacher" : "Your mic is live", "ok"); poke(); }}
+            onClick={() => { const next = !mic; setMic(next); playSound(next ? "live.mic" : "live.mic.off"); toast(next ? "Your mic is live" : "Your mic rests — the room still hears the teacher", "ok"); poke(); }}
           />
           <PillButton label="Raise your hand" icon={Hand} active={hand} onClick={() => {
             const next = !hand;
             setHand(next);
+            playSound(next ? "live.hand" : "live.mic.off");
             if (next) busRef.current?.raiseHand("A question for the teacher");
             toast(next ? "Your hand is raised — the teacher sees" : "Hand lowered", "noor");
             poke();
@@ -786,13 +788,13 @@ export default function LiveClassroom() {
       {/* bottom — the floating desk */}
       <motion.div {...chromeMotion(chrome && !presenting, 12)} className="absolute bottom-5 left-1/2 z-30 hidden -translate-x-1/2 lg:block">
         <div className="glass glass--prism flex items-center gap-1 rounded-full px-2.5 py-2.5" style={{ boxShadow: "0 30px 60px -24px rgba(0,0,0,0.9), inset 0 0 0 1px rgba(255,255,255,0.1)" }}>
-          <DeskButton label={mic ? "Mute microphone" : "Unmute microphone"} active={mic} onClick={() => { setMic((m) => !m); poke(); }}>
+          <DeskButton label={mic ? "Mute microphone" : "Unmute microphone"} active={mic} onClick={() => { const next = !mic; setMic(next); playSound(next ? "live.mic" : "live.mic.off"); poke(); }}>
             {mic ? <Mic size={16} strokeWidth={1.7} /> : <MicOff size={16} strokeWidth={1.7} />}
           </DeskButton>
           <DeskButton label={cam ? "Camera rests" : "Camera on"} active={cam} onClick={() => { setCam((c) => !c); toast(cam ? "Camera rests — your seat stays" : "Camera on — the room can see you", "ok"); poke(); }}>
             {cam ? <Camera size={16} strokeWidth={1.7} /> : <VideoOff size={16} strokeWidth={1.7} />}
           </DeskButton>
-          <DeskButton label="Raise your hand" active={hand} onClick={() => { setHand((h) => !h); toast(hand ? "Hand lowered" : "Your hand is raised — the teacher sees", "noor"); poke(); }}>
+          <DeskButton label="Raise your hand" active={hand} onClick={() => { const next = !hand; setHand(next); playSound(next ? "live.hand" : "live.mic.off"); toast(next ? "Your hand is raised — the teacher sees" : "Hand lowered", "noor"); poke(); }}>
             <Hand size={16} strokeWidth={1.7} />
           </DeskButton>
           <DeskButton label={share ? "Stop sharing your screen" : "Share your screen"} active={share} onClick={() => { setShare((s) => !s); toast(share ? "Screen sharing ended" : "Your screen is shared with the room", "noor"); poke(); }}>

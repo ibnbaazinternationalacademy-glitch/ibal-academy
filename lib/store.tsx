@@ -12,6 +12,10 @@ import {
   currentIdentity, onAuthChange, signOut as cloudSignOut,
   isCloudConfigured, type SessionIdentity,
 } from "@/lib/auth";
+import {
+  play as playSound, bindFirstGesture, setSoundPrefs as pushSoundPrefs,
+  DEFAULT_SOUND_PREFS, type SoundPrefs,
+} from "@/lib/audio";
 
 /* ============================================================
    IBAL STORE — state, router and the quiet services of the OS.
@@ -148,7 +152,7 @@ const LINEAGE: Record<string, string | null> = {
   classroom: "home", library: "home", "library/reader": "library",
   "quran/surah": "quran", profile: "home", "profile/settings": "profile",
   institution: "home", messages: null, "messages/thread": "messages",
-  ops: null, tools: null, invite: null, seminar: null, noor: null,
+  ops: null, terminal: null, tools: null, invite: null, seminar: null, noor: null,
 };
 
 const ROOTS = ["home", "social", "learn", "quran"];
@@ -237,6 +241,9 @@ type Ctx = {
   setNotifs: (n: NotifPrefs) => void;
   celebrateSound: boolean;
   setCelebrateSound: (v: boolean) => void;
+  /* the IBAL sound — a designed identity, one voice, every moment governed */
+  soundPrefs: SoundPrefs;
+  setSoundPref: (k: keyof SoundPrefs, v: boolean) => void;
   /* media — the companion that keeps speaking as you walk */
   nowPlaying: NowPlaying | null;
   playMedia: (t: { id: string; title: string; sub: string; initials: string; kind: NowPlaying["kind"]; pos?: number; dur: number; queue?: MediaTrack[] }) => void;
@@ -371,7 +378,12 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
   const [route, setRoute] = useState("home");
   const [dir, setDir] = useState<NavDir>("root");
   const [searchOpen, setSearchOpen] = useState(false);
-  const [noorOpen, setNoorOpen] = useState(false);
+  const [noorOpen, setNoorOpenState] = useState(false);
+  /* Noor opens with its own waking chord — one voice for one presence */
+  const setNoorOpen = useCallback((v: boolean) => {
+    setNoorOpenState(v);
+    if (v) playSound("noor");
+  }, []);
   const [saved, setSaved] = useState<Record<string, boolean>>({});
   const [likes, setLikes] = useState<Record<string, boolean>>({});
   const [reactions, setReactions] = useState<Record<string, ReactionKey>>({});
@@ -388,6 +400,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
   const [textLarge, setTextLarge] = useState(false);
   const [notifs, setNotifs] = useState<NotifPrefs>({ learning: true, live: true, community: true, teaching: true, institution: true, moderation: true, system: true });
   const [celebrateSound, setCelebrateSound] = useState(false);
+  const [soundPrefs, setSoundPrefsState] = useState<SoundPrefs>(DEFAULT_SOUND_PREFS);
   const [theme, setThemeState] = useState<ThemeId>(DEFAULT_THEME);
   const [nowPlaying, setNowPlaying] = useState<NowPlaying | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -442,6 +455,16 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
         if (typeof s?.ambientOn === "boolean") setAmbientOn(s.ambientOn);
         if (typeof s?.textLarge === "boolean") setTextLarge(s.textLarge);
         if (typeof s?.celebrateSound === "boolean") setCelebrateSound(s.celebrateSound);
+        if (s?.soundPrefs && typeof s.soundPrefs === "object") {
+          const sp = s.soundPrefs as Partial<SoundPrefs>;
+          setSoundPrefsState({
+            master: sp.master !== false,
+            system: sp.system !== false,
+            learning: sp.learning !== false,
+            live: sp.live !== false,
+            notify: sp.notify !== false,
+          });
+        }
         if (isThemeId(s?.theme)) setThemeState(s.theme);
         const nt = s?.notifs;
         if (nt && typeof nt === "object" && !Array.isArray(nt)) {
@@ -539,7 +562,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
   /* ---- the theme lives on <html>, applied the moment it changes ----
      "system" watches the device's day and night and re-resolves
      itself; every other choice is applied as chosen. */
-  const setTheme = useCallback((t: ThemeId) => setThemeState(t), []);
+  const setTheme = useCallback((t: ThemeId) => { setThemeState(t); playSound("theme"); }, []);
   useEffect(() => {
     applyTheme(theme);
     return watchSystemTheme(theme, () => applyTheme(theme));
@@ -563,11 +586,12 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       user, enrolled, saved, follows,
       myPosts: myPosts.slice(0, 100),
       reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound,
+      soundPrefs,
       theme,
       nowPlaying: npSafe, notifItems, auditLog, flags,
       applications, streak, activityDays, lessonDone, quizBest, chatDrafts, chatExtra,
     };
-  }, [user, enrolled, saved, follows, myPosts, reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound, theme, notifItems, auditLog, flags, applications, streak, activityDays, lessonDone, quizBest, chatDrafts, chatExtra]);
+  }, [user, enrolled, saved, follows, myPosts, reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound, soundPrefs, theme, notifItems, auditLog, flags, applications, streak, activityDays, lessonDone, quizBest, chatDrafts, chatExtra]);
   const payloadRef = useRef(buildPayload);
   payloadRef.current = buildPayload;
 
@@ -581,7 +605,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     const t = window.setTimeout(flush, 400);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hydrated, user, enrolled, saved, follows, myPosts, reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound, notifItems, auditLog, flags, applications, streak, lessonDone, quizBest, chatDrafts, chatExtra, npVersion]);
+  }, [hydrated, user, enrolled, saved, follows, myPosts, reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound, soundPrefs, notifItems, auditLog, flags, applications, streak, lessonDone, quizBest, chatDrafts, chatExtra, npVersion]);
 
   /* the last seconds of play ride home with the session, not against it */
   useEffect(() => {
@@ -614,6 +638,10 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       setDir(d);
       routeRef.current = to;
       setRoute(to);
+      /* the grain of light that rides the crossing — tabs step twice,
+         pushes once, and the way back stays silent (returning is quiet) */
+      if (d === "tab") playSound("tab");
+      else if (d === "push") playSound("nav");
     }
     const target = `#/${to}`;
     if (window.location.hash !== target) {
@@ -679,6 +707,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       ts: Date.now(),
       read: false,
     }, ...ns].slice(0, 120));
+    playSound("notif"); // the bell — quiet, and always under the hand's control
   }, []);
 
   /* ---- the audit trail: every serious act, written down.
@@ -695,6 +724,27 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
 
   const setFlag = useCallback((key: string, v: boolean) => {
     setFlags((f) => ({ ...f, [key]: v }));
+  }, []);
+
+  /* ---- the sound engine rides the store's own preferences ----
+     The engine receives the live switch values; the first-gesture
+     listener binds once so the browser's autoplay law is honored. */
+  useEffect(() => {
+    pushSoundPrefs(soundPrefs);
+  }, [soundPrefs]);
+  useEffect(() => {
+    bindFirstGesture();
+  }, []);
+  /* the awakening plays once the hand first touches the room,
+     but only when the door has opened (the user exists) */
+  const wasOnboarded = useRef(false);
+  useEffect(() => {
+    if (user && !wasOnboarded.current) playSound("app.open");
+    wasOnboarded.current = !!user;
+  }, [user]);
+
+  const setSoundPref = useCallback((k: keyof SoundPrefs, v: boolean) => {
+    setSoundPrefsState((p) => ({ ...p, [k]: v }));
   }, []);
 
   const toast = useCallback((text: string, tone: Toast["tone"] = "ok") => {
@@ -875,6 +925,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
 
   const toggleLike = useCallback((id: string) => {
     setLikes((s) => ({ ...s, [id]: !s[id] }));
+    playSound("like");
   }, []);
 
   const setReaction = useCallback((id: string, k: ReactionKey | null) => {
@@ -1020,11 +1071,15 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       return { ...m, [id]: true };
     });
     touchStreak(10);
-    if (first && !opts?.quiet) toast("Lesson complete — the streak grows by one day", "noor");
+    if (first) {
+      playSound("lesson.done"); // the closing chord — earned, never free
+      if (!opts?.quiet) toast("Lesson complete — the streak grows by one day", "noor");
+    }
   }, [touchStreak, toast]);
 
   /* the quiz's honest record — the best score is kept, the toast tells the truth */
   const recordQuizScore = useCallback((id: string, score: number, of: number) => {
+    playSound(score / of >= 0.6 ? "quiz.right" : "quiz.miss");
     setQuizBest((q) => {
       const prev = q[id];
       if (prev !== undefined && prev >= score) return q;
@@ -1080,6 +1135,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       theme, setTheme,
       notifs, setNotifs,
       celebrateSound, setCelebrateSound,
+      soundPrefs, setSoundPref,
       nowPlaying, playMedia, toggleMedia, seekMedia, tickMedia, playQueueIndex, closeMedia,
       updateUser,
       bindIdentity,
@@ -1099,7 +1155,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       updateUser, applications, submitApplication, reviewApplication,
       streak, activityDays, lessonDone, quizBest, recordQuizScore, markLessonDone,
       chatDrafts, setChatDraft, chatExtra, pushChatMsg,
-      toasts, toast, dismissToast]
+      toasts, toast, dismissToast, setSoundPref]
   );
 
   return <IBALCtx.Provider value={value}>{children}</IBALCtx.Provider>;

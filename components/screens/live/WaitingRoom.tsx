@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Check, Mic, MicOff, Video, VideoOff, Wifi } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
+import { play as playSound } from "@/lib/audio";
 import { can } from "@/lib/roles";
 import { LIVE, PEOPLE } from "@/lib/data";
 import { Avatar } from "@/components/ui/controls";
@@ -111,6 +112,7 @@ export default function WaitingRoom() {
   }, [countdown, doorOpen, toast]);
 
   const enter = () => {
+    playSound("live.join"); // the door of the room opens
     toast("Entering the room — salaam", "noor");
     go("live/room");
   };

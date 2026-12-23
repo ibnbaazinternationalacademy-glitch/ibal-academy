@@ -99,6 +99,7 @@ const SettingsScreen = Lazy(() => import("@/components/screens/profile/SettingsS
 const InstitutionScreen = Lazy(() => import("@/components/screens/institution/InstitutionScreen"));
 const ThreadScreen = Lazy(() => import("@/components/screens/chat/ThreadScreen"));
 const OpsScreen = Lazy(() => import("@/components/screens/ops/OpsScreen"));
+const TerminalScreen = Lazy(() => import("@/components/screens/ops/TerminalScreen"));
 const SeminarScreen = Lazy(() => import("@/components/screens/seminar/SeminarScreen"));
 const ToolsScreen = Lazy(() => import("@/components/screens/tools/ToolsScreen"));
 const InviteScreen = Lazy(() => import("@/components/screens/growth/InviteScreen"));
@@ -133,6 +134,7 @@ function renderScreen(route: string, param: string | undefined) {
   if (route.startsWith("quran/surah")) return <SurahScreen n={Number(param ?? 1)} />;
   if (route.startsWith("profile/settings")) return <SettingsScreen />;
   if (route === "ops") return <OpsScreen />;
+  if (route === "terminal") return <TerminalScreen />;
   if (route === "seminar") return <SeminarScreen />;
   if (route === "tools") return <ToolsScreen />;
   if (route === "invite") return <InviteScreen />;
@@ -160,7 +162,7 @@ function renderScreen(route: string, param: string | undefined) {
 const WIDE_ROUTES = new Set([
   "home", "learn", "library", "social", "quran", "groups", "classroom", "institution", "live",
   "learn/course", "live/room", "live/replay", "messages", "messages/thread", "social/reels",
-  "profile", "profile/settings", "groups/detail", "ops", "tools", "invite", "seminar", "noor",
+  "profile", "profile/settings", "groups/detail", "ops", "terminal", "tools", "invite", "seminar", "noor",
 ]);
 
 /* routes that own the whole canvas after the rail — messaging is
