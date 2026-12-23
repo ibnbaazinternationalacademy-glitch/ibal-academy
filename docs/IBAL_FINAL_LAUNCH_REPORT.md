@@ -41,6 +41,11 @@ Every found fake was removed or made honest: the password-collecting door (→ r
 
 ## INFRASTRUCTURE STATUS
 
+### Cloudflare (verified live against the account)
+- API token: **valid** (authenticates successfully).
+- DNS zones: **none exist yet** — a domain must be added to the account before DNS/SSL/CDN/security rules can be configured. `ibal-academy.vercel.app` is already served over SSL by Vercel, so the platform ships secure today.
+- R2 (media storage at the provided S3 endpoint): **not enabled** — one dashboard click by the owner enables it; then the bucket can back the media vault (`putMedia`'s remote leg).
+
 ```
 IBAL SYSTEM TERMINAL — boot state at launch
 > hydration complete · store live
