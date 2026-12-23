@@ -876,10 +876,10 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     if (!hydrated || !isCloudConfigured()) return;
     let off: (() => void) | undefined;
     let alive = true;
-    currentIdentity().then((id) => {
+    currentIdentity().then(async (id) => {
       if (!alive) return;
       if (id) bindIdentity(id);
-      off = onAuthChange((next) => {
+      off = await onAuthChange((next) => {
         if (next) bindIdentity(next);
         else setUser((u) => (u && !u.guest ? null : u));
       });

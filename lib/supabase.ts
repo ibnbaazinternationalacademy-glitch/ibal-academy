@@ -9,15 +9,20 @@
    database's row-level security decides what it may touch.
    No secret ever lives here or in the bundle.
 
+   The SDK itself is a lazy import: the first paint of the
+   academy never waits for it — the door is wired the first
+   time a hand actually reaches for auth. `isCloudConfigured()`
+   reads only the environment and costs nothing.
+
    When the environment is absent (a laptop clone, a preview
    build), the app is NOT broken — it runs as an honest local
    study: everything works on this device, and the UI says so.
-   `isCloudConfigured()` is the one question screens ask.
    ============================================================ */
 
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 let client: SupabaseClient | null = null;
+let loading: Promise<SupabaseClient | null> | null = null;
 let checked = false;
 let configured = false;
 
@@ -44,11 +49,13 @@ export function isCloudConfigured(): boolean {
   return configured;
 }
 
-/** The shared client — null when the cloud is not configured. */
-export function supabase(): SupabaseClient | null {
+/** The shared client, assembled on first need — null when unconfigured. */
+export async function supabase(): Promise<SupabaseClient | null> {
   if (!isCloudConfigured()) return null;
-  if (!client) {
+  if (client) return client;
+  loading = loading ?? (async () => {
     const env = readEnv()!;
+    const { createClient } = await import("@supabase/supabase-js");
     client = createClient(env.url, env.key, {
       auth: {
         persistSession: true,
@@ -56,6 +63,7 @@ export function supabase(): SupabaseClient | null {
         detectSessionInUrl: true, // OAuth + recovery links land here
       },
     });
-  }
-  return client;
+    return client;
+  })();
+  return loading;
 }

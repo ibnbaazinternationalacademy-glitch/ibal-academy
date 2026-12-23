@@ -43,7 +43,7 @@ function humanAuthError(raw: string): string {
 /* ---- create an account ---------------------------------------- */
 
 export async function signUp(email: string, password: string): Promise<AuthResult> {
-  const db = supabase();
+  const db = await supabase();
   if (!db) return { ok: false, error: "cloud-not-configured", local: true };
   const { data, error } = await db.auth.signUp({
     email: email.trim(),
@@ -65,7 +65,7 @@ export async function signUp(email: string, password: string): Promise<AuthResul
 /* ---- sign in ---------------------------------------------------- */
 
 export async function signIn(email: string, password: string): Promise<AuthResult> {
-  const db = supabase();
+  const db = await supabase();
   if (!db) return { ok: false, error: "cloud-not-configured", local: true };
   const { error } = await db.auth.signInWithPassword({
     email: email.trim(),
@@ -78,7 +78,7 @@ export async function signIn(email: string, password: string): Promise<AuthResul
 /* ---- the way back in (password recovery) ------------------------ */
 
 export async function sendRecoveryLetter(email: string): Promise<AuthResult> {
-  const db = supabase();
+  const db = await supabase();
   if (!db) return { ok: false, error: "cloud-not-configured", local: true };
   const { error } = await db.auth.resetPasswordForEmail(email.trim(), {
     redirectTo:
@@ -93,7 +93,7 @@ export async function sendRecoveryLetter(email: string): Promise<AuthResult> {
 /* ---- continue with Google ---------------------------------------- */
 
 export async function signInWithGoogle(): Promise<AuthResult> {
-  const db = supabase();
+  const db = await supabase();
   if (!db) return { ok: false, error: "cloud-not-configured", local: true };
   const { error } = await db.auth.signInWithOAuth({
     provider: "google",
@@ -113,7 +113,7 @@ export async function signInWithGoogle(): Promise<AuthResult> {
 
 /** Sign out on this device; `everywhere` revokes all sessions. */
 export async function signOut(everywhere = false): Promise<AuthResult> {
-  const db = supabase();
+  const db = await supabase();
   if (!db) return { ok: false, error: "cloud-not-configured", local: true };
   const { error } = await db.auth.signOut({ scope: everywhere ? "global" : "local" });
   if (error) return { ok: false, error: humanAuthError(error.message) };
@@ -131,7 +131,7 @@ export type SessionIdentity = {
 };
 
 export async function currentIdentity(): Promise<SessionIdentity | null> {
-  const db = supabase();
+  const db = await supabase();
   if (!db) return null;
   const { data } = await db.auth.getSession();
   const u = data.session?.user;
@@ -148,8 +148,8 @@ export async function currentIdentity(): Promise<SessionIdentity | null> {
 
 /* ---- the session listener — the app re-lights around it ----------- */
 
-export function onAuthChange(cb: (identity: SessionIdentity | null) => void): () => void {
-  const db = supabase();
+export async function onAuthChange(cb: (identity: SessionIdentity | null) => void): Promise<() => void> {
+  const db = await supabase();
   if (!db) return () => {};
   const { data } = db.auth.onAuthStateChange((_event, session) => {
     const u = session?.user;

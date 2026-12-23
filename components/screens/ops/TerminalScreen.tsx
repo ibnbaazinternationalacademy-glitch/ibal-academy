@@ -88,7 +88,7 @@ export default function TerminalScreen() {
   /* ---- the real probes ------------------------------------------ */
 
   const dbPing = async (): Promise<void> => {
-    const db = supabase();
+    const db = await supabase();
     if (!db) {
       push({ kind: "warn", text: "cloud door not configured on this device — nothing to ping" });
       return;
@@ -108,7 +108,7 @@ export default function TerminalScreen() {
   };
 
   const dbProbe = async (): Promise<void> => {
-    const db = supabase();
+    const db = await supabase();
     if (!db) {
       push({ kind: "warn", text: "cloud door not configured — the probe needs the platform" });
       return;
