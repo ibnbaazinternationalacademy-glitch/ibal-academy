@@ -1,6 +1,12 @@
 skills/
 node_modules/
 .next/
+.next-prod/
 tsconfig.tsbuildinfo
 tool-results/
 qa-*.png
+
+# secrets never travel — env files stay on this machine
+.env*
+!.env.example
+.vercel

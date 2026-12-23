@@ -7,17 +7,18 @@ import {
 } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
-import { ASSIGNMENTS, PEOPLE, TEACHER_COURSES, TEACHER_QUESTIONS, greetingFor } from "@/lib/data";
+import { greetingFor } from "@/lib/data";
 import { PORTALS } from "@/lib/roles";
-import { Avatar, Chip } from "@/components/ui/controls";
-import { EmptyState, LightBar, LoadingRows, NoorHint, Ring, SectionTitle, StatNum } from "@/components/app/kit";
+import { Avatar } from "@/components/ui/controls";
+import { EmptyState, LoadingRows, NoorHint, SectionTitle, StatNum } from "@/components/app/kit";
 
 /* ============================================================
    THE TEACHER'S MORNING ROOM — the studio's own home.
    A teacher arrives with a different question: not "what do
-   I learn" but "who is waiting for me". Today's classes, the
-   grading desk, student questions, and the week's pulse —
-   arranged so the first screen answers it.
+   I learn" but "who is waiting for me". The room answers
+   with what is actually on the teacher's record — course
+   vessels created, words sent, work handed in — and holds a
+   quiet seat for everything that has not happened yet.
    ============================================================ */
 
 /* portal icons resolve by name from the role registry */
@@ -25,22 +26,8 @@ const PORTAL_ICONS: Record<string, React.ComponentType<{ size?: number; strokeWi
   Bookmark, Radio, Users, UsersRound, GraduationCap, Clock: Clock_, Play, MessagesSquare, Landmark, ShieldCheck,
 };
 
-const WEEK_ANALYTICS = {
-  watched: "6.4K hours",
-  watchedNote: "ACROSS 3 COURSES",
-  newStudents: 214,
-  completion: 78,
-  activeStudents: 286,
-  totalStudents: 301,
-};
-
-const RECENT_ANNOUNCEMENTS = [
-  { id: "an1", to: "ARABIC MORPHOLOGY — COHORT 7", text: "Tonight's halaqah moves to 20:00 — the Hall of Letters.", when: "SENT 2D AGO" },
-  { id: "an2", to: "ALL COURSES", text: "Assignment 2 closes Friday. Noor's checklist is attached.", when: "SENT 4D AGO" },
-];
-
 export default function TeacherHome() {
-  const { user, go, setNoorOpen, setSearchOpen, unreadNotifs, toast } = useIBAL();
+  const { user, go, setNoorOpen, setSearchOpen, unreadNotifs, toast, teacherCourses, announcements, streak, lessonDone } = useIBAL();
   const [loading, setLoading] = useState(true);
   const [now, setNow] = useState(new Date());
 
@@ -52,12 +39,6 @@ export default function TeacherHome() {
   const firstName = user?.name.split(" ")[0] ?? "friend";
   const greeting = greetingFor(now.getHours());
   const portalList = PORTALS[user?.role ?? "teacher"];
-
-  /* the teaching load — today's hours in front of students */
-  const liveHours = 3;
-  const loadPct = Math.min(100, Math.round((liveHours / 4) * 100));
-
-  const ungraded = ASSIGNMENTS.reduce((n, a) => n + (a.submitted - a.graded), 0);
 
   if (loading) {
     return (
@@ -117,13 +98,9 @@ export default function TeacherHome() {
           {greeting}, Ustadh {firstName}.
         </h1>
         <p className="mono mt-3 text-[0.62rem] tracking-[0.18em] text-[var(--l-40)]">
-          TEACHING STREAK · 8 WEEKS · {liveHours} HOURS IN FRONT OF STUDENTS TODAY
+          THE STUDIO IS YOURS · {teacherCourses.length} COURSE VESSEL{teacherCourses.length === 1 ? "" : "S"} · {streak.current > 0 ? `DAY ${streak.current} OF YOUR STREAK` : "YOUR STREAK BEGINS WITH TODAY"}
         </p>
       </div>
-      <Ring value={loadPct} size={84}>
-        <span className="serif italic text-[1.2rem] text-[var(--noor-deep)]">{liveHours}h</span>
-        <span className="mono mt-0.5 text-[0.48rem] tracking-[0.18em] text-[var(--l-20)]">TODAY</span>
-      </Ring>
     </div>
   );
 
@@ -132,7 +109,7 @@ export default function TeacherHome() {
       {[
         { id: "live/waiting", icon: Radio, label: "Host a session", note: "The room opens in one step" },
         { id: "classroom", icon: Megaphone, label: "Announce", note: "To a course or everyone" },
-        { id: "classroom", icon: ClipboardList, label: "Grading desk", note: `${ungraded} submissions waiting` },
+        { id: "classroom", icon: ClipboardList, label: "Grading desk", note: "The desk holds what is handed in" },
         { id: "learn", icon: PenSquare, label: "Create a lesson", note: "Draft with Noor beside you" },
       ].map((a, i) => (
         <motion.button
@@ -155,116 +132,70 @@ export default function TeacherHome() {
   const todayCard = (
     <section>
       <SectionTitle kicker="THE DAY'S TEACHING" title="Today's classes" action="All courses" onAction={() => go("classroom")} />
-      <div className="flex flex-col gap-2.5">
-        {TEACHER_COURSES.slice(0, 3).map((c) => (
-          <motion.button
-            key={c.id}
-            whileHover={{ y: -2 }}
-            transition={{ duration: DUR.swift, ease: EASE.glide }}
-            onClick={() => go("classroom")}
-            className="glass glass--veil grain flex w-full items-center gap-5 rounded-[var(--r-md)] p-5 text-left"
-          >
-            <span className="glass flex h-11 w-11 shrink-0 items-center justify-center rounded-full">
-              <GraduationCap size={16} strokeWidth={1.6} color="var(--noor)" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[0.94rem] font-medium text-[var(--l-100)]">{c.title}</span>
-              <span className="mono mt-1 block text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">
-                {c.students} STUDENTS · {c.progress}% THROUGH · {c.next.toUpperCase()}
+      {teacherCourses.length === 0 ? (
+        <div className="glass glass--veil rounded-[var(--r-md)] p-5">
+          <p className="text-[0.88rem] leading-[1.7] text-[var(--l-40)]">
+            No course vessels yet — compose your first in the Classroom, and your classes gather here each morning.
+          </p>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2.5">
+          {teacherCourses.slice(0, 3).map((c) => (
+            <motion.button
+              key={c.id}
+              whileHover={{ y: -2 }}
+              transition={{ duration: DUR.swift, ease: EASE.glide }}
+              onClick={() => go("classroom")}
+              className="glass glass--veil grain flex w-full items-center gap-5 rounded-[var(--r-md)] p-5 text-left"
+            >
+              <span className="glass flex h-11 w-11 shrink-0 items-center justify-center rounded-full">
+                <GraduationCap size={16} strokeWidth={1.6} color="var(--noor)" />
               </span>
-            </span>
-            <Chip tone="noor">{c.next.startsWith("Live") ? "TONIGHT" : "THIS WEEK"}</Chip>
-          </motion.button>
-        ))}
-      </div>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[0.94rem] font-medium text-[var(--l-100)]">{c.title}</span>
+                <span className="mono mt-1 block text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">
+                  YOUR VESSEL · {c.note.toUpperCase()}
+                </span>
+              </span>
+            </motion.button>
+          ))}
+        </div>
+      )}
     </section>
   );
 
   const gradingCard = (
     <section>
       <SectionTitle kicker="THE DESK IS SET" title="Assignments to grade" action="Open classroom" onAction={() => go("classroom")} />
-      {ungraded === 0 ? (
-        <EmptyState
-          icon={CheckCircle2}
-          title="The desk is clear"
-          hint="Every submission carries its feedback. Noor will hold the next one gently."
-        />
-      ) : (
-        <div className="flex flex-col gap-2.5">
-          {ASSIGNMENTS.map((a) => {
-            const pct = Math.round((a.graded / Math.max(1, a.submitted)) * 100);
-            return (
-              <motion.button
-                key={a.id}
-                whileHover={{ y: -2 }}
-                transition={{ duration: DUR.swift, ease: EASE.glide }}
-                onClick={() => go("classroom")}
-                className="glass grain w-full rounded-[var(--r-md)] p-5 text-left"
-              >
-                <div className="flex items-center justify-between gap-4">
-                  <p className="min-w-0 truncate text-[0.9rem] font-medium text-[var(--l-100)]">{a.title}</p>
-                  <span className="mono shrink-0 text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">DUE {a.due.toUpperCase()}</span>
-                </div>
-                <div className="mt-3.5 flex items-center justify-between gap-4">
-                  <div className="min-w-0 flex-1"><LightBar value={pct} /></div>
-                  <span className="mono shrink-0 text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">
-                    {a.graded}/{a.submitted} GRADED
-                  </span>
-                </div>
-                {a.submitted - a.graded > 0 && (
-                  <p className="mono mt-2.5 text-[0.54rem] tracking-[0.14em] text-[var(--noor-deep)]">
-                    {a.submitted - a.graded} WAITING FOR YOUR HAND
-                  </p>
-                )}
-              </motion.button>
-            );
-          })}
-        </div>
-      )}
+      <EmptyState
+        icon={ClipboardList}
+        title="The desk holds what is handed in"
+        hint="Submissions gather here as your cohorts hand work in — nothing is counted before it exists."
+      />
     </section>
   );
 
   const questionsCard = (
     <section>
       <SectionTitle kicker="ANSWER WITH PATIENCE" title="Student questions" />
-      <div className="flex flex-col gap-2.5">
-        {TEACHER_QUESTIONS.map((q) => (
-          <div key={q.id} className="glass glass--veil flex items-start gap-4 rounded-[var(--r-md)] p-5">
-            <Avatar initials={PEOPLE[q.who]?.initials ?? "?"} size={36} />
-            <div className="min-w-0 flex-1">
-              <p className="text-[0.88rem] leading-[1.65] text-[var(--l-80)]">{q.text}</p>
-              <button
-                onClick={() => go("messages")}
-                className="mono mt-2.5 text-[0.56rem] tracking-[0.16em] text-[var(--noor)] transition-colors hover:text-[var(--l-100)]"
-              >
-                REPLY IN MESSAGES →
-              </button>
-            </div>
-          </div>
-        ))}
+      <div className="glass glass--veil rounded-[var(--r-md)] p-5">
+        <p className="text-[0.88rem] leading-[1.7] text-[var(--l-40)]">
+          The floor opens with the room — questions gather here when students raise their hands.
+        </p>
       </div>
     </section>
   );
 
   const analyticsCard = (
     <section>
-      <SectionTitle kicker="THE WEEK'S PULSE" title="Teaching analytics" />
+      <SectionTitle kicker="THE WEEK'S PULSE" title="Teaching, on the record" />
       <div className="glass grain rounded-[var(--r-lg)] p-6">
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-          <StatNum n={WEEK_ANALYTICS.watched} l={WEEK_ANALYTICS.watchedNote} />
-          <StatNum n={`+${WEEK_ANALYTICS.newStudents}`} l="NEW STUDENTS" />
-          <StatNum n={`${WEEK_ANALYTICS.completion}%`} l="COMPLETION" />
+          <StatNum n={String(teacherCourses.length)} l="COURSE VESSELS" />
+          <StatNum n={String(announcements.length)} l="ANNOUNCEMENTS SENT" />
+          <StatNum n={String(Object.keys(lessonDone ?? {}).length)} l="LESSONS MARKED DONE" />
         </div>
-        <div className="hairline my-5" />
-        <div className="flex items-center justify-between gap-4">
-          <div className="min-w-0 flex-1">
-            <p className="mono mb-2 text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">ACTIVE OF {WEEK_ANALYTICS.totalStudents} STUDENTS</p>
-            <LightBar value={Math.round((WEEK_ANALYTICS.activeStudents / WEEK_ANALYTICS.totalStudents) * 100)} />
-          </div>
-          <span className="flex shrink-0 items-center gap-1.5 text-[0.78rem] text-[var(--noor)]">
-            <TrendingUp size={14} /> +12%
-          </span>
-        </div>
+        <p className="mono mt-5 text-[0.56rem] tracking-[0.14em] text-[var(--l-20)]">EVERY NUMBER HERE IS YOUR OWN RECORD — NOTHING IS PROJECTED</p>
       </div>
     </section>
   );
@@ -272,17 +203,25 @@ export default function TeacherHome() {
   const announceCard = (
     <section>
       <SectionTitle kicker="THE VOICE YOU CARRY" title="Recent announcements" action="Compose" onAction={() => go("classroom")} />
-      <div className="flex flex-col gap-2.5">
-        {RECENT_ANNOUNCEMENTS.map((a) => (
-          <div key={a.id} className="glass glass--veil rounded-[var(--r-md)] p-5">
-            <div className="flex items-center justify-between gap-3">
-              <p className="mono text-[0.54rem] tracking-[0.14em] text-[var(--noor-deep)]">{a.to}</p>
-              <p className="mono shrink-0 text-[0.5rem] tracking-[0.12em] text-[var(--l-20)]">{a.when}</p>
+      {announcements.length === 0 ? (
+        <div className="glass glass--veil rounded-[var(--r-md)] p-5">
+          <p className="text-[0.88rem] leading-[1.7] text-[var(--l-40)]">
+            Nothing has been spoken to your cohorts yet — compose the first in the Classroom.
+          </p>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2.5">
+          {announcements.slice(0, 3).map((a) => (
+            <div key={a.id} className="glass glass--veil rounded-[var(--r-md)] p-5">
+              <div className="flex items-center justify-between gap-3">
+                <p className="mono text-[0.54rem] tracking-[0.14em] text-[var(--noor-deep)]">{a.to.join(" · ")}</p>
+                <p className="mono shrink-0 text-[0.5rem] tracking-[0.12em] text-[var(--l-20)]">{new Date(a.at).toLocaleDateString("en", { day: "numeric", month: "short" }).toUpperCase()}</p>
+              </div>
+              <p className="mt-2 text-[0.86rem] leading-[1.65] text-[var(--l-60)]">{a.text}</p>
             </div>
-            <p className="mt-2 text-[0.86rem] leading-[1.65] text-[var(--l-60)]">{a.text}</p>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 
@@ -312,7 +251,7 @@ export default function TeacherHome() {
   const noorHintCard = (
     <section>
       <SectionTitle kicker="NOOR, QUIETLY" title="While you were away" />
-      <NoorHint text="Two students rewatched the form VII section four times each — the pattern may deserve a slower pass tonight." />
+      <NoorHint text="I keep your vessels, your words and your record — nothing more. Ask me to draft tonight's recap from what was actually taught." />
     </section>
   );
 
@@ -329,7 +268,7 @@ export default function TeacherHome() {
           <Avatar initials="ZM" size={40} />
           <div>
             <p className="text-[0.9rem] font-medium text-[var(--l-100)]">Zayd Mansour asked the circle</p>
-            <p className="mono mt-0.5 text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">12 REPLIES · TAGGED #MORPHOLOGY</p>
+            <p className="mono mt-0.5 text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">A QUESTION FROM THE CIRCLE · #MORPHOLOGY</p>
           </div>
         </div>
         <p className="mt-4 line-clamp-2 max-w-[62ch] text-[0.9rem] leading-[1.75] text-[var(--l-60)]">

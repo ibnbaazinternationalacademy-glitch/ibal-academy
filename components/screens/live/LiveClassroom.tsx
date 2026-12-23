@@ -3,19 +3,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  BarChart3, Camera, ChevronLeft, ChevronRight, FileText, Hand,
-  LayoutPanelLeft, Mic, MicOff, MonitorPlay, MonitorUp, Radio,
+  ArrowUp, BarChart3, Camera, CheckCircle2, ChevronLeft, ChevronRight, FileText, Hand,
+  LayoutPanelLeft, Mic, MicOff, MonitorPlay, MonitorUp, Pause, Play, Radio,
   Send, Shield, Sparkles, Users, VideoOff, X,
 } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
+import { play as playSound } from "@/lib/audio";
 import { can } from "@/lib/roles";
-import { PEOPLE, TEACHER_QUESTIONS } from "@/lib/data";
+import { PEOPLE } from "@/lib/data";
 import { Avatar } from "@/components/ui/controls";
 import type { ReactionKey } from "@/components/lumen/ReactionBar";
 import { chromeMotion, ImmersiveSheet, useImmersiveChrome } from "@/components/lumen/immersive/immersive";
-import { joinLive, startRecording, rememberRecording, type LiveHandle, type RoomState, type BusChat, type BusQA, type BusHand } from "@/lib/liveBus";
-import LiveQA, { type QAItem } from "@/components/lumen/live/LiveQA";
+import { joinLive, startRecording, rememberRecording, type LiveHandle, type RoomState, type BusChat, type BusQA, type BusHand, type RecSession } from "@/lib/liveBus";
 import LiveNotes, { type LiveNote } from "@/components/lumen/live/LiveNotes";
 import LiveNoor from "@/components/lumen/live/LiveNoor";
 import { LiveReactButton, ReactionLayer } from "@/components/lumen/live/LiveReactions";
@@ -89,7 +89,7 @@ export default function LiveClassroom() {
   const [busQA, setBusQA] = useState<BusQA[]>([]);
   const [busHands, setBusHands] = useState<BusHand[]>([]);
   const [pollVotes, setPollVotes] = useState<number[]>([0, 0, 0]);
-  const recRef = useRef<{ stop: () => Promise<{ key: string; dur: number; size: number } | null> } | null>(null);
+  const recRef = useRef<RecSession | null>(null);
   const [recording, setRecording] = useState(false);
   const peakRef = useRef(1);
   const chatCountRef = useRef(0);
@@ -139,15 +139,19 @@ export default function LiveClassroom() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /* the host's honest recorder — the session becomes a replay */
+  /* the host's honest recorder — the session becomes a replay.
+     Pause and resume rest the recorder without ending the session;
+     the thumbnail frame comes home with the recording. */
+  const [recPaused, setRecPaused] = useState(false);
   const toggleRecording = async () => {
     if (recording) {
       const taken = await recRef.current?.stop();
       recRef.current = null;
       setRecording(false);
+      setRecPaused(false);
       if (taken) {
         rememberRecording("main-hall", taken.key, { dur: taken.dur, title: "The open hall", at: Date.now() });
-        toast("Recording kept — the replay will carry it", "noor");
+        toast(taken.thumbKey ? "Recording kept — its thumbnail and replay are with the cohort" : "Recording kept — the replay will carry it", "noor");
       } else {
         toast("The recording came back empty", "ok");
       }
@@ -377,19 +381,34 @@ export default function LiveClassroom() {
   const qaBody = (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto" style={{ scrollbarWidth: "none" }}>
       {pollCard}
-      <LiveQA elapsedLabel={mmss} userName={user?.name} isTeacher={isHost} onToast={(t, tone) => toast(t, tone)} />
+      {/* the queue is the room's own: questions raised on the bus,
+          votes counted from real presence, no seeded voices */}
+      <RoomQA
+        questions={busQA}
+        myId={busRef.current?.id ?? ""}
+        elapsedLabel={mmss}
+        isHost={isHost}
+        onAsk={(text) => busRef.current?.ask(text)}
+        onVote={(qid) => busRef.current?.voteQA(qid)}
+        onAnswer={(qid) => busRef.current?.answerQA(qid, "Answered in the room — the replay keeps the full reply.")}
+        onToast={(t, tone) => toast(t, tone)}
+      />
     </div>
   );
 
   const notesBody = (
     <div className="flex min-h-0 flex-1 flex-col">
-      <LiveNotes elapsed={elapsed} height="flex-1" onToast={(t, tone) => toast(t, tone)} />
+      {/* the room's own notes — nothing is seeded; every line is written
+          by a real hand while the room meets */}
+      <LiveNotes notes={[]} elapsed={elapsed} height="flex-1" onToast={(t, tone) => toast(t, tone)} />
     </div>
   );
 
   const noorBody = (
     <div className="flex min-h-0 flex-1 flex-col">
-      <LiveNoor elapsed={elapsed} height="flex-1" onAsk={askNoor} />
+      {/* Noor's keypoints are emitted by the live room itself — none
+          are imagined on its behalf */}
+      <LiveNoor points={[]} elapsed={elapsed} height="flex-1" onAsk={askNoor} />
     </div>
   );
 
@@ -455,29 +474,63 @@ export default function LiveClassroom() {
     people: `THE ROOM · ${audience} GATHERED`,
   };
 
+  /* ---- the room's honest identity ------------------------------
+     The bus's state is the truth of who stands on the stage: the
+     host who opened the room, or the gathering this room keeps.
+     The featured session (Maryam's halaqah) is the room's own
+     history — shown only while the bus carries nothing yet. */
+  const stage = (() => {
+    const st = roomState;
+    if (st) {
+      const mine = st.hostId === "me";
+      const name = mine ? (user?.name ?? "The host") : st.host;
+      const initials = mine
+        ? (user?.initials ?? name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase())
+        : name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+      return {
+        name,
+        initials,
+        title: st.title,
+        sub: mine ? `HOSTING · ${st.title.toUpperCase()}` : "TEACHING · IN THE OPEN HALL",
+        pinned: st.pinned,
+      };
+    }
+    const t = PEOPLE["mk"];
+    return {
+      name: t.name,
+      initials: t.initials,
+      title: "Halaqah — Arabic Morphology",
+      sub: "TEACHING · THE SCALES OF THE VERB",
+      pinned: { who: "Maryam K.", text: "The scale everyone asks about — تَفَاعَلَ — is pinned to your notes at 14:02." } as { who: string; text: string },
+    };
+  })();
+
   /* ---- the canvas — the lecture is the screen ---------------- */
 
   const canvas = (
     <div
       className={`absolute inset-0 overflow-hidden ${deskLeft && !presenting ? "lg:left-[232px]" : "left-0"} ${deskRight && !presenting ? "lg:right-[324px]" : "right-0"}`}
-      style={{ transitionProperty: "left, right", transitionDuration: "420ms", transitionTimingFunction: "cubic-bezier(0.16,1,0.3,1)" }}
+      /* geometry repositions instantly — layout properties are never
+         animated on a container this large (the motion law) */
     >
       {/* the generative stage — same light as the laboratory */}
       <div aria-hidden className="absolute inset-0" style={{ background: "radial-gradient(52% 68% at 50% 26%, rgba(239,230,209,0.10), transparent 72%), radial-gradient(40% 50% at 82% 84%, rgba(183,169,216,0.08), transparent 70%), linear-gradient(180deg, var(--s-3), var(--s-void))" }} />
       <div aria-hidden className="grain absolute inset-0" />
       <div aria-hidden className="absolute left-[12%] top-[16%] h-[52%] w-[24%] rounded-t-full border border-[rgba(255,255,255,0.06)]" />
 
-      {/* the teacher, centre stage */}
+      {/* the teacher, centre stage — the bus's state is the truth:
+          whoever opened the room stands here, and the featured
+          gathering is the room's own kept history */}
       <div className="absolute left-1/2 top-[40%] -translate-x-1/2 -translate-y-1/2 text-center">
         <motion.span animate={{ opacity: [0.85, 1, 0.85] }} transition={{ duration: 3.4, repeat: Infinity, ease: "easeInOut" }} className="block">
           <span className="mx-auto flex h-[88px] w-[88px] items-center justify-center rounded-full text-[1.3rem] font-medium text-[var(--l-80)]"
             style={{ background: "linear-gradient(180deg, var(--s-4), var(--s-2))", boxShadow: "0 0 0 1px rgba(239,230,209,0.28), 0 0 60px -8px rgba(239,230,209,0.4)" }}
             aria-hidden>
-            MK
+            {stage.initials}
           </span>
         </motion.span>
-        <p className="serif mt-5 text-[1.35rem] text-[var(--l-100)]">Maryam Khalil</p>
-        <p className="mono mt-2 text-[0.54rem] tracking-[0.24em] text-[var(--l-40)]">TEACHING · THE SCALES OF THE VERB</p>
+        <p className="serif mt-5 text-[1.35rem] text-[var(--l-100)]">{stage.name}</p>
+        <p className="mono mt-2 text-[0.54rem] tracking-[0.24em] text-[var(--l-40)]">{stage.sub}</p>
         {share && <p className="mono mt-3 text-[0.56rem] tracking-[0.16em] text-[var(--warn)]">YOUR SCREEN IS SHARED WITH THE ROOM</p>}
       </div>
 
@@ -506,7 +559,7 @@ export default function LiveClassroom() {
 
   const titleBar = (
     <motion.div {...chromeMotion(chrome)} className="absolute left-4 top-[62px] z-10 flex min-w-0 items-center gap-3 lg:left-5 lg:top-[66px]">
-      <h1 className="serif max-w-[60vw] truncate text-[1.05rem] text-[var(--l-100)] lg:max-w-[34ch]">Halaqah — Arabic Morphology</h1>
+      <h1 className="serif max-w-[60vw] truncate text-[1.05rem] text-[var(--l-100)] lg:max-w-[34ch]">{stage.title}</h1>
     </motion.div>
   );
 
@@ -569,7 +622,7 @@ export default function LiveClassroom() {
 
       {/* ============ pinned — floats above the controls ========== */}
       <motion.div {...chromeMotion(chrome && !presenting, -8)} className="absolute inset-x-4 bottom-[126px] z-10 lg:inset-x-auto lg:bottom-[92px] lg:left-1/2 lg:-translate-x-1/2">
-        <PinnedMessage by="Maryam K." text="The scale everyone asks about — تَفَاعَلَ — is pinned to your notes at 14:02." />
+        {stage.pinned && <PinnedMessage by={stage.pinned.who} text={stage.pinned.text} />}
       </motion.div>
 
       {/* ============ MOBILE — the one pill, the sheets ============ */}
@@ -581,11 +634,12 @@ export default function LiveClassroom() {
             label={mic ? "Mute microphone" : "Unmute microphone"}
             icon={mic ? Mic : MicOff}
             active={mic}
-            onClick={() => { setMic((m) => !m); toast(mic ? "Your mic rests — the room still hears the teacher" : "Your mic is live", "ok"); poke(); }}
+            onClick={() => { const next = !mic; setMic(next); playSound(next ? "live.mic" : "live.mic.off"); toast(next ? "Your mic is live" : "Your mic rests — the room still hears the teacher", "ok"); poke(); }}
           />
           <PillButton label="Raise your hand" icon={Hand} active={hand} onClick={() => {
             const next = !hand;
             setHand(next);
+            playSound(next ? "live.hand" : "live.mic.off");
             if (next) busRef.current?.raiseHand("A question for the teacher");
             toast(next ? "Your hand is raised — the teacher sees" : "Hand lowered", "noor");
             poke();
@@ -595,6 +649,19 @@ export default function LiveClassroom() {
           <PillButton label="Participants" icon={Users} active={panel === "people"} onClick={() => openPanel("people")} />
           {isHost && <PillButton label="Host tools" icon={Shield} active={hostOpen} onClick={() => { setHostOpen(true); poke(); }} />}
           {isHost && <PillButton label={recording ? "Recording — every second kept" : "Record the session for the replay"} icon={Radio} active={recording} onClick={() => { toggleRecording(); poke(); }} />}
+          {isHost && recording && (
+            <PillButton
+              label={recPaused ? "Resume the recording" : "Rest the recording"}
+              icon={recPaused ? Play : Pause}
+              active={false}
+              onClick={() => {
+                if (!recRef.current) return;
+                if (recPaused) { recRef.current.resume(); setRecPaused(false); toast("The recording resumes — kept from here", "noor"); }
+                else { recRef.current.pause(); setRecPaused(true); toast("The recording rests — the session continues", "ok"); }
+                poke();
+              }}
+            />
+          )}
         </div>
       </motion.div>
 
@@ -735,13 +802,13 @@ export default function LiveClassroom() {
       {/* bottom — the floating desk */}
       <motion.div {...chromeMotion(chrome && !presenting, 12)} className="absolute bottom-5 left-1/2 z-30 hidden -translate-x-1/2 lg:block">
         <div className="glass glass--prism flex items-center gap-1 rounded-full px-2.5 py-2.5" style={{ boxShadow: "0 30px 60px -24px rgba(0,0,0,0.9), inset 0 0 0 1px rgba(255,255,255,0.1)" }}>
-          <DeskButton label={mic ? "Mute microphone" : "Unmute microphone"} active={mic} onClick={() => { setMic((m) => !m); poke(); }}>
+          <DeskButton label={mic ? "Mute microphone" : "Unmute microphone"} active={mic} onClick={() => { const next = !mic; setMic(next); playSound(next ? "live.mic" : "live.mic.off"); poke(); }}>
             {mic ? <Mic size={16} strokeWidth={1.7} /> : <MicOff size={16} strokeWidth={1.7} />}
           </DeskButton>
           <DeskButton label={cam ? "Camera rests" : "Camera on"} active={cam} onClick={() => { setCam((c) => !c); toast(cam ? "Camera rests — your seat stays" : "Camera on — the room can see you", "ok"); poke(); }}>
             {cam ? <Camera size={16} strokeWidth={1.7} /> : <VideoOff size={16} strokeWidth={1.7} />}
           </DeskButton>
-          <DeskButton label="Raise your hand" active={hand} onClick={() => { setHand((h) => !h); toast(hand ? "Hand lowered" : "Your hand is raised — the teacher sees", "noor"); poke(); }}>
+          <DeskButton label="Raise your hand" active={hand} onClick={() => { const next = !hand; setHand(next); playSound(next ? "live.hand" : "live.mic.off"); toast(next ? "Your hand is raised — the teacher sees" : "Hand lowered", "noor"); poke(); }}>
             <Hand size={16} strokeWidth={1.7} />
           </DeskButton>
           <DeskButton label={share ? "Stop sharing your screen" : "Share your screen"} active={share} onClick={() => { setShare((s) => !s); toast(share ? "Screen sharing ended" : "Your screen is shared with the room", "noor"); poke(); }}>
@@ -767,10 +834,24 @@ export default function LiveClassroom() {
               </DeskButton>
               <DeskButton label={recording ? "Recording — every second kept" : "Record the session for the replay"} active={recording} onClick={() => { toggleRecording(); poke(); }}>
                 <span className="relative flex items-center justify-center">
-                  {recording && <span className="absolute h-6 w-6 rounded-full anim-glow-pulse" style={{ background: "rgba(226,138,118,0.4)" }} />}
+                  {recording && !recPaused && <span className="absolute h-6 w-6 rounded-full anim-glow-pulse" style={{ background: "rgba(226,138,118,0.4)" }} />}
                   <Radio size={16} strokeWidth={1.7} className="relative" />
                 </span>
               </DeskButton>
+              {recording && (
+                <DeskButton
+                  label={recPaused ? "Resume the recording" : "Rest the recording"}
+                  active={recPaused}
+                  onClick={() => {
+                    if (!recRef.current) return;
+                    if (recPaused) { recRef.current.resume(); setRecPaused(false); toast("The recording resumes — kept from here", "noor"); }
+                    else { recRef.current.pause(); setRecPaused(true); toast("The recording rests — the session continues", "ok"); }
+                    poke();
+                  }}
+                >
+                  {recPaused ? <Play size={16} strokeWidth={1.7} /> : <Pause size={16} strokeWidth={1.7} />}
+                </DeskButton>
+              )}
             </>
           )}
           <span className="mx-1 h-6 w-px bg-[var(--l-06)]" aria-hidden />
@@ -894,5 +975,142 @@ function DeskButton({
     >
       {children}
     </button>
+  );
+}
+
+/* ---- the room's question queue — real hands, raised on the bus.
+   Every question arrived from a person actually in the room; the
+   vote count is the number of real presence ids behind it; the
+   host settles them in order of need. When the room is quiet,
+   the queue says so instead of inventing voices. ---- */
+
+function RoomQA({
+  questions, myId, elapsedLabel, isHost, onAsk, onVote, onAnswer, onToast,
+}: {
+  questions: BusQA[];
+  myId: string;
+  elapsedLabel?: string;
+  isHost: boolean;
+  onAsk: (text: string) => void;
+  onVote: (id: string) => void;
+  onAnswer: (id: string) => void;
+  onToast?: (text: string, tone?: "ok" | "noor" | "live") => void;
+}) {
+  const [draft, setDraft] = useState("");
+  const [focus, setFocus] = useState(false);
+
+  const open = useMemo(
+    () => questions.filter((q) => !q.answer).sort((a, b) => b.votes.length - a.votes.length),
+    [questions]
+  );
+  const settled = useMemo(() => questions.filter((q) => q.answer), [questions]);
+
+  const submit = () => {
+    const t = draft.trim();
+    if (!t) return;
+    onAsk(t);
+    setDraft("");
+    onToast?.("Your question joined the queue", "noor");
+  };
+
+  return (
+    <div className="flex min-h-0 flex-col">
+      {/* composer */}
+      <div
+        className="rounded-[var(--r-md)] px-4 pt-3.5 pb-3 transition-all duration-300"
+        style={{ boxShadow: focus ? "inset 0 0 0 1px rgba(239,230,209,0.35), 0 0 26px -10px rgba(239,230,209,0.25)" : "inset 0 0 0 1px var(--l-06)" }}
+      >
+        <div className="flex items-center gap-2.5">
+          <input
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onFocus={() => setFocus(true)}
+            onBlur={() => setFocus(false)}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) submit(); }}
+            placeholder="Ask the room…"
+            aria-label="Ask a question"
+            className="min-w-0 flex-1 bg-transparent text-[0.92rem] text-[var(--l-100)] outline-none placeholder:text-[var(--l-20)]"
+          />
+          <button
+            onClick={submit}
+            disabled={!draft.trim()}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-all disabled:opacity-30"
+            style={{ background: draft.trim() ? "var(--noor)" : "transparent" }}
+            aria-label="Send question"
+          >
+            <Send size={14} color={draft.trim() ? "var(--s-2)" : "var(--l-20)"} />
+          </button>
+        </div>
+        {elapsedLabel && <p className="mono mt-2 text-[0.52rem] tracking-[0.14em] text-[var(--l-20)]">STAMPED {elapsedLabel}</p>}
+      </div>
+
+      {/* queue — ordered by need, counted from real presence */}
+      <div className="mt-4 flex flex-col gap-2.5">
+        <span className="kicker !text-[0.56rem]">THE QUEUE · BY NEED, NOT NOISE</span>
+        <AnimatePresence initial={false}>
+          {open.map((q) => {
+            const mine = !!myId && q.votes.includes(myId);
+            return (
+              <motion.div
+                key={q.id}
+                layout
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.98, transition: { duration: 0.2 } }}
+                transition={{ duration: DUR.glide, ease: EASE.rise }}
+                className="flex items-start gap-3 rounded-[var(--r-md)] px-4 py-3.5"
+                style={{ boxShadow: "inset 0 0 0 1px var(--l-06)", background: mine ? "rgba(239,230,209,0.04)" : undefined }}
+              >
+                <button
+                  onClick={() => onVote(q.id)}
+                  aria-label={mine ? "Remove your vote" : "I need this answered too"}
+                  aria-pressed={mine}
+                  className="flex w-10 shrink-0 flex-col items-center gap-0.5 rounded-[var(--r-sm)] py-1.5 transition-all active:scale-90"
+                  style={{ background: mine ? "rgba(239,230,209,0.10)" : "rgba(255,255,255,0.03)", boxShadow: mine ? "inset 0 0 0 1px rgba(239,230,209,0.3)" : "inset 0 0 0 1px rgba(255,255,255,0.05)" }}
+                >
+                  <motion.span animate={mine ? { y: [-3, 0] } : { y: 0 }} transition={{ duration: 0.3, ease: EASE.rise }}>
+                    <ArrowUp size={13} color={mine ? "var(--noor)" : "var(--l-40)"} />
+                  </motion.span>
+                  <span className="mono text-[0.6rem]" style={{ color: mine ? "var(--noor)" : "var(--l-40)" }}>{q.votes.length}</span>
+                </button>
+                <div className="min-w-0 flex-1">
+                  <p className="mono text-[0.52rem] tracking-[0.14em] text-[var(--l-20)]">{q.name.toUpperCase()}</p>
+                  <p className="mt-1.5 text-[0.86rem] leading-[1.65] text-[var(--l-80)]">{q.text}</p>
+                  {isHost && (
+                    <button
+                      onClick={() => onAnswer(q.id)}
+                      className="mono mt-2.5 flex min-h-[30px] items-center gap-1.5 text-[0.54rem] tracking-[0.16em] text-[var(--ok)] transition-opacity hover:opacity-80"
+                    >
+                      <CheckCircle2 size={12} /> MARK ANSWERED
+                    </button>
+                  )}
+                </div>
+              </motion.div>
+            );
+          })}
+        </AnimatePresence>
+        {open.length === 0 && (
+          <p className="py-6 text-center text-[0.84rem] leading-[1.7] text-[var(--l-40)]">
+            Questions gather here as the room raises them.
+          </p>
+        )}
+      </div>
+
+      {/* settled — the host's answers, kept */}
+      {settled.length > 0 && (
+        <div className="mt-5 flex flex-col gap-2.5">
+          <span className="kicker !text-[0.56rem]">SETTLED</span>
+          {settled.map((q) => (
+            <div key={q.id} className="rounded-[var(--r-md)] px-4 py-3.5" style={{ boxShadow: "inset 0 0 0 1px var(--l-03)", opacity: 0.75 }}>
+              <p className="text-[0.82rem] leading-[1.6] text-[var(--l-40)] line-through decoration-[rgba(255,255,255,0.15)]">{q.text}</p>
+              <p className="mt-2 text-[0.8rem] leading-[1.6] text-[var(--l-60)]">
+                <span className="mono text-[0.52rem] tracking-[0.14em] text-[var(--noor-deep)]">{(q.answeredBy ?? "The host").toUpperCase()} · </span>
+                {q.answer}
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

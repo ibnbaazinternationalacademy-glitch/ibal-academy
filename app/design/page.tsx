@@ -30,6 +30,7 @@ export const metadata: Metadata = {
   title: "IBAL Design Language — Lumen v1.0",
   description:
     "The official design language of IBAL. Light is the material, dark is the canvas, motion is the breath.",
+  robots: { index: false, follow: false },
 };
 
 export default function DesignPage() {

@@ -1,37 +1,48 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { BadgeCheck, Hash, Plus, Quote, TrendingUp, Users, X } from "lucide-react";
+import { BadgeCheck, Hash, Image as ImageIcon, Plus, Quote, Sparkles, Users, X } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { usePullToRefresh } from "@/components/app/gestures";
+import { pickFiles, compressImage, putMedia } from "@/lib/media";
 import { Avatar, Chip } from "@/components/ui/controls";
 import { EmptyState, Sheet } from "@/components/app/kit";
-import { HASHTAGS, LIVE, PEOPLE, POSTS, STORIES, type Post } from "@/lib/data";
+import { LIVE, PEOPLE, POSTS, TAGS, type Post } from "@/lib/data";
 import PostCard from "./PostCard";
 
 /* ============================================================
    CIRCLE — the social experience of IBAL.
    Three currents of the same water: For You, Following, Discover.
-   Stories wear rings of light; posting happens in a sheet.
+   The feed is seeded voices plus your own; posting happens in a
+   sheet. Every count on this screen is real or absent.
    ============================================================ */
 
 const TAB_ITEMS = ["For you", "Following", "Discover"];
 
 export default function SocialScreen() {
-  const { go, user, follows, toggleFollow, addPost, toast } = useIBAL();
+  const { go, user, follows, toggleFollow, addPost, myPosts, toast } = useIBAL();
   const { indicator: pullHint } = usePullToRefresh(async () => {
     await new Promise((r) => setTimeout(r, 900));
     toast("The circle renewed — new words have settled at the top", "noor");
   });
   const [tab, setTab] = useState("For you");
   const [composerOpen, setComposerOpen] = useState(false);
-  const [mine, setMine] = useState<Post[]>([]);
   const [tagFilter, setTagFilter] = useState<string | null>(null);
 
-  const posts = [...mine, ...POSTS];
-  void addPost;
+  /* the shell's create sheet can raise this composer directly */
+  useEffect(() => {
+    const onCreate = (e: Event) => {
+      const kind = (e as CustomEvent).detail?.kind;
+      if (kind === "post") setComposerOpen(true);
+    };
+    window.addEventListener("ibal:create", onCreate);
+    return () => window.removeEventListener("ibal:create", onCreate);
+  }, []);
+
+  /* the feed: the circle's seeded voices, with yours kept on top */
+  const posts = [...myPosts, ...POSTS];
   const followingPosts = posts.filter((p) => follows[p.author]);
   const feed = tagFilter
     ? posts.filter((p) => (p.tag ?? "").toLowerCase() === tagFilter.toLowerCase())
@@ -40,7 +51,7 @@ export default function SocialScreen() {
     ? followingPosts.filter((p) => (p.tag ?? "").toLowerCase() === tagFilter.toLowerCase())
     : followingPosts;
   const suggestions = Object.values(PEOPLE).filter((p) => p.verified).slice(0, 4);
-  const trending = POSTS[1];
+  const spotlight = POSTS[1];
 
   const openTag = (tag: string) => {
     setTagFilter(tag.replace("#", ""));
@@ -81,27 +92,6 @@ export default function SocialScreen() {
         </motion.div>
       )}
 
-      {/* stories — rings of light */}
-      <div className="flex gap-5 overflow-x-auto pb-1" style={{ scrollbarWidth: "none" }}>
-        {STORIES.map((s, i) => (
-          <motion.button
-            key={s.id}
-            initial={{ opacity: 0, scale: 0.85 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ delay: i * 0.04, duration: DUR.glide, ease: EASE.rise }}
-            onClick={() => go("social/reels")}
-            className="flex shrink-0 flex-col items-center gap-2.5"
-          >
-            <span className="relative flex h-[62px] w-[62px] items-center justify-center rounded-full p-[2.5px]" style={{ background: "conic-gradient(from 200deg, rgba(239,230,209,0.85), rgba(183,169,216,0.35), rgba(255,255,255,0.12), rgba(239,230,209,0.85))" }}>
-              <span className="flex h-full w-full items-center justify-center rounded-full bg-[var(--s-abyss)] p-[3px]">
-                <Avatar initials={PEOPLE[s.author].initials} size={46} />
-              </span>
-            </span>
-            <span className="mono line-clamp-2 max-w-[68px] text-center text-[0.5rem] leading-[1.5] tracking-[0.1em] text-[var(--l-40)]">{s.label.toUpperCase()}</span>
-          </motion.button>
-        ))}
-      </div>
-
       {/* feed / discover */}
       <AnimatePresence mode="wait">
         {tab !== "Discover" ? (
@@ -135,14 +125,15 @@ export default function SocialScreen() {
             <section>
               <span className="kicker">MOVING THROUGH IBAL</span>
               <div className="mt-4 flex flex-wrap gap-2.5">
-                {HASHTAGS.map((h) => (
+                {/* topics — a chip is a door, not a scoreboard; the
+                    writing under each tag is the only count that matters */}
+                {TAGS.map((t) => (
                   <button
-                    key={h.tag}
-                    onClick={() => openTag(h.tag)}
-                    className={`glass glass--veil flex min-h-[44px] items-center gap-2.5 rounded-full px-4.5 text-[0.82rem] transition-all duration-300 hover:bg-[rgba(255,255,255,0.07)] active:scale-[0.98] ${tagFilter === h.tag.replace("#", "") ? "text-[var(--noor)] glow-warm" : "text-[var(--l-80)]"}`}
+                    key={t}
+                    onClick={() => openTag(t)}
+                    className={`glass glass--veil flex min-h-[44px] items-center gap-2.5 rounded-full px-4.5 text-[0.82rem] transition-all duration-300 hover:bg-[rgba(255,255,255,0.07)] active:scale-[0.98] ${tagFilter === t.replace("#", "") ? "text-[var(--noor)] glow-warm" : "text-[var(--l-80)]"}`}
                   >
-                    <span>{h.tag}</span>
-                    <span className="mono text-[0.56rem] text-[var(--l-40)]">{h.posts}</span>
+                    <span>{t}</span>
                   </button>
                 ))}
               </div>
@@ -158,7 +149,7 @@ export default function SocialScreen() {
                       <p className="flex items-center gap-2 text-[0.9rem] font-medium text-[var(--l-100)]">
                         {p.name} {p.verified && <BadgeCheck size={13} color="var(--noor)" />}
                       </p>
-                      <p className="mono mt-1 truncate text-[0.58rem] tracking-[0.14em] text-[var(--l-20)]">{p.title.toUpperCase()} · {p.students} STUDENTS</p>
+                      <p className="mono mt-1 truncate text-[0.58rem] tracking-[0.14em] text-[var(--l-20)]">{p.title.toUpperCase()}</p>
                     </div>
                     <button
                       onClick={() => toggleFollow(p.id, p.name)}
@@ -171,14 +162,14 @@ export default function SocialScreen() {
                 ))}
               </div>
             </section>
-            {/* trending post */}
+            {/* a voice from the circle — presented, not ranked */}
             <section>
               <div className="flex items-center gap-2.5">
-                <TrendingUp size={13} color="var(--noor)" />
-                <span className="kicker">RISEN OVERNIGHT</span>
+                <Sparkles size={13} color="var(--noor)" />
+                <span className="kicker">A WORD FROM THE CIRCLE</span>
               </div>
               <div className="mt-4">
-                <PostCard post={trending} onProfile={(id) => go(`social/profile/${id}`)} />
+                <PostCard post={spotlight} onProfile={(id) => go(`social/profile/${id}`)} />
               </div>
             </section>
           </motion.div>
@@ -188,14 +179,16 @@ export default function SocialScreen() {
 
       {/* ---- the room's pulse — desktop rail ---- */}
       <aside className="hidden flex-col gap-9 pt-4 lg:flex">
-        {LIVE.filter((l) => l.status === "live").map((l) => (
+        {/* the room's pulse is honest: a gathering is seated, never
+            pretended open — the ember burns only when a host opens it */}
+        {LIVE.filter((l) => l.status === "soon").map((l) => (
           <button key={l.id} onClick={() => go("live/waiting")} className="glass grain rounded-[var(--r-md)] p-5 text-left transition-colors hover:bg-[rgba(255,255,255,0.05)]">
-            <span className="mono flex items-center gap-2 text-[0.54rem] tracking-[0.18em] text-[var(--live)]">
+            <span className="mono flex items-center gap-2 text-[0.54rem] tracking-[0.18em]" style={{ color: "var(--live)" }}>
               <span className="h-1.5 w-1.5 rounded-full" style={{ background: "var(--live)", boxShadow: "0 0 10px rgba(226,138,118,0.8)" }} />
-              LIVE NOW
+              IN THE ROOM SOON
             </span>
             <p className="serif mt-2.5 text-[1.05rem] leading-snug text-[var(--l-100)]">{l.title}</p>
-            <p className="mono mt-1.5 text-[0.54rem] tracking-[0.14em] text-[var(--l-20)]">{PEOPLE[l.teacher]?.name?.toUpperCase()} · {l.registered.toUpperCase()}</p>
+            <p className="mono mt-1.5 text-[0.54rem] tracking-[0.14em] text-[var(--l-20)]">{PEOPLE[l.teacher]?.name?.toUpperCase()} · {l.when.toUpperCase()} · {l.room.toUpperCase()}</p>
           </button>
         ))}
         <section>
@@ -223,9 +216,9 @@ export default function SocialScreen() {
         <section>
           <span className="kicker">MOVING THROUGH IBAL</span>
           <div className="mt-3.5 flex flex-wrap gap-2">
-            {HASHTAGS.slice(0, 6).map((h) => (
-              <button key={h.tag} onClick={() => openTag(h.tag)} className="mono rounded-full px-3.5 py-2 text-[0.58rem] tracking-[0.12em] text-[var(--l-40)] transition-colors hover:text-[var(--noor)]" style={{ boxShadow: "inset 0 0 0 1px var(--l-10)" }}>
-                {h.tag} <span className="text-[var(--l-20)]">{h.posts}</span>
+            {TAGS.slice(0, 6).map((t) => (
+              <button key={t} onClick={() => openTag(t)} className="mono rounded-full px-3.5 py-2 text-[0.58rem] tracking-[0.12em] text-[var(--l-40)] transition-colors hover:text-[var(--noor)]" style={{ boxShadow: "inset 0 0 0 1px var(--l-10)" }}>
+                {t}
               </button>
             ))}
           </div>
@@ -236,7 +229,7 @@ export default function SocialScreen() {
     <ComposerSheet
         open={composerOpen}
         onClose={() => setComposerOpen(false)}
-        onSubmit={(p) => { addPost(p); setMine((m) => [p, ...m]); }}
+        onSubmit={(p) => addPost(p)}
       />
     </>
   );
@@ -286,33 +279,39 @@ const VERSE_ATTACHMENTS = [
 const READ_COMFORT = 600;
 
 function ComposerSheet({ open, onClose, onSubmit }: { open: boolean; onClose: () => void; onSubmit: (p: Post) => void }) {
-  const { user, toast, setNoorOpen } = useIBAL();
+  const { user, toast } = useIBAL();
   const [text, setText] = useState("");
-  const [drafting, setDrafting] = useState(false);
   const [audience, setAudience] = useState<(typeof AUDIENCES)[number]>("The Circle");
   const [verseAttached, setVerseAttached] = useState(false);
   const verse = VERSE_ATTACHMENTS[0];
+  /* a real photograph — picked, compressed, kept in the vault; the
+     post carries what was actually attached, or nothing */
+  const [photo, setPhoto] = useState<{ vaultKey: string; previewURL: string; name: string; w?: number; h?: number } | null>(null);
+  const [keeping, setKeeping] = useState(false);
 
-  /* Noor drafts, you keep the voice: an empty field receives a
-     reflection drawn from what you study; a written thought is
-     only tidied, never rewritten. */
-  const draftWithNoor = () => {
-    setDrafting(true);
-    setTimeout(() => {
-      setDrafting(false);
-      setText((s) => {
-        if (s.trim()) {
-          const tidied = s.replace(/\s+/g, " ").replace(/^\s*([a-z])/, (m, c) => m.toUpperCase().replace(c, c.toUpperCase()));
-          return /[.!?]$/.test(tidied) ? tidied : tidied + ".";
-        }
-        const seed = [
-          "Three lines tonight, and the third finally opened. I have read this sūrah for years — tonight it read me back.",
-          "A quiet lesson on the letters of {pattern}. What looked like repetition was architecture.",
-          "Between Maghrib and Isha I sat with one āyah and a notebook. One āyah was enough.",
-        ][Math.floor(Math.random() * 3)];
-        return seed.replace("{pattern}", user?.interests?.[0]?.toLowerCase() ?? "the lesson");
-      });
-    }, 1100);
+  /* tidy the wording — a real, stated act: whitespace and capitals.
+     Noor does not write your words; you do. */
+  const tidy = () =>
+    setText((s) => {
+      const t = s.replace(/\s+/g, " ").trim();
+      if (!t) return s;
+      const capped = t.charAt(0).toUpperCase() + t.slice(1);
+      return /[.!?؟]$/.test(capped) ? capped : capped + ".";
+    });
+
+  const attachPhoto = async () => {
+    const picked = await pickFiles({ accept: "image/*", multiple: false });
+    if (!picked.length) return;
+    const f = picked[0];
+    setKeeping(true);
+    const packed = await compressImage(f.file);
+    const put = await putMedia(packed.blob, { name: f.file.name, mime: packed.blob.type, w: packed.w, h: packed.h });
+    setKeeping(false);
+    if (!put) {
+      toast("The photo could not be kept on this device — the post was not sent half-kept", "ok");
+      return;
+    }
+    setPhoto({ vaultKey: put.key, previewURL: f.previewURL, name: f.file.name, w: packed.w, h: packed.h });
   };
 
   const post = () => {
@@ -320,18 +319,20 @@ function ComposerSheet({ open, onClose, onSubmit }: { open: boolean; onClose: ()
     const body = text.trim();
     setText("");
     setVerseAttached(false);
+    const takenPhoto = photo;
+    setPhoto(null);
     onClose();
     onSubmit({
       id: `me-${Date.now()}`,
       author: "me",
-      time: "NOW",
+      day: "Just now",
       body,
-      likes: 0,
-      comments: 0,
       tag: (body.match(/#(\w+)/)?.[1] ?? "").toLowerCase() || undefined,
-      ...(verseAttached
-        ? { media: { kind: "verse" as const, seed: `me-${Date.now()}`, label: verse.label, ar: verse.ar } }
-        : {}),
+      ...(takenPhoto
+        ? { media: { kind: "photo" as const, seed: takenPhoto.vaultKey, vaultKey: takenPhoto.vaultKey, label: takenPhoto.name } }
+        : verseAttached
+          ? { media: { kind: "verse" as const, seed: `me-${Date.now()}`, label: verse.label, ar: verse.ar } }
+          : {}),
     });
     toast(`Posted to ${audience.toLowerCase() === "my study group" ? "your study group" : audience.toLowerCase()}`, "noor");
   };
@@ -418,14 +419,36 @@ function ComposerSheet({ open, onClose, onSubmit }: { open: boolean; onClose: ()
         ))}
       </div>
 
-      <div className="mt-5 flex items-center gap-3.5 rounded-[var(--r-md)] px-4.5 py-3.5" style={{ background: "linear-gradient(180deg, rgba(239,230,209,0.05), transparent)", boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.16)" }}>
-        <Chip tone="noor">NOOR</Chip>
+      {/* the photo — kept whole, shown before it is sent */}
+      {photo && (
+        <div className="relative mt-3 overflow-hidden rounded-[var(--r-md)]" style={{ boxShadow: "inset 0 0 0 1px var(--l-10)" }}>
+          <img src={photo.previewURL} alt={photo.name} className="max-h-56 w-full object-cover" />
+          <button
+            onClick={() => setPhoto(null)}
+            aria-label="Remove the photo"
+            className="glass absolute right-2.5 top-2.5 flex h-9 w-9 items-center justify-center rounded-full text-[var(--l-80)]"
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
+
+      <div className="mt-5 flex flex-wrap items-center gap-2.5">
         <button
-          onClick={draftWithNoor}
-          className="min-h-[44px] flex-1 text-left text-[0.82rem] text-[var(--l-60)] transition-colors hover:text-[var(--l-100)]"
+          onClick={attachPhoto}
+          disabled={keeping}
+          className={`glass glass--veil flex min-h-[40px] items-center gap-2.5 rounded-full px-4 text-[0.76rem] transition-all duration-300 ${photo ? "text-[var(--noor)] glow-warm" : "text-[var(--l-60)]"}`}
         >
-          {drafting ? <span className="shimmer-text">Gathering your thought…</span> : "Draft with Noor — I tidy, you keep the voice"}
+          <ImageIcon size={13} color={photo ? "var(--noor)" : "var(--l-60)"} /> {keeping ? "Keeping the photo…" : photo ? "Photo attached" : "Attach a photo"}
         </button>
+        {text.trim() && (
+          <button
+            onClick={tidy}
+            className="glass glass--veil mono flex min-h-[40px] items-center rounded-full px-4 text-[0.6rem] tracking-[0.12em] text-[var(--l-60)] transition-all duration-300 hover:text-[var(--l-100)]"
+          >
+            TIDY THE WORDING — SPACES & CAPITALS
+          </button>
+        )}
       </div>
       <button
         onClick={post}

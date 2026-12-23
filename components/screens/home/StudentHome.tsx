@@ -27,7 +27,7 @@ const PORTAL_ICONS: Record<string, React.ComponentType<{ size?: number; strokeWi
 };
 
 export default function StudentHome() {
-  const { user, go, enrolled, setNoorOpen, setSearchOpen, unreadNotifs, streak, lessonDone } = useIBAL();
+  const { user, go, enrolled, setNoorOpen, setSearchOpen, unreadNotifs, streak, lessonDone, activityDays } = useIBAL();
   const [loading, setLoading] = useState(true);
   const [now, setNow] = useState(new Date());
 
@@ -38,13 +38,19 @@ export default function StudentHome() {
 
   const hours = now.getHours();
   const greeting = greetingFor(hours);
-  const firstName = user?.name.split(" ")[0] ?? "friend";
-  const course = COURSES.find((c) => c.enrolled && c.progress) ?? COURSES[0];
-  const lesson = MULK_LESSONS.find((l) => l.state === "current") ?? MULK_LESSONS[0];
-  /* the honest numbers — the streak the hand earned, the minutes truly given */
+  const firstName = user?.name && user.name !== "Guest" ? user.name.split(" ")[0] : "friend";
+  /* the account's real enrollment decides what "continue" means —
+     a fresh account is enrolled in nothing, and the card says so */
+  const enrolledCourse = COURSES.find((c) => enrolled[c.id]) ?? null;
+  const course = enrolledCourse ?? COURSES[0];
+  const courseLessons = course.id === "mulk" ? MULK_LESSONS : MULK_LESSONS.map((l, i) => ({ ...l, id: `${course.id}-l${l.n}` }));
+  const doneInCourse = courseLessons.filter((l) => lessonDone[l.id]).length;
+  const lesson = courseLessons.find((l) => !lessonDone[l.id]) ?? courseLessons[0];
+  const coursePct = enrolledCourse ? Math.round((doneInCourse / courseLessons.length) * 100) : 0;
+  /* the honest numbers — the streak the hand earned, the minutes truly given today */
   const streakDays = streak.current;
-  const lessonsDoneCount = Object.values(lessonDone).filter(Boolean).length;
-  const minutesDone = Math.min(lessonsDoneCount * 8, user?.goalMinutes ?? 30);
+  const todayKey = now.toISOString().slice(0, 10);
+  const minutesDone = Math.min(activityDays[todayKey] ?? 0, user?.goalMinutes ?? 30);
   const goalPct = Math.round((minutesDone / (user?.goalMinutes ?? 30)) * 100);
 
   /* the day's goal met is a moment worth one breath of light —
@@ -61,15 +67,17 @@ export default function StudentHome() {
           id: "daily-goal",
           eyebrow: "THE STREAK CONTINUES",
           title: "Another day of light kept",
-          sub: "Twelve nights and counting — the chain holds because today was kept too.",
-          stat: "12",
+          sub: "The chain holds because today was kept too.",
+          stat: String(Math.max(streakDays, 1)),
           statLabel: "NIGHTS IN A ROW",
         },
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [goalPct]);
-  const liveNow = LIVE.find((l) => l.status === "live");
+  /* the next gathering is honest scheduling — a room is open only
+     when a real host has opened it (Live, from the desk) */
+  const nextGathering = LIVE[0];
   const highlight = POSTS[0];
   const portalList = PORTALS[user?.role ?? "student"];
 
@@ -103,7 +111,6 @@ export default function StudentHome() {
           className="relative flex h-10 w-10 items-center justify-center rounded-full transition-colors hover:bg-[rgba(255,255,255,0.06)] active:scale-95"
         >
           <MessagesSquare size={18} strokeWidth={1.6} color="var(--l-60)" />
-          <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full" style={{ background: "var(--noor)", boxShadow: "0 0 8px 1px rgba(239,230,209,0.8)" }} />
         </button>
         <button
           onClick={() => window.dispatchEvent(new CustomEvent("ibal:notifs"))}
@@ -149,16 +156,16 @@ export default function StudentHome() {
       <motion.button
         whileHover={{ y: -3 }}
         transition={{ duration: DUR.swift, ease: EASE.glide }}
-        onClick={() => go(`learn/lesson/${course.id}`)}
+        onClick={() => go(enrolledCourse ? `learn/lesson/${course.id}` : `learn/course/${course.id}`)}
         className="glass grain group relative block w-full overflow-hidden rounded-[var(--r-lg)] p-6 text-left md:p-7"
       >
         <div className="flex flex-wrap items-center justify-between gap-4">
           <Chip tone="noor">{course.category.toUpperCase()} · LESSON {lesson.n}</Chip>
-          <span className="mono text-[0.6rem] tracking-[0.16em] text-[var(--l-20)]">{course.progress}% · {lesson.min} MIN</span>
+          <span className="mono text-[0.6rem] tracking-[0.16em] text-[var(--l-20)]">{enrolledCourse ? `${coursePct}% · ` : ""}{lesson.min} MIN</span>
         </div>
         <h3 className="serif mt-4 max-w-[26em] text-[1.55rem] leading-[1.2] text-[var(--l-100)]">{lesson.title}</h3>
         <p className="mono mt-1.5 text-[0.62rem] tracking-[0.16em] text-[var(--l-40)]">{course.title.toUpperCase()}</p>
-        <div className="mt-5"><LightBar value={course.progress ?? 0} /></div>
+        {enrolledCourse && <div className="mt-5"><LightBar value={coursePct} /></div>}
         <div className="mt-5 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Avatar initials={PEOPLE[course.teacher]?.initials ?? "IB"} size={36} />
@@ -175,9 +182,9 @@ export default function StudentHome() {
     </section>
   );
 
-  const liveNowCard = liveNow ? (
+  const liveNowCard = (
     <section>
-      <SectionTitle kicker="THE ROOM IS OPEN" title="Live now" action="All sessions" onAction={() => go("live")} />
+      <SectionTitle kicker="THE NEXT GATHERING" title="The house's schedule" action="All sessions" onAction={() => go("live")} />
       <motion.button
         whileHover={{ y: -3 }}
         transition={{ duration: DUR.swift, ease: EASE.glide }}
@@ -185,24 +192,28 @@ export default function StudentHome() {
         className="glass glass--veil grain flex min-h-[72px] w-full items-center gap-5 rounded-[var(--r-lg)] p-5.5 text-left"
       >
         <span className="relative flex h-2.5 w-2.5 shrink-0">
-          <span className="absolute inline-flex h-full w-full rounded-full opacity-60" style={{ background: "var(--live)", animation: "pulse-ring 1.6s ease-out infinite" }} />
-          <span className="relative inline-flex h-2.5 w-2.5 rounded-full" style={{ background: "var(--live)", boxShadow: "0 0 12px rgba(226,138,118,0.8)" }} />
+          <span className="relative inline-flex h-2.5 w-2.5 rounded-full" style={{ background: "var(--noor)", boxShadow: "0 0 12px rgba(239,230,209,0.6)" }} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="serif truncate text-[1.15rem] text-[var(--l-100)]">{liveNow.title}</p>
+          <p className="serif truncate text-[1.15rem] text-[var(--l-100)]">{nextGathering.title}</p>
           <p className="mono mt-1.5 text-[0.6rem] tracking-[0.14em] text-[var(--l-40)]">
-            {PEOPLE[liveNow.teacher]?.name?.toUpperCase() ?? ""} · {liveNow.room.toUpperCase()} · {liveNow.registered.toUpperCase()}
+            {PEOPLE[nextGathering.teacher]?.name?.toUpperCase() ?? ""} · {nextGathering.room.toUpperCase()} · {nextGathering.when.toUpperCase()}
           </p>
         </div>
-        <span className="mono shrink-0 rounded-full border border-[rgba(226,138,118,0.4)] px-4 py-2 text-[0.58rem] tracking-[0.16em] text-[var(--live)]">JOIN</span>
+        <span className="mono shrink-0 rounded-full border border-[rgba(239,230,209,0.3)] px-4 py-2 text-[0.58rem] tracking-[0.16em] text-[var(--noor)]">{nextGathering.status === "soon" ? "SOON" : "SCHEDULED"}</span>
       </motion.button>
     </section>
-  ) : null;
+  );
 
+  /* the hint is computed from the account's own record — Noor never
+     invents a memory of something that did not happen */
+  const noorHintText = enrolledCourse && doneInCourse > 0
+    ? `You completed ${doneInCourse} ${doneInCourse === 1 ? "lesson" : "lessons"} of ${course.title} so far — the next one, “${lesson.title}”, opens when you are. Shall we close it?`
+    : "Noor keeps your notes, cites its sources and answers with the ledger you build here. The first question is yours to ask.";
   const noorHintCard = (
     <section>
       <SectionTitle kicker="NOOR, QUIETLY" title="While you were away" />
-      <NoorHint text="You left a note at āyah 2 of al-Mulk unfinished — 'mercy precedes the rain it…'. Shall we close the thought?" />
+      <NoorHint text={noorHintText} />
     </section>
   );
 
@@ -231,7 +242,7 @@ export default function StudentHome() {
 
   const trendingCard = (
     <section>
-      <SectionTitle kicker="GATHERED LAST NIGHT" title="Knowledge, still warm" />
+      <SectionTitle kicker="FROM THE LIBRARY" title="Kept in the light" />
       <motion.div
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
@@ -240,15 +251,15 @@ export default function StudentHome() {
       >
         <CoverArt seed="trending-dawn" className="h-40 w-full" />
         <div className="p-6">
-          <Chip tone="noor">TRENDING IN TAFSĪR</Chip>
+          <Chip tone="noor">ESSAY · LIBRARY</Chip>
           <h3 className="serif mt-4 text-[1.3rem] leading-snug text-[var(--l-100)]">
             Why al-Ṭabarī declines to choose between two readings
           </h3>
           <p className="mt-2.5 max-w-[52ch] text-[0.88rem] leading-[1.7] text-[var(--l-40)]">
-            A short essay on restraint in exegesis — the most-saved piece on IBAL this week.
+            A short essay on restraint in exegesis — restraint itself a way of reading.
           </p>
           <div className="mono mt-4 flex items-center gap-2 text-[0.6rem] tracking-[0.14em] text-[var(--l-40)]">
-            <TrendingUp size={12} /> 1,204 SAVES · 6 MIN READ
+            <TrendingUp size={12} /> 6 MIN READ
           </div>
         </div>
       </motion.div>
@@ -268,7 +279,7 @@ export default function StudentHome() {
           <Avatar initials={PEOPLE[highlight.author].initials} size={40} tone="noor" />
           <div>
             <p className="text-[0.9rem] font-medium text-[var(--l-100)]">{PEOPLE[highlight.author].name}</p>
-            <p className="mono mt-0.5 text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">{highlight.time === "NOW" ? "JUST NOW" : `${highlight.time} AGO`} · #{highlight.tag?.toUpperCase()}</p>
+            <p className="mono mt-0.5 text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">{highlight.day.toUpperCase()} · #{highlight.tag?.toUpperCase()}</p>
           </div>
         </div>
         <p className="mt-4 line-clamp-3 max-w-[62ch] text-[0.9rem] leading-[1.75] text-[var(--l-60)]">{highlight.body}</p>
@@ -293,7 +304,7 @@ export default function StudentHome() {
               <span className="mono text-[0.56rem] tracking-[0.16em] text-[var(--noor-deep)]">{c.category.toUpperCase()}</span>
               <h3 className="serif mt-2 line-clamp-2 text-[1.05rem] leading-snug text-[var(--l-100)]">{c.title}</h3>
               <p className="mono mt-2.5 text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">
-                {PEOPLE[c.teacher]?.name?.toUpperCase() ?? ""} · {c.rating} RATING
+                {PEOPLE[c.teacher]?.name?.toUpperCase() ?? ""} · {c.level.toUpperCase()}
               </p>
             </div>
           </motion.button>

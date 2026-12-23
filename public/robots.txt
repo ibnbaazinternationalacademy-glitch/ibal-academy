@@ -4,6 +4,10 @@
 User-agent: *
 Allow: /
 
+# The design lab is internal — its door answers 404 to the
+# public; crawlers are told the same (defense in depth).
+Disallow: /design
+
 # The application is a hash-routed single-page app; every deep
 # link (#/learn, #/noor, #/live …) resolves on "/" itself.
 Sitemap: /sitemap.xml

@@ -32,11 +32,11 @@ export default function TopBar() {
     <header
       className={`fixed inset-x-0 top-0 z-50 transition-all duration-500 ${
         scrolled
-          ? "backdrop-blur-xl bg-[rgba(2,2,3,0.72)]"
+          ? "backdrop-blur-xl bg-[var(--chrome-bar)]"
           : "backdrop-blur-none bg-transparent"
       }`}
       style={{
-        boxShadow: scrolled ? "inset 0 -1px 0 rgba(255,255,255,0.07)" : "none",
+        boxShadow: scrolled ? "inset 0 -1px 0 var(--hairline)" : "none",
       }}
     >
       {/* luminous reading progress */}

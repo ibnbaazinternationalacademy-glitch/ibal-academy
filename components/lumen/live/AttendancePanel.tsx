@@ -1,34 +1,53 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Clock, MessageSquare, Radio, Sparkles, Users } from "lucide-react";
+import { Clock, MessageSquare, Radio, Users } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { Avatar } from "@/components/ui/controls";
-import { SESSION_STATS } from "@/lib/data";
 
 /* ============================================================
    ATTENDANCE — what a gathering left behind, seen from the
    host's chair. Numbers without judgement: who came, how long
    they stayed, what the room asked. A teacher's tool, kept
    honest and calm.
+
+   THE HONESTY LAW: this panel renders only a REAL session
+   record — passed in by its holder. It imports nothing, seeds
+   nothing. Where no record exists, its holder shows an honest
+   empty state; long-form attendance records arrive with the
+   server. (The /design lab passes an explicitly-labeled sample.)
    ------------------------------------------------------------
    BORN IN /design (Live Laboratory) · PROMOTED TO PRODUCTION
    ============================================================ */
 
-export type SessionStats = typeof SESSION_STATS;
+export type SessionStats = {
+  title: string;
+  duration: number;
+  registered: number;
+  attended: number;
+  peak: number;
+  avgMinutes: number;
+  questions: number;
+  reactions: number;
+  timeline: number[]; // concurrent, per band
+  attendees: { id: string; n: string; min: number; spoke: boolean }[];
+};
 
-export default function AttendancePanel({ stats = SESSION_STATS }: { stats?: SessionStats }) {
+export default function AttendancePanel({ stats, label }: { stats: SessionStats; label?: string }) {
   const peakBand = stats.timeline.reduce((best, v, i) => (v > stats.timeline[best] ? i : best), 0);
   const maxBand = Math.max(...stats.timeline);
 
   return (
     <div className="flex flex-col gap-5">
+      {label && (
+        <p className="mono text-[0.5rem] tracking-[0.18em] text-[var(--l-20)]">{label}</p>
+      )}
       {/* the headline numbers */}
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         <Stat icon={Users} n={String(stats.attended)} l="ATTENDED" sub={`OF ${stats.registered} REGISTERED`} />
         <Stat icon={Radio} n={String(stats.peak)} l="PEAK IN ROOM" sub={`AT ${peakBand * 6}–${peakBand * 6 + 6} MIN`} />
         <Stat icon={Clock} n={`${stats.avgMinutes}M`} l="AVERAGE STAY" sub={`OF ${stats.duration} MIN`} />
-        <Stat icon={MessageSquare} n={String(stats.questions)} l="QUESTIONS ASKED" sub={`${stats.reactions} WORDS RISEN`} />
+        <Stat icon={MessageSquare} n={String(stats.questions)} l="QUESTIONS ASKED" sub={`${stats.reactions} REACTIONS RISEN`} />
       </div>
 
       {/* the room's breath — concurrent across the hour */}
@@ -86,7 +105,7 @@ export default function AttendancePanel({ stats = SESSION_STATS }: { stats?: Ses
           ))}
         </div>
         <p className="mono mt-3 text-[0.5rem] leading-[1.9] tracking-[0.12em] text-[var(--l-20)]">
-          KEPT FOR THE HOST ALONE · NOBODY ELSE SEES THIS · {stats.replaySaved} KEPT THE REPLAY
+          KEPT FOR THE HOST ALONE · NOBODY ELSE SEES THIS
         </p>
       </div>
     </div>

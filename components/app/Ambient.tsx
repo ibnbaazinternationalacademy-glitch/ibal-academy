@@ -62,10 +62,12 @@ export default function Ambient() {
         className="absolute inset-0"
         style={{ background: "radial-gradient(80% 60% at 50% 30%, rgba(239,230,209,0.09), transparent 75%)" }}
       />
-      {/* vignette — light falls off at the edges of the world */}
+      {/* vignette — light falls off at the edges of the world.
+          A themed token: dark worlds fall into the void, light
+          worlds fall only a breath, never into gray mud. */}
       <div
         className="absolute inset-0"
-        style={{ background: "radial-gradient(120% 90% at 50% 0%, transparent 55%, rgba(0,0,0,0.55) 100%)" }}
+        style={{ background: "radial-gradient(120% 90% at 50% 0%, transparent 55%, var(--vignette) 100%)" }}
       />
     </div>
   );

@@ -2,14 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Bookmark, ChevronLeft, Heart, Pause, Play, Share2 } from "lucide-react";
+import { Bookmark, ChevronLeft, Heart, MessageCircle, Pause, Play, Share2 } from "lucide-react";
 import { useIBAL } from "@/lib/store";
 import { BackButton, Sheet } from "@/components/app/kit";
 import { Avatar } from "@/components/ui/controls";
 import { PEOPLE, REELS } from "@/lib/data";
 import { EASE } from "@/lib/motion";
+import { REACTIONS } from "@/components/lumen/ReactionBar";
 import ReelIdentity from "@/components/lumen/reels/ReelIdentity";
-import ReelWords from "@/components/lumen/reels/ReelWords";
 import ReelNoor from "@/components/lumen/reels/ReelNoor";
 import ReelRelated from "@/components/lumen/reels/ReelRelated";
 
@@ -27,7 +27,7 @@ import ReelRelated from "@/components/lumen/reels/ReelRelated";
 const REEL_SECONDS = 28;
 
 export default function ReelsScreen() {
-  const { likes, toggleLike, saved, toggleSave, toast, back } = useIBAL();
+  const { reactions, setReaction, saved, toggleSave, toast, back } = useIBAL();
   const [active, setActive] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [progress, setProgress] = useState(0);
@@ -42,7 +42,7 @@ export default function ReelsScreen() {
     if (now - lastTap.current < 340) {
       setBurst((b) => b + 1);
       const r = REELS[active];
-      if (r && !likes[r.id]) toggleLike(r.id);
+      if (r && !reactions[r.id]) setReaction(r.id, "loved");
       lastTap.current = 0;
     } else lastTap.current = now;
   };
@@ -163,10 +163,35 @@ export default function ReelsScreen() {
                   )}
                 </AnimatePresence>
 
-                {/* the word rail — reactions + replies, one hand's reach;
-                   on a phone it lives at the thumb, on a desk at mid-height */}
+                {/* the word rail — your word and the door to replies, one
+                    hand's reach; words, never counts. On a phone it lives
+                    at the thumb, on a desk at mid-height */}
                 <div className="absolute right-3.5 z-10 flex flex-col items-center gap-4 max-lg:bottom-24 lg:top-[38%] lg:-translate-y-1/2">
-                  <ReelWords reelId={r.id} baseLikes={r.likes} comments={r.comments} onComments={() => setCommentsFor(i)} />
+                  <button
+                    onClick={() => setReaction(r.id, reactions[r.id] ? null : "loved")}
+                    aria-pressed={!!reactions[r.id]}
+                    aria-label={reactions[r.id] ? "Your word is set — tap to release it" : "Say a word"}
+                    className={`flex min-h-[54px] flex-col items-center gap-1.5 transition-transform active:scale-95 ${reactions[r.id] ? "glow-warm" : ""}`}
+                  >
+                    <span className="glass glass--veil flex h-11 w-11 items-center justify-center rounded-full">
+                      <Heart size={16} color={reactions[r.id] ? "var(--noor)" : "var(--l-80)"} fill={reactions[r.id] ? "var(--noor)" : "none"} />
+                    </span>
+                    {reactions[r.id] && (
+                      <span className="mono text-[0.52rem] tracking-[0.1em] text-[var(--l-40)]">
+                        {(REACTIONS.find((w) => w.key === reactions[r.id])?.label ?? "Loved").toUpperCase()}
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    onClick={() => setCommentsFor(i)}
+                    aria-label="Replies to this short"
+                    className="flex min-h-[54px] flex-col items-center gap-1.5 transition-transform active:scale-95"
+                  >
+                    <span className="glass glass--veil flex h-11 w-11 items-center justify-center rounded-full">
+                      <MessageCircle size={16} color="var(--l-80)" />
+                    </span>
+                    <span className="mono text-[0.52rem] tracking-[0.1em] text-[var(--l-40)]">REPLIES</span>
+                  </button>
                   <button
                     onClick={() => toggleSave(r.id, "your collection")}
                     aria-pressed={!!saved[r.id]}
@@ -277,27 +302,20 @@ export default function ReelsScreen() {
   );
 }
 
-type ReelComment = { id: string; author: string; time: string; body: string };
-
 function ReelComments({ open, reel, onClose }: { open: boolean; reel: (typeof REELS)[number] | null; onClose: () => void }) {
-  const { user, toast } = useIBAL();
-  const [mine, setMine] = useState<Record<string, ReelComment[]>>({});
+  const { user, toast, comments, addComment } = useIBAL();
   const [text, setText] = useState("");
 
   const submit = () => {
     if (!text.trim() || !reel) return;
-    setMine((m) => ({
-      ...m,
-      [reel.id]: [
-        { id: `me-${Date.now()}`, author: "me", time: "now", body: text.trim() },
-        ...(m[reel.id] ?? []),
-      ],
-    }));
+    /* a real reply — written to the account's record, kept with it */
+    addComment(reel.id, text.trim());
     setText("");
     toast("Your reply joined the current", "noor");
   };
 
-  const replies = reel ? mine[reel.id] ?? [] : [];
+  /* the thread's real replies — this account's own words, kept */
+  const replies = reel ? comments.filter((c) => c.postId === reel.id) : [];
 
   return (
     <Sheet open={open} onClose={onClose} title={reel ? `Replies · ${reel.tag}` : "Replies"}>
@@ -317,7 +335,7 @@ function ReelComments({ open, reel, onClose }: { open: boolean; reel: (typeof RE
           <motion.div key={c.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.42, ease: EASE.rise }} className="flex items-start gap-3.5">
             <Avatar initials={user?.initials ?? "—"} size={34} />
             <div className="min-w-0 flex-1">
-              <p className="text-[0.84rem] font-medium text-[var(--l-100)]">{user?.name ?? "You"} <span className="mono ml-2 text-[0.54rem] tracking-[0.14em] text-[var(--l-20)]">JUST NOW</span></p>
+              <p className="text-[0.84rem] font-medium text-[var(--l-100)]">{user?.name ?? "You"} <span className="mono ml-2 text-[0.54rem] tracking-[0.14em] text-[var(--l-20)]">{new Date(c.at).toLocaleDateString("en", { day: "numeric", month: "short" }).toUpperCase()}</span></p>
               <p className="mt-1 text-[0.86rem] leading-[1.7] text-[var(--l-60)]">{c.body}</p>
             </div>
           </motion.div>

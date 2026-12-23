@@ -16,6 +16,7 @@ import { ArrowUp, Camera, Ghost, Mic, Paperclip, Plus, Square, Wrench, X } from 
 import { EASE, DUR } from "@/lib/motion";
 import { compressImage, pickFiles, startVoice } from "@/lib/media";
 import { useIBAL } from "@/lib/store";
+import CameraSheet, { type CameraResult } from "@/components/app/CameraSheet";
 import type { NoorAttachment, NoorTool } from "@/lib/noor/types";
 import { attachmentMeta } from "@/lib/noor/attachments";
 
@@ -48,6 +49,7 @@ export function Composer({
   const [atts, setAtts] = useState<NoorAttachment[]>([]);
   const [recording, setRecording] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [camOpen, setCamOpen] = useState(false);
   const taRef = useRef<HTMLTextAreaElement | null>(null);
   const voiceRef = useRef<{ stop: () => Promise<{ blob: Blob; dur: number; peaks: number[] } | null>; cancel: () => void } | null>(null);
 
@@ -84,6 +86,15 @@ export function Composer({
   const pick = async (capture?: "user" | "environment") => {
     const picked = await pickFiles({ multiple: !capture, capture });
     await addFiles(picked.map((p) => p.file));
+  };
+
+  /* the camera — a real preview, a real frame, handed like any file.
+     The gallery picker stays for phones, where the native lens is
+     the camera they trust. */
+  const acceptCamera = async (r: CameraResult) => {
+    setCamOpen(false);
+    const f = new File([r.blob], `photo-${Date.now()}.jpg`, { type: "image/jpeg" });
+    await addFiles([f]);
   };
 
   /* paste — images and files land as attachments, text stays text */
@@ -249,7 +260,7 @@ export function Composer({
         <button onClick={() => pick()} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--r-sm)] transition-colors hover:bg-[rgba(255,255,255,0.06)]" aria-label="Attach images or documents">
           <Paperclip size={16} strokeWidth={1.7} color="var(--l-40)" />
         </button>
-        <button onClick={() => pick("environment")} className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-[var(--r-sm)] transition-colors hover:bg-[rgba(255,255,255,0.06)] sm:flex" aria-label="Take a photo">
+        <button onClick={() => setCamOpen(true)} className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-[var(--r-sm)] transition-colors hover:bg-[rgba(255,255,255,0.06)] sm:flex" aria-label="Take a photo">
           <Camera size={16} strokeWidth={1.7} color="var(--l-40)" />
         </button>
         <button
@@ -297,10 +308,10 @@ export function Composer({
             onClick={send}
             disabled={!draft.trim() && atts.length === 0}
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-all disabled:opacity-30"
-            style={{ background: "linear-gradient(140deg, rgba(239,230,209,0.94), rgba(239,230,209,0.76))" }}
+            style={{ background: "var(--accent-solid)" }}
             aria-label="Send to Noor"
           >
-            <ArrowUp size={16} strokeWidth={2} color="var(--s-abyss)" />
+            <ArrowUp size={16} strokeWidth={2} color="var(--accent-solid-ink)" />
           </button>
         )}
       </div>
@@ -308,6 +319,8 @@ export function Composer({
       <p className="mono text-center text-[0.5rem] leading-[1.9] tracking-[0.14em] text-[var(--l-20)]">
         🧪 NOOR AI (EXPERIMENTAL) · READS ONLY WHAT THE PLATFORM SHOWS · TOOLS OBEY THE RBAC MATRIX · MEMORY IS YOURS
       </p>
+
+      <CameraSheet open={camOpen} onClose={() => setCamOpen(false)} onCapture={(r) => void acceptCamera(r)} label="A photograph for Noor" />
     </div>
   );
 }

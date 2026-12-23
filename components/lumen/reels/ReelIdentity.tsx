@@ -55,7 +55,7 @@ export default function ReelIdentity({
           {p.verified && <BadgeCheck size={13} color="var(--noor-deep)" aria-label="Verified scholar" />}
         </p>
         {!compact && (
-          <p className="mono mt-0.5 truncate text-[0.54rem] tracking-[0.14em] text-[var(--l-40)]">{p.title.toUpperCase()} · {p.students}</p>
+          <p className="mono mt-0.5 truncate text-[0.54rem] tracking-[0.14em] text-[var(--l-40)]">{p.title.toUpperCase()}</p>
         )}
       </div>
       <button

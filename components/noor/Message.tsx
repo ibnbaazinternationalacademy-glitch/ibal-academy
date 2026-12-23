@@ -130,8 +130,8 @@ export function Message({
               <button onClick={() => { setEditing(false); setDraft(m.text); }} className="mono min-h-[32px] rounded-full px-3 text-[0.54rem] tracking-[0.14em] text-[var(--l-40)]">CANCEL</button>
               <button
                 onClick={() => { setEditing(false); if (draft.trim() && draft.trim() !== m.text) onEdit(m.id, draft); }}
-                className="mono min-h-[32px] rounded-full px-4 text-[0.54rem] tracking-[0.14em] text-[var(--s-abyss)]"
-                style={{ background: "rgba(239,230,209,0.9)" }}
+                className="mono min-h-[32px] rounded-full px-4 text-[0.54rem] tracking-[0.14em]"
+                style={{ background: "var(--accent-solid)", color: "var(--accent-solid-ink)" }}
               >
                 ASK AGAIN
               </button>

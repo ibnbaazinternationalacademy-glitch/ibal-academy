@@ -105,7 +105,7 @@ export default function SeminarScreen() {
               <Clock size={13} color="var(--noor)" /> {SEMINAR.timeLabel.toUpperCase()}
             </span>
             <span className="mono flex items-center gap-2 text-[0.58rem] tracking-[0.14em] text-[var(--l-40)]">
-              <Users size={13} color="var(--noor)" /> {SEMINAR.seatsExpected} SEATS EXPECTED
+              <Users size={13} color="var(--noor)" /> OPEN TO EVERYONE · A SEAT FOR EVERY HAND
             </span>
           </div>
 
@@ -189,12 +189,11 @@ export default function SeminarScreen() {
         </div>
       </section>
 
-      {/* the quiet numbers */}
+      {/* the evening's shape, said plainly — no projected crowds */}
       <section>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <StatNum n={SEMINAR.seatsExpected.toLocaleString()} l="SEATS EXPECTED" />
-          <StatNum n={SEMINAR.institutions} l="INSTITUTIONS JOINING" />
-          <StatNum n={SEMINAR.languages} l="LANGUAGES SERVED" />
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <StatNum n={String(SEMINAR.speakers.length)} l="TEACHERS IN THE ROOM" />
+          <StatNum n={String(SEMINAR.schedule.length)} l="MOVEMENTS OF THE EVENING" />
           <StatNum n="0" l="COST — ALWAYS" />
         </div>
       </section>

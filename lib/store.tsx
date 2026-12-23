@@ -8,6 +8,14 @@ import type { ReactionKey } from "@/components/lumen/ReactionBar";
 import type { Role, NotifCategory, ApplicationKind } from "@/lib/roles";
 import { ROLES, ROLE_MIGRATION, NOTIF_CATEGORIES, can } from "@/lib/roles";
 import { DEFAULT_THEME, applyTheme, watchSystemTheme, isThemeId, type ThemeId } from "@/lib/themes";
+import {
+  currentIdentity, onAuthChange, signOut as cloudSignOut,
+  isCloudConfigured, type SessionIdentity,
+} from "@/lib/auth";
+import {
+  play as playSound, bindFirstGesture, setSoundPrefs as pushSoundPrefs,
+  DEFAULT_SOUND_PREFS, type SoundPrefs,
+} from "@/lib/audio";
 
 /* ============================================================
    IBAL STORE — state, router and the quiet services of the OS.
@@ -76,6 +84,7 @@ export type User = {
   goalMinutes: number;
   institution: string | null;
   intention: string;
+  avatarKey?: string | null;  // the hand's photograph, kept in the vault
 };
 
 /* ---- applications — the door teaching and institutions pass through ------
@@ -108,6 +117,7 @@ const APPLICATION_GRANT: Record<ApplicationKind, Role> = {
    profiles guard trigger: the client and the database agree. */
 const SAFE_USER_KEYS = new Set<keyof User>([
   "name", "initials", "ar", "interests", "arabicLevel", "goalMinutes", "institution", "intention",
+  "avatarKey", // the hand's own photograph — a vault key, a Storage path later
 ]);
 
 /* the honest streak — earned by showing up, reset by absence */
@@ -142,7 +152,7 @@ const LINEAGE: Record<string, string | null> = {
   classroom: "home", library: "home", "library/reader": "library",
   "quran/surah": "quran", profile: "home", "profile/settings": "profile",
   institution: "home", messages: null, "messages/thread": "messages",
-  ops: null, tools: null, invite: null, seminar: null, noor: null,
+  ops: null, terminal: null, tools: null, invite: null, seminar: null, noor: null,
 };
 
 const ROOTS = ["home", "social", "learn", "quran"];
@@ -200,6 +210,15 @@ type Ctx = {
   toggleFollow: (id: string, name?: string) => void;
   enrolled: Record<string, boolean>;
   enroll: (id: string, title: string) => void;
+  /* the teacher's real vessels — created, kept, never seeded */
+  teacherCourses: TeacherCourse[];
+  createCourse: (title: string) => void;
+  /* announcements — written once, kept, shown where they belong */
+  announcements: Announcement[];
+  announce: (text: string, to: string[]) => void;
+  /* comments — real speech on real posts, kept with the account */
+  comments: PostComment[];
+  addComment: (postId: string, body: string) => void;
   /* the voice that is yours */
   myPosts: Post[];
   addPost: (p: Post) => void;
@@ -231,6 +250,9 @@ type Ctx = {
   setNotifs: (n: NotifPrefs) => void;
   celebrateSound: boolean;
   setCelebrateSound: (v: boolean) => void;
+  /* the IBAL sound — a designed identity, one voice, every moment governed */
+  soundPrefs: SoundPrefs;
+  setSoundPref: (k: keyof SoundPrefs, v: boolean) => void;
   /* media — the companion that keeps speaking as you walk */
   nowPlaying: NowPlaying | null;
   playMedia: (t: { id: string; title: string; sub: string; initials: string; kind: NowPlaying["kind"]; pos?: number; dur: number; queue?: MediaTrack[] }) => void;
@@ -240,6 +262,8 @@ type Ctx = {
   playQueueIndex: (i: number) => void;
   closeMedia: () => void;
   updateUser: (patch: Partial<User>) => void;
+  /* the cloud door — a verified session binds to the lamp */
+  bindIdentity: (id: SessionIdentity) => void;
   signOut: () => void;
   /* applications — intent becomes authority only through review */
   applications: Application[];
@@ -249,7 +273,11 @@ type Ctx = {
   streak: Streak;
   activityDays: Record<string, number>;
   lessonDone: Record<string, boolean>;
-  markLessonDone: (id: string) => void;
+  markLessonDone: (id: string, opts?: { quiet?: boolean; minutes?: number }) => void;
+  /* the best score a hand ever earned on a quiz — kept, because the
+     toast says it is kept ("quiz — lesson 12 · best 3 of 4") */
+  quizBest: Record<string, number>;
+  recordQuizScore: (id: string, score: number, of: number) => void;
   /* chat that survives the reload — your words stay where you left them */
   chatDrafts: Record<string, string>;
   setChatDraft: (convId: string, text: string) => void;
@@ -277,20 +305,31 @@ export function useIBALSafe(): Ctx | null {
 
 const LS_KEY = "ibal.state.v1";
 
+/* THE HONEST IDENTITY — no name is invented for anyone. A person
+   who has not written their name is addressed as Guest, truthfully,
+   until they write one. A persona is never fabricated for them. */
 const DEFAULT_USER: User = {
   id: "",
   email: null,
   guest: false,
-  name: "Idris Karim",
-  initials: "IK",
-  ar: "إدريس كريم",
+  name: "Guest",
+  initials: "GU",
+  ar: "",
   role: "student",
-  interests: ["Tafsīr", "Arabic"],
+  interests: [],
   arabicLevel: "reading",
   goalMinutes: 30,
   institution: null,
   intention: "understand",
 };
+
+/* the teacher's own vessels — created in the classroom, kept by the
+   account. Students arrive through real enrollment, never by claim. */
+export type TeacherCourse = { id: string; title: string; createdAt: number; note: string };
+/* an announcement is written once and stays written */
+export type Announcement = { id: string; text: string; to: string[]; at: number };
+/* comments are real speech: yours, attached to a real post, kept */
+export type PostComment = { id: string; postId: string; body: string; at: number };
 
 /* a fresh identity — the id must exist before anything references it */
 function newUserId(): string {
@@ -298,39 +337,15 @@ function newUserId(): string {
   return `u-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}`;
 }
 
-/* the notification center's seed records — the world's first letters,
-   each with its category, priority and a deep link. Role filtering
-   happens in the center: a moderator's bell carries different mail
-   than a student's, but the platform writes to everyone. */
-const NOTIFS_SEED: Omit<NotifItem, "id" | "read">[] = [
-  { category: "learning", priority: "normal", kind: "noor", title: "Noor kept your streak", body: "Fifteen minutes of review logged while you slept. al-Mulk 1–5 now stands at three of five.", time: "07:12", ts: 1, link: "learn" },
-  { category: "live", priority: "high", kind: "live", title: "Halaqah starts in 30 minutes", body: "Arabic Morphology — Hall of Letters. Your seat is held for ten minutes after it opens.", time: "19:30", ts: 2, link: "live/waiting" },
-  { category: "community", priority: "normal", kind: "social", title: "Zayd Mansour replied to you", body: "“Thursday after Maghrib works. I will bring the deck you shared.”", time: "2H", ts: 3, link: "messages" },
-  { category: "learning", priority: "normal", kind: "grade", title: "Certificate unlocked", body: "Tajwīd Foundation — completed with distinction. It is waiting in your profile.", time: "1D", ts: 4, link: "profile" },
-  { category: "community", priority: "normal", kind: "social", title: "Maryam Khalil posted in Morphology Circle", body: "“Form V — when does تـ actually add reflexivity?” Three replies since.", time: "2H", ts: 5, link: "social" },
-  { category: "learning", priority: "high", kind: "grade", title: "Assignment 2 feedback ready", body: "Ustadh Kamal left four annotations. The rubric moved you from Good to Excellent on evidence.", time: "1D", ts: 6, link: "classroom" },
-  { category: "teaching", priority: "high", kind: "grade", title: "4 submissions await your review", body: "Assignment 2 — Scales in Context. Sixty-four of eighty-six have come in.", time: "08:02", ts: 7, link: "classroom" },
-  { category: "teaching", priority: "normal", kind: "social", title: "Two student questions reached your desk", body: "Form VII voice, and an extension request from cohort 7.", time: "08:40", ts: 8, link: "classroom" },
-  { category: "institution", priority: "high", kind: "apply", title: "5 applications need a decision", body: "Three student, one teacher verification, one staff seat.", time: "09:05", ts: 9, link: "institution" },
-  { category: "institution", priority: "normal", kind: "apply", title: "Weekly report is ready", body: "Attendance 91% · completion 78% · 38 new students this week.", time: "MON", ts: 10, link: "institution" },
-  { category: "moderation", priority: "critical", kind: "flag", title: "3 reports crossed the queue", body: "One flagged post in Circle, two live-chat escalations awaiting review.", time: "10:11", ts: 11, link: "ops" },
-  { category: "moderation", priority: "high", kind: "flag", title: "Verification request: Bayt al-ʿUlūm", body: "Institution documents uploaded — review pending since Monday.", time: "1D", ts: 12, link: "ops" },
-  { category: "system", priority: "normal", kind: "system", title: "Platform update 4.2 shipped", body: "Notification preferences, the audit trail and the operations center are live.", time: "1D", ts: 13, link: "ops" },
-  { category: "system", priority: "normal", kind: "system", title: "Scheduled maintenance", body: "Friday 02:00–03:00 — replays remain available; live rooms pause.", time: "2D", ts: 14, link: "ops" },
-];
+/* THE HONEST BELL — a new account's bell is silent. Letters arrive
+   only when something has actually happened: an enrollment made, a
+   quiz answered, a live room opened, an application reviewed. The
+   platform does not write letters about events that never occurred. */
+function seedNotifs(_role: Role): NotifItem[] {
+  return [];
+}
 
 const DEFAULT_STREAK: Streak = { current: 0, best: 0, lastActive: "" };
-
-let notifSeedId = 0;
-/* the bell's first letters belong to the role that holds it — a student's
-   bell never carries moderation mail, and no letter leads anywhere the
-   holder may not go. Deep links are filtered by the same law. */
-function seedNotifs(role: Role): NotifItem[] {
-  const allowed = NOTIF_CATEGORIES[role];
-  return NOTIFS_SEED
-    .filter((n) => allowed.includes(n.category) && (!n.link || LINK_OK[role]?.has(n.link) !== false))
-    .map((n) => ({ ...n, id: `sn${++notifSeedId}`, read: false }));
-}
 
 /* routes a role may be pointed to from its bell — deny by default.
    ops and institution require their capabilities; every student-safe
@@ -353,19 +368,32 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
   /* the record of days — date → minutes studied; the heatmap's only source */
   const [activityDays, setActivityDays] = useState<Record<string, number>>({});
   const [lessonDone, setLessonDone] = useState<Record<string, boolean>>({});
+  const [quizBest, setQuizBest] = useState<Record<string, number>>({});
   const [chatDrafts, setChatDrafts] = useState<Record<string, string>>({});
   const [chatExtra, setChatExtra] = useState<Record<string, ChatExtra[]>>({});
   const [route, setRoute] = useState("home");
   const [dir, setDir] = useState<NavDir>("root");
   const [searchOpen, setSearchOpen] = useState(false);
-  const [noorOpen, setNoorOpen] = useState(false);
+  const [noorOpen, setNoorOpenState] = useState(false);
+  /* Noor opens with its own waking chord — one voice for one presence */
+  const setNoorOpen = useCallback((v: boolean) => {
+    setNoorOpenState(v);
+    if (v) playSound("noor");
+  }, []);
   const [saved, setSaved] = useState<Record<string, boolean>>({});
   const [likes, setLikes] = useState<Record<string, boolean>>({});
   const [reactions, setReactions] = useState<Record<string, ReactionKey>>({});
   const [noorSeed, setNoorSeed] = useState<string | null>(null);
   const [follows, setFollows] = useState<Record<string, boolean>>({});
-  const [enrolled, setEnrolled] = useState<Record<string, boolean>>({ mulk: true, sarf: true });
+  /* enrollment is earned by the hand that clicks enroll — a fresh
+     account is enrolled in nothing */
+  const [enrolled, setEnrolled] = useState<Record<string, boolean>>({});
   const [myPosts, setMyPosts] = useState<Post[]>([]);
+  /* the teacher's real vessels, the words sent to them, the comments
+     you have written — all of it account-owned, all of it kept */
+  const [teacherCourses, setTeacherCourses] = useState<TeacherCourse[]>([]);
+  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [comments, setComments] = useState<PostComment[]>([]);
   const [notifItems, setNotifItems] = useState<NotifItem[]>([]);
   const [auditLog, setAuditLog] = useState<AuditEntry[]>([]);
   const [flags, setFlags] = useState<Record<string, boolean>>(DEFAULT_FLAGS);
@@ -375,6 +403,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
   const [textLarge, setTextLarge] = useState(false);
   const [notifs, setNotifs] = useState<NotifPrefs>({ learning: true, live: true, community: true, teaching: true, institution: true, moderation: true, system: true });
   const [celebrateSound, setCelebrateSound] = useState(false);
+  const [soundPrefs, setSoundPrefsState] = useState<SoundPrefs>(DEFAULT_SOUND_PREFS);
   const [theme, setThemeState] = useState<ThemeId>(DEFAULT_THEME);
   const [nowPlaying, setNowPlaying] = useState<NowPlaying | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -408,6 +437,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
             goalMinutes: typeof u.goalMinutes === "number" && u.goalMinutes > 0 ? u.goalMinutes : 30,
             institution: typeof u.institution === "string" && u.institution.trim() ? u.institution : null,
             intention: typeof u.intention === "string" && u.intention.trim() ? u.intention : "understand",
+            avatarKey: typeof u.avatarKey === "string" && u.avatarKey ? u.avatarKey : null,
           });
         }
         const rec = (v: unknown) =>
@@ -424,10 +454,33 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
           if (Object.keys(rx).length) setReactions(rx);
         }
         if (Array.isArray(s?.myPosts)) setMyPosts(s.myPosts.filter((p: Post) => p && typeof p.id === "string" && typeof p.body === "string"));
+        /* the teacher's vessels and announcements return with the session */
+        if (Array.isArray(s?.teacherCourses)) {
+          const tcs = s.teacherCourses.filter((c: TeacherCourse) => c && typeof c.id === "string" && typeof c.title === "string");
+          if (tcs.length) setTeacherCourses(tcs);
+        }
+        if (Array.isArray(s?.announcements)) {
+          const ans = s.announcements.filter((a: Announcement) => a && typeof a.id === "string" && typeof a.text === "string");
+          if (ans.length) setAnnouncements(ans);
+        }
+        if (Array.isArray(s?.comments)) {
+          const cs = s.comments.filter((c: PostComment) => c && typeof c.id === "string" && typeof c.postId === "string" && typeof c.body === "string");
+          if (cs.length) setComments(cs);
+        }
         if (typeof s?.reduceMotion === "boolean") setReduceMotion(s.reduceMotion);
         if (typeof s?.ambientOn === "boolean") setAmbientOn(s.ambientOn);
         if (typeof s?.textLarge === "boolean") setTextLarge(s.textLarge);
         if (typeof s?.celebrateSound === "boolean") setCelebrateSound(s.celebrateSound);
+        if (s?.soundPrefs && typeof s.soundPrefs === "object") {
+          const sp = s.soundPrefs as Partial<SoundPrefs>;
+          setSoundPrefsState({
+            master: sp.master !== false,
+            system: sp.system !== false,
+            learning: sp.learning !== false,
+            live: sp.live !== false,
+            notify: sp.notify !== false,
+          });
+        }
         if (isThemeId(s?.theme)) setThemeState(s.theme);
         const nt = s?.notifs;
         if (nt && typeof nt === "object" && !Array.isArray(nt)) {
@@ -480,6 +533,13 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
         if (s?.lessonDone && typeof s.lessonDone === "object" && !Array.isArray(s.lessonDone)) {
           setLessonDone(s.lessonDone);
         }
+        if (s?.quizBest && typeof s.quizBest === "object" && !Array.isArray(s.quizBest)) {
+          const qb: Record<string, number> = {};
+          for (const [k, v] of Object.entries(s.quizBest as Record<string, unknown>)) {
+            if (typeof v === "number" && v >= 0 && v <= 100) qb[k] = v;
+          }
+          if (Object.keys(qb).length) setQuizBest(qb);
+        }
         /* chat returns — drafts and the words you sent */
         if (s?.chatDrafts && typeof s.chatDrafts === "object" && !Array.isArray(s.chatDrafts)) {
           setChatDrafts(s.chatDrafts);
@@ -518,7 +578,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
   /* ---- the theme lives on <html>, applied the moment it changes ----
      "system" watches the device's day and night and re-resolves
      itself; every other choice is applied as chosen. */
-  const setTheme = useCallback((t: ThemeId) => setThemeState(t), []);
+  const setTheme = useCallback((t: ThemeId) => { setThemeState(t); playSound("theme"); }, []);
   useEffect(() => {
     applyTheme(theme);
     return watchSystemTheme(theme, () => applyTheme(theme));
@@ -541,12 +601,16 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     return {
       user, enrolled, saved, follows,
       myPosts: myPosts.slice(0, 100),
+      teacherCourses: teacherCourses.slice(0, 60),
+      announcements: announcements.slice(0, 60),
+      comments: comments.slice(0, 300),
       reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound,
+      soundPrefs,
       theme,
       nowPlaying: npSafe, notifItems, auditLog, flags,
-      applications, streak, activityDays, lessonDone, chatDrafts, chatExtra,
+      applications, streak, activityDays, lessonDone, quizBest, chatDrafts, chatExtra,
     };
-  }, [user, enrolled, saved, follows, myPosts, reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound, theme, notifItems, auditLog, flags, applications, streak, activityDays, lessonDone, chatDrafts, chatExtra]);
+  }, [user, enrolled, saved, follows, myPosts, teacherCourses, announcements, comments, reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound, soundPrefs, theme, notifItems, auditLog, flags, applications, streak, activityDays, lessonDone, quizBest, chatDrafts, chatExtra]);
   const payloadRef = useRef(buildPayload);
   payloadRef.current = buildPayload;
 
@@ -560,7 +624,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     const t = window.setTimeout(flush, 400);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hydrated, user, enrolled, saved, follows, myPosts, reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound, notifItems, auditLog, flags, applications, streak, lessonDone, chatDrafts, chatExtra, npVersion]);
+  }, [hydrated, user, enrolled, saved, follows, myPosts, reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound, soundPrefs, notifItems, auditLog, flags, applications, streak, lessonDone, quizBest, chatDrafts, chatExtra, npVersion]);
 
   /* the last seconds of play ride home with the session, not against it */
   useEffect(() => {
@@ -593,6 +657,10 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       setDir(d);
       routeRef.current = to;
       setRoute(to);
+      /* the grain of light that rides the crossing — tabs step twice,
+         pushes once, and the way back stays silent (returning is quiet) */
+      if (d === "tab") playSound("tab");
+      else if (d === "push") playSound("nav");
     }
     const target = `#/${to}`;
     if (window.location.hash !== target) {
@@ -658,6 +726,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       ts: Date.now(),
       read: false,
     }, ...ns].slice(0, 120));
+    playSound("notif"); // the bell — quiet, and always under the hand's control
   }, []);
 
   /* ---- the audit trail: every serious act, written down.
@@ -674,6 +743,27 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
 
   const setFlag = useCallback((key: string, v: boolean) => {
     setFlags((f) => ({ ...f, [key]: v }));
+  }, []);
+
+  /* ---- the sound engine rides the store's own preferences ----
+     The engine receives the live switch values; the first-gesture
+     listener binds once so the browser's autoplay law is honored. */
+  useEffect(() => {
+    pushSoundPrefs(soundPrefs);
+  }, [soundPrefs]);
+  useEffect(() => {
+    bindFirstGesture();
+  }, []);
+  /* the awakening plays once the hand first touches the room,
+     but only when the door has opened (the user exists) */
+  const wasOnboarded = useRef(false);
+  useEffect(() => {
+    if (user && !wasOnboarded.current) playSound("app.open");
+    wasOnboarded.current = !!user;
+  }, [user]);
+
+  const setSoundPref = useCallback((k: keyof SoundPrefs, v: boolean) => {
+    setSoundPrefsState((p) => ({ ...p, [k]: v }));
   }, []);
 
   const toast = useCallback((text: string, tone: Toast["tone"] = "ok") => {
@@ -740,8 +830,11 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     setNpVersion((v) => v + 1);
   }, []);
 
-  /* ---- the honest streak — showing up is the whole trick ----------- */
-  const touchStreak = useCallback(() => {
+  /* ---- the honest streak — showing up is the whole trick -----------
+     Every act of study lands here: lessons (10 min), a quiz (5 min),
+     a listening session. The heatmap and the daily goal ring are
+     fed by this one record — never invented elsewhere. */
+  const touchStreak = useCallback((min = 10) => {
     const today = new Date();
     const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     const todayStr = day(today);
@@ -752,24 +845,71 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       return { current, best: Math.max(current, s.best), lastActive: todayStr };
     });
     /* the record of days — the heatmap is earned, never invented */
-    setActivityDays((a) => ({ ...a, [todayStr]: (a[todayStr] ?? 0) + 10 }));
+    setActivityDays((a) => ({ ...a, [todayStr]: (a[todayStr] ?? 0) + Math.max(1, Math.round(min)) }));
   }, []);
 
   const completeOnboarding = useCallback((u: User, opts?: { sample?: boolean }) => {
     setUser(u);
     if (opts?.sample === false) setEnrolled({}); /* a clean start — the shelf stays empty */
-    touchStreak(); /* day one — the streak tells the truth from here */
+    /* day one — presence is honest; the minutes are not granted:
+       the walk through the First Light earns one true minute,
+       and the rest of the day is earned by real study */
+    touchStreak(1);
     routeRef.current = "home";
     setRoute("home");
     setDir("root");
     window.history.replaceState(null, "", "#/home");
   }, [touchStreak]);
 
+  /* ---- the cloud door --------------------------------------------
+     When Supabase Auth carries a live session (signup, sign in,
+     Google, or a returning visit with a remembered session), the
+     identity the platform verified becomes the user's identity —
+     but only when there are studies on the desk already: the guest
+     becomes an account, a returning hand is recognized. A lamp
+     with no studies yet is still in the First Light; the journey
+     itself binds the identity when it finishes, preferences intact. */
+  const bindIdentity = useCallback((id: SessionIdentity) => {
+    setUser((u) => {
+      if (!u) return u; // the journey will bind — no studies to carry yet
+      if (u.id === id.id) {
+        return { ...u, email: id.email ?? u.email, guest: false };
+      }
+      /* a returning account, or a guest claiming their account:
+         the name and studies stay, the platform's identity takes over */
+      return {
+        ...u,
+        id: id.id,
+        email: id.email ?? u.email,
+        guest: false,
+      };
+    });
+  }, []);
+
+  /* the session speaks first, then keeps speaking — a Google
+     return, a letter confirmed, a sign-out from another device */
+  useEffect(() => {
+    if (!hydrated || !isCloudConfigured()) return;
+    let off: (() => void) | undefined;
+    let alive = true;
+    currentIdentity().then(async (id) => {
+      if (!alive) return;
+      if (id) bindIdentity(id);
+      off = await onAuthChange((next) => {
+        if (next) bindIdentity(next);
+        else setUser((u) => (u && !u.guest ? null : u));
+      });
+    });
+    return () => { alive = false; off?.(); };
+  }, [hydrated, bindIdentity]);
+
   /* ---- sign out — the hand leaves, the room is swept -------------
      Identity, applications and the personal record go with the
      hand; the preferences (theme, motion, text) stay with the
-     device, because they were never the account's to carry. */
+     device, because they were never the account's to carry.
+     The cloud session is revoked too, not merely forgotten. */
   const signOut = useCallback(() => {
+    if (isCloudConfigured()) cloudSignOut().catch(() => {});
     setUser(null);
     setApplications([]);
     setMyPosts([]);
@@ -801,6 +941,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
 
   const toggleLike = useCallback((id: string) => {
     setLikes((s) => ({ ...s, [id]: !s[id] }));
+    playSound("like");
   }, []);
 
   const setReaction = useCallback((id: string, k: ReactionKey | null) => {
@@ -824,13 +965,36 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
   const enroll = useCallback(
     (id: string, title: string) => {
       setEnrolled((s) => ({ ...s, [id]: true }));
+      /* a real enrollment is a real event — the bell carries it */
+      pushNotif({ category: "learning", priority: "normal", kind: "learn", title: "Enrolled", body: `You sit in ${title} now — the first lesson opens when you do.`, time: "now", link: `learn/course/${id}` });
       toast(`Enrolled — ${title}`, "noor");
     },
-    [toast]
+    [toast, pushNotif]
   );
 
   const addPost = useCallback((p: Post) => {
     setMyPosts((m) => [p, ...m]);
+  }, []);
+
+  /* the teacher's vessel — created in the classroom, kept by the account */
+  const createCourse = useCallback((title: string) => {
+    setTeacherCourses((c) => [
+      { id: `tc-${Date.now().toString(36)}`, title, createdAt: Date.now(), note: "First lesson awaits its first draft" },
+      ...c,
+    ]);
+    audit("classroom.created", title);
+    toast("A new course vessel — the first lesson is yours to pour", "noor");
+  }, [audit, toast]);
+
+  /* an announcement — written once, kept, delivered where it was addressed */
+  const announce = useCallback((text: string, to: string[]) => {
+    setAnnouncements((a) => [{ id: `an-${Date.now().toString(36)}`, text, to, at: Date.now() }, ...a]);
+    audit("announcement.sent", text.slice(0, 40));
+  }, [audit]);
+
+  /* a comment — real speech, attached to a real post, kept */
+  const addComment = useCallback((postId: string, body: string) => {
+    setComments((c) => [...c, { id: `cm-${Date.now().toString(36)}`, postId, body, at: Date.now() }]);
   }, []);
 
   /* the only patch a screen may write by itself — profile facts, never power.
@@ -938,16 +1102,35 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     return true;
   }, [user, applications, pushNotif]);
 
-  const markLessonDone = useCallback((id: string) => {
+  const markLessonDone = useCallback((id: string, opts?: { quiet?: boolean; minutes?: number }) => {
     let first = false;
     setLessonDone((m) => {
       if (m[id]) return m;
       first = true;
       return { ...m, [id]: true };
     });
-    touchStreak();
-    if (first) toast("Lesson complete — the streak grows by one day", "noor");
+    /* the minutes a lesson truly asks for are the minutes it records —
+       the caller passes the lesson's own length; nothing is rounded up
+       into achievement */
+    touchStreak(Math.max(1, Math.round(opts?.minutes ?? 10)));
+    if (first) {
+      playSound("lesson.done"); // the closing chord — earned, never free
+      pushNotif({ category: "learning", priority: "normal", kind: "learn", title: "Lesson complete", body: "The lesson stands finished in your record. The next one opens when you do.", time: "now", link: "learn" });
+      if (!opts?.quiet) toast("Lesson complete — the streak grows by one day", "noor");
+    }
   }, [touchStreak, toast]);
+
+  /* the quiz's honest record — the best score is kept, the toast tells the truth */
+  const recordQuizScore = useCallback((id: string, score: number, of: number) => {
+    playSound(score / of >= 0.6 ? "quiz.right" : "quiz.miss");
+    setQuizBest((q) => {
+      const prev = q[id];
+      if (prev !== undefined && prev >= score) return q;
+      return { ...q, [id]: score };
+    });
+    pushNotif({ category: "learning", priority: "normal", kind: "grade", title: "Quiz answered", body: `Your best on ${id === "l12" ? "Lesson 12" : id}: ${score} of ${of}. The record keeps it.`, time: "now", link: "profile" });
+    touchStreak(5);
+  }, [touchStreak]);
 
   /* ---- chat that survives the reload ------------------------------ */
   const setChatDraft = useCallback((convId: string, text: string) => {
@@ -986,6 +1169,9 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       noorSeed, setNoorSeed,
       follows, toggleFollow,
       enrolled, enroll,
+      teacherCourses, createCourse,
+      announcements, announce,
+      comments, addComment,
       myPosts, addPost,
       notifItems, unreadNotifs, markNotifRead, markNotifsRead, pushNotif,
       auditLog, audit, flags, setFlag,
@@ -996,11 +1182,13 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       theme, setTheme,
       notifs, setNotifs,
       celebrateSound, setCelebrateSound,
+      soundPrefs, setSoundPref,
       nowPlaying, playMedia, toggleMedia, seekMedia, tickMedia, playQueueIndex, closeMedia,
       updateUser,
+      bindIdentity,
       signOut,
       applications, submitApplication, reviewApplication,
-      streak, activityDays, lessonDone, markLessonDone,
+      streak, activityDays, lessonDone, quizBest, recordQuizScore, markLessonDone,
       chatDrafts, setChatDraft, chatExtra, pushChatMsg,
       toasts, toast, dismissToast,
     }),
@@ -1012,9 +1200,9 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       textLarge, theme, setTheme, notifs, celebrateSound,
       nowPlaying, playMedia, toggleMedia, seekMedia, tickMedia, playQueueIndex, closeMedia,
       updateUser, applications, submitApplication, reviewApplication,
-      streak, activityDays, lessonDone, markLessonDone,
+      streak, activityDays, lessonDone, quizBest, recordQuizScore, markLessonDone,
       chatDrafts, setChatDraft, chatExtra, pushChatMsg,
-      toasts, toast, dismissToast]
+      toasts, toast, dismissToast, setSoundPref]
   );
 
   return <IBALCtx.Provider value={value}>{children}</IBALCtx.Provider>;

@@ -15,6 +15,10 @@ import { Button, Field } from "@/components/ui/controls";
 import { Toggle } from "@/components/app/kit";
 import { INTEREST_OPTIONS, ARABIC_LEVELS } from "@/lib/data";
 import Landing from "@/components/screens/entry/Landing";
+import {
+  signUp, signIn, sendRecoveryLetter, signInWithGoogle,
+  isCloudConfigured, currentIdentity,
+} from "@/lib/auth";
 
 /* ============================================================
    THE FIRST LIGHT — onboarding prototype v2 (LAB).
@@ -93,6 +97,17 @@ const SHELF = [
   { icon: Radio, title: "Halaqah — Arabic morphology", note: "LIVE · TONIGHT 20:00" },
 ];
 
+/* the four-colour mark, drawn thin — a foreign word in a calm room */
+function GoogleMark() {
+  return (
+    <svg aria-hidden="true" width="15" height="15" viewBox="0 0 48 48">
+      <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.5 30.2 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.8 6.1C12.3 13.2 17.7 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.4 5.8c4.4-4.1 7.2-10.1 7.2-17.5z" />
+      <path fill="#FBBC05" d="M10.4 28.7c-.5-1.5-.8-3.1-.8-4.7s.3-3.2.8-4.7l-7.8-6.1C1 16.5 0 20.1 0 24s1 7.5 2.6 10.8l7.8-6.1z" />
+      <path fill="#34A853" d="M24 48c6.2 0 11.4-2 15.3-5.6l-7.4-5.8c-2 1.4-4.7 2.2-7.9 2.2-6.3 0-11.7-3.7-13.6-9.1l-7.8 6.1C6.5 42.6 14.6 48 24 48z" />
+    </svg>
+  );}
+
 /* a fixed scatter for the interest constellation — same stars every time */
 const STARS = [
   { x: 12, y: 22 }, { x: 30, y: 10 }, { x: 55, y: 16 }, { x: 78, y: 12 },
@@ -126,6 +141,21 @@ export default function EntryFlowV2({
   const [email, setEmail] = useState("");
   const [pass, setPass] = useState("");
   const [authError, setAuthError] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
+  const [awaitingConfirm, setAwaitingConfirm] = useState(false);
+  /* the door asks the room once — cloud on means every keystroke here
+     creates and verifies real accounts; cloud off means an honest local
+     study, and the copy says so instead of pretending */
+  const cloudOn = useMemo(() => isCloudConfigured(), []);
+  /* a returning device carries a remembered session — the door greets
+     the hand by name instead of asking for the key again */
+  const [sessionName, setSessionName] = useState<string | null>(null);
+  useEffect(() => {
+    if (!cloudOn) return;
+    currentIdentity().then((id) => {
+      if (id) setSessionName(id.name || id.email || "the platform's own");
+    });
+  }, [cloudOn]);
   const [intent, setIntent] = useState<Intent>("student");
   const [instName, setInstName] = useState("");
   const [instSize, setInstSize] = useState("circle");
@@ -164,7 +194,10 @@ export default function EntryFlowV2({
   const finish = (asGuest = false) => {
     if (finishing.current) return;
     finishing.current = true;
-    const finalName = asGuest || !name.trim() ? "Idris Karim" : name.trim();
+    /* the honest name — a guest is a guest, and an empty field is
+     not filled with a persona. "Guest" is the truth; the home
+     screen greets "friend" until a name is written. */
+    const finalName = asGuest || !name.trim() ? "Guest" : name.trim();
     resultRef.current = {
       name: finalName,
       email: email.trim(),
@@ -172,7 +205,7 @@ export default function EntryFlowV2({
       intent,
       institution:
         intent === "institution" ? (instName.trim() || "Your academy") : affiliation,
-      interests: interests.length ? interests : ["Tafsīr", "Arabic"],
+      interests: interests.length ? interests : [],
       level, goalMinutes: goal, intention,
       guest: asGuest,
       prefs,
@@ -313,7 +346,9 @@ export default function EntryFlowV2({
             <Scene key="auth" step="auth" embedded={embedded} onBack={goBack}>
               <div className="mx-auto max-w-[400px]">
                 <h1 className={ty.h2}>
-                  {authMode === "signin" ? "Return to your studies" : "Begin with a name"}
+                  {sessionName
+                    ? "Welcome back"
+                    : authMode === "signin" ? "Return to your studies" : "Begin with a name"}
                 </h1>
                 <div className="mt-8 flex flex-col gap-5">
                   {authMode === "signup" && <Field label="NAME" placeholder="Your name, or the one you study under" value={name} onChange={setName} />}
@@ -330,17 +365,79 @@ export default function EntryFlowV2({
                   <Button
                     variant="primary"
                     className="mt-2 w-full"
-                    onClick={() => {
+                    disabled={authBusy}
+                    onClick={async () => {
+                      if (authBusy) return;
                       if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setAuthError("A real email and six characters — that is all we ask."); return; }
                       if (pass.length < 6) { setAuthError("Six quiet characters for the password."); return; }
                       if (authMode === "signup" && name.trim().length < 2) { setAuthError("Your name — even one word — opens the account."); return; }
                       setAuthError("");
-                      if (authMode === "signin") finish();
-                      else set("role");
+                      if (sessionName) {
+                        /* the platform already knows this hand */
+                        set("role");
+                        return;
+                      }
+                      if (!cloudOn) {
+                        /* honest local study — no cloud, no pretending */
+                        if (authMode === "signin") finish();
+                        else set("role");
+                        return;
+                      }
+                      setAuthBusy(true);
+                      try {
+                        const r = authMode === "signin" ? await signIn(email, pass) : await signUp(email, pass);
+                        if (r.ok) {
+                          if (authMode === "signin") finish();
+                          else if (r.needsEmailConfirm) setAwaitingConfirm(true);
+                          else set("role");
+                        } else {
+                          setAuthError(r.error);
+                        }
+                      } catch {
+                        setAuthError("The road to the platform faltered — check the connection and try again.");
+                      } finally {
+                        setAuthBusy(false);
+                      }
                     }}
                   >
-                    {authMode === "signin" ? "Sign in" : "Continue"}
+                    {authBusy
+                      ? "One moment…"
+                      : sessionName
+                        ? `Continue as ${sessionName.split(" ")[0]}`
+                        : authMode === "signin" ? "Sign in" : "Continue"}
                   </Button>
+                  {cloudOn && (
+                    <>
+                      <div className="flex items-center gap-3">
+                        <div className="hairline flex-1" />
+                        <span className="mono text-[0.56rem] tracking-[0.14em] text-[var(--l-20)]">OR</span>
+                        <div className="hairline flex-1" />
+                      </div>
+                      <Button
+                        variant="glass"
+                        className="w-full"
+                        disabled={authBusy}
+                        onClick={async () => {
+                          if (authBusy) return;
+                          setAuthError(""); setAuthBusy(true);
+                          try {
+                            const r = await signInWithGoogle();
+                            if (!r.ok) setAuthError(r.error);
+                            /* success leaves the page — Google's own door opens */
+                          } catch {
+                            setAuthError("Google's door did not open — try again in a moment.");
+                          } finally {
+                            setAuthBusy(false);
+                          }
+                        }}
+                      >
+                        <span className="inline-flex items-center justify-center gap-2.5">
+                          <GoogleMark />
+                          Continue with Google
+                        </span>
+                      </Button>
+                    </>
+                  )}
                   <div className="flex items-center justify-between gap-4">
                     <button
                       onClick={() => setAuthMode(authMode === "signin" ? "signup" : "signin")}
@@ -358,11 +455,45 @@ export default function EntryFlowV2({
                     )}
                   </div>
                   <div className="hairline my-1" />
+                  {!cloudOn && (
+                    <p className="text-[0.72rem] leading-[1.6] text-[var(--l-40)]">
+                      The cloud door is not connected on this device — your studies stay here, on this lamp, until the platform connects. Nothing is borrowed, nothing is pretended.
+                    </p>
+                  )}
                   <button
                     onClick={() => finish(true)}
                     className="glass glass--veil flex min-h-[48px] w-full items-center justify-center rounded-full text-[0.82rem] text-[var(--l-60)] transition-all duration-300 hover:text-[var(--l-100)]"
                   >
                     Explore as a guest — an account can come later
+                  </button>
+                </div>
+              </div>
+            </Scene>
+          )}
+
+          {/* ---- 04a · CONFIRMATION — the letter on its way ------
+              Real email confirmation: the platform wrote the
+              letter; the journey waits for the hand that reads
+              it — with an honest door for studying meanwhile. */}
+          {step === "auth" && awaitingConfirm && (
+            <Scene key="confirm" step="auth" embedded={embedded} onBack={() => setAwaitingConfirm(false)}>
+              <div className="mx-auto max-w-[400px]">
+                <h1 className={ty.h2}>One letter, then you are in</h1>
+                <p className="mt-4 text-[0.9rem] leading-[1.75] text-[var(--l-60)]">
+                  The platform wrote to <span className="text-[var(--l-100)]">{email.trim()}</span> — the letter carries your way in. Confirm it, and the account is yours on every device.
+                </p>
+                <p className="mt-3 text-[0.84rem] leading-[1.7] text-[var(--l-40)]">
+                  The spam folder is also a real place. Nothing is lost here meanwhile — your studies stay on this lamp.
+                </p>
+                <div className="mt-8 flex flex-col gap-3">
+                  <Button variant="primary" className="w-full" onClick={() => { setAwaitingConfirm(false); set("role"); }}>
+                    Study on this device meanwhile
+                  </Button>
+                  <button
+                    onClick={() => { setAwaitingConfirm(false); setAuthMode("signin"); }}
+                    className="mono text-center text-[0.62rem] tracking-[0.16em] text-[var(--l-40)] transition-colors hover:text-[var(--l-100)]"
+                  >
+                    CONFIRMED? SIGN IN
                   </button>
                 </div>
               </div>
@@ -394,12 +525,18 @@ export default function EntryFlowV2({
                     <Button
                       variant="primary"
                       className="mt-2 w-full"
-                      onClick={() => {
-                        if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+                      onClick={async () => {
+                        if (!email.trim() || !/^([^\s@]+@[^\s@]+\.[^\s@]+)$/.test(email.trim())) {
                           setAuthError("A real address, so the letter has somewhere to go.");
                           return;
                         }
                         setAuthError("");
+                        if (!cloudOn) {
+                          setAuthError("The cloud door is not connected on this device — the letter cannot be written yet. Your studies stay here safely.");
+                          return;
+                        }
+                        const r = await sendRecoveryLetter(email);
+                        if (!r.ok) { setAuthError(r.error); return; }
                         setRecoverSent(true);
                       }}
                     >
@@ -846,7 +983,7 @@ export default function EntryFlowV2({
                 transition={{ duration: DUR.rise, delay: 0.9, ease: EASE.rise }}
                 className="mt-3 max-w-[40ch] text-[0.92rem] leading-[1.8] text-[var(--l-60)]"
               >
-                {(name.trim() || "Idris Karim")}, your home is composed — lit by
+                {(name.trim() || "Guest")}, your home is composed — lit by
                 what you chose, waiting quietly for you.
                 {(intent === "teacher" || intent === "institution") && (
                   <span className="mt-3 block text-[0.86rem] leading-[1.8] text-[var(--noor)]">
@@ -863,7 +1000,7 @@ export default function EntryFlowV2({
                 {[
                   INTENTS.find((i) => i.id === intent)?.label.toUpperCase() ?? "STUDENT",
                   intent === "teacher" || intent === "institution" ? "APPLICATION SENT" : null,
-                  `${interests.length || 2} INTEREST${(interests.length || 2) > 1 ? "S" : ""}`,
+                  ...(interests.length ? [`${interests.length} INTEREST${interests.length > 1 ? "S" : ""}`] : []),
                   `${goal} MIN/DAY`,
                   prefs.calmMotion ? "CALM MOTION" : null,
                   prefs.textLarge ? "LARGER TEXT" : null,

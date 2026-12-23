@@ -6,9 +6,9 @@ import { Calendar, GraduationCap, HeartHandshake, Share2, ShieldCheck, Sparkles,
 import { DUR, EASE } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { can } from "@/lib/roles";
-import { COURSES, INSTITUTION, PEOPLE } from "@/lib/data";
+import { COURSES, INSTITUTION, PEOPLE, INSTITUTION_BANNER } from "@/lib/data";
 import { Avatar, Chip } from "@/components/ui/controls";
-import { BackButton, LightBar, Sheet, StatNum, Tabs } from "@/components/app/kit";
+import { BackButton, Sheet, StatNum, Tabs } from "@/components/app/kit";
 import { ShareCardSheet } from "@/components/lumen/ShareCard";
 import { InviteSheet } from "@/components/lumen/Invite";
 import type { ShareSpec } from "@/lib/celebrate";
@@ -16,20 +16,22 @@ import type { ShareSpec } from "@/lib/celebrate";
 /* ============================================================
    INSTITUTION — a whole academy hosted in light.
    Public face: profile, courses, teachers, events.
-   Admin face: requests, students, the institute's pulse.
+   Admin face: the real applications ledger — a number here is
+   a record the account itself holds, never a projected crowd.
    ============================================================ */
 
 export default function InstitutionScreen() {
-  const { toast, go, user } = useIBAL();
+  const { toast, go, user, applications, reviewApplication } = useIBAL();
   const isOwner = can(user?.role, "institution.manage");
+  /* the platform's desk — where the decision's authority actually sits */
+  const canReview = can(user?.role, "platform.users");
   const [tab, setTab] = useState("Overview");
-  const [requests, setRequests] = useState(INSTITUTION.admin.requests);
   const [sustainOpen, setSustainOpen] = useState(false);
   const [tier, setTier] = useState<string | null>(null);
-  const [admitted, setAdmitted] = useState<string[]>([]);
   const [cardSpec, setCardSpec] = useState<ShareSpec | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
-  const inst = { ...INSTITUTION, admin: { ...INSTITUTION.admin, pending: INSTITUTION.admin.requests.filter((r) => !admitted.includes(r.id)).length } };
+  const inst = INSTITUTION;
+  const pendingApps = applications.filter((a) => a.status === "pending");
 
   return (
     <div className="flex flex-col gap-9 pt-1">
@@ -38,9 +40,13 @@ export default function InstitutionScreen() {
         <Chip tone="noor">VERIFIED INSTITUTION</Chip>
       </div>
 
-      {/* cover */}
+      {/* cover — a real photograph of the tradition the house teaches
+          (CC0, Met Open Access — see docs/SEED_MEDIA.md) */}
       <motion.section initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: DUR.rise, ease: EASE.rise }} className="glass glass--prism grain relative overflow-hidden rounded-[var(--r-xl)] p-7 md:p-9">
-        <div aria-hidden className="absolute inset-x-0 top-0 h-44" style={{ background: "radial-gradient(70% 100% at 50% 0%, rgba(170,195,216,0.10), transparent 75%)" }} />
+        <div aria-hidden className="absolute inset-x-0 top-0 h-44 overflow-hidden">
+          <img src={INSTITUTION_BANNER} alt="" className="h-full w-full object-cover" />
+          <div className="absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(0,0,0,0.35), transparent 70%), radial-gradient(70% 100% at 50% 0%, rgba(170,195,216,0.10), transparent 75%)" }} />
+        </div>
         <div className="relative">
           <div className="flex items-start justify-between gap-6">
             <div className="min-w-0">
@@ -55,18 +61,18 @@ export default function InstitutionScreen() {
           <p className="mt-5 max-w-[62ch] text-[0.92rem] leading-[1.8] text-[var(--l-60)]">{inst.about}</p>
           <div className="mt-7 flex flex-wrap items-center justify-between gap-5">
             <div className="flex items-center">
-              {inst.stats.map(([n, l], i) => (
-                <StatNum key={l} n={n} l={l} border={i !== 0} />
-              ))}
+              {/* honest content attributes — what the house itself holds */}
+              <StatNum n={String(inst.courses.length)} l="COURSES OF STUDY" border={false} />
+              <StatNum n={String(inst.events.length)} l="GATHERINGS POSTED" />
             </div>
             <button
               onClick={() => setCardSpec({
                 id: "institution-together",
                 eyebrow: "AN INSTITUTION IN LIGHT",
-                title: "2,400 students learning together",
-                sub: "Bayt al-ʿUlūm keeps its cohorts, its teachers and its archive in one house of light.",
-                stat: "2,400",
-                statLabel: "STUDENTS · 34 TEACHERS · 18 COURSES",
+                title: inst.name,
+                sub: "Small cohorts, long patience, and teachers who answer questions after class — in one house of light.",
+                stat: inst.est.replace("Est. ", ""),
+                statLabel: `ESTABLISHED · ${inst.courses.length} COURSES OF STUDY`,
               })}
               className="mono flex min-h-[44px] items-center gap-2 rounded-full border border-[rgba(239,230,209,0.3)] px-4.5 text-[0.56rem] tracking-[0.14em] text-[var(--noor)] transition-colors hover:bg-[rgba(239,230,209,0.08)]"
             >
@@ -133,7 +139,7 @@ export default function InstitutionScreen() {
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[0.94rem] font-medium text-[var(--l-100)]">{c.title}</span>
-                  <span className="mono mt-1 block text-[0.58rem] tracking-[0.14em] text-[var(--l-40)]">{c.lessonsCount} LESSONS · {c.students} STUDENTS · {PEOPLE[c.teacher]?.name?.toUpperCase() ?? ""}</span>
+                  <span className="mono mt-1 block text-[0.58rem] tracking-[0.14em] text-[var(--l-40)]">{c.lessonsCount} LESSONS · {c.lessonMin} MIN EACH · {PEOPLE[c.teacher]?.name?.toUpperCase() ?? ""}</span>
                 </span>
                 <span className="shrink-0 text-[var(--l-20)] transition-colors group-hover:text-[var(--noor)]">→</span>
               </button>
@@ -152,7 +158,7 @@ export default function InstitutionScreen() {
                   <Avatar initials={p.initials} size={46} tone="noor" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[0.92rem] font-medium text-[var(--l-100)]">{p.name}</p>
-                    <p className="mono mt-1 truncate text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">{p.title.toUpperCase()} · {p.students} STUDENTS</p>
+                    <p className="mono mt-1 truncate text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">{p.title.toUpperCase()}</p>
                   </div>
                 </button>
               );
@@ -194,18 +200,18 @@ export default function InstitutionScreen() {
 
       {tab === "Administration" && isOwner && (
         <div className="grid gap-6 lg:grid-cols-2">
+          {/* the ledger — only what the account's own record holds */}
           <div className="glass grain rounded-[var(--r-lg)] p-6.5">
             <div className="flex items-center justify-between">
-              <span className="kicker !text-[0.6rem]">THE INSTITUTE'S PULSE</span>
+              <span className="kicker !text-[0.6rem]">THE INSTITUTE'S LEDGER</span>
               <span className="mono flex items-center gap-2 text-[0.56rem] tracking-[0.14em] text-[var(--ok)]">
                 <ShieldCheck size={12} /> ADMIN VIEW
               </span>
             </div>
             <div className="mt-5 grid gap-5">
               {[
-                { label: "PENDING REQUESTS", value: String(inst.admin.pending), note: "APPLICATIONS & VERIFICATIONS" },
-                { label: "NEW STUDENTS · MONTH", value: String(inst.admin.newStudents), note: "38 JOINED COHORTS" },
-                { label: "MEAN COMPLETION", value: `${inst.admin.completion}%`, note: `ATTENDANCE ${inst.admin.attendance}%` },
+                { label: "AWAITING REVIEW", value: String(pendingApps.length), note: "APPLICATIONS AT THIS DESK" },
+                { label: "ON RECORD", value: String(applications.length), note: "EVERY APPLICATION KEPT" },
               ].map((s) => (
                 <div key={s.label} className="rounded-[var(--r-md)] px-5 py-4" style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}>
                   <p className="serif italic text-[1.9rem] text-[var(--noor-deep)]">{s.value}</p>
@@ -216,50 +222,63 @@ export default function InstitutionScreen() {
             </div>
           </div>
 
+          {/* the desk of decisions — real applications, honestly held */}
           <div className="glass glass--veil rounded-[var(--r-lg)] p-6.5">
             <span className="kicker !text-[0.6rem]">AWAITING A DECISION</span>
-            {requests.filter((r) => !admitted.includes(r.id)).length === 0 ? (
+            {pendingApps.length === 0 ? (
               <p className="mt-4 text-[0.88rem] leading-[1.7] text-[var(--l-40)]">
-                The desk is clear — every request has been answered. New applications gather here as they arrive.
+                No applications await review — they gather here as they arrive.
               </p>
             ) : (
               <div className="mt-4 flex flex-col gap-2.5">
-                {requests.filter((r) => !admitted.includes(r.id)).map((r) => (
+                {pendingApps.map((r) => (
                   <div key={r.id} className="flex items-center gap-4 rounded-[var(--r-md)] px-4.5 py-3.5" style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}>
-                    <Users size={14} color="var(--l-40)" />
+                    {r.kind === "teacher" ? <GraduationCap size={14} color="var(--l-40)" /> : <Users size={14} color="var(--l-40)" />}
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[0.88rem] text-[var(--l-100)]">{r.who}</p>
-                      <p className="mono mt-1 text-[0.56rem] tracking-[0.12em] text-[var(--l-40)]">{r.what.toUpperCase()}</p>
+                      <p className="truncate text-[0.88rem] text-[var(--l-100)]">{r.userName}</p>
+                      <p className="mono mt-1 text-[0.56rem] tracking-[0.12em] text-[var(--l-40)]">
+                        {r.kind.toUpperCase()} APPLICATION{r.institutionName ? ` · ${r.institutionName.toUpperCase()}` : ""}
+                      </p>
                     </div>
-                    <button
-                      onClick={() => { setAdmitted((a) => [...a, r.id]); toast(`${r.who} admitted — welcome message sent`, "noor"); }}
-                      className="mono min-h-[44px] shrink-0 rounded-full border border-[rgba(239,230,209,0.3)] px-4 text-[0.56rem] tracking-[0.14em] text-[var(--noor)] transition-colors hover:bg-[rgba(239,230,209,0.08)]"
-                    >
-                      ADMIT
-                    </button>
-                    <button
-                      onClick={() => { setRequests((rs) => rs.filter((x) => x.id !== r.id)); toast("Request gently declined", "ok"); }}
-                      className="mono min-h-[44px] shrink-0 rounded-full border border-[var(--l-10)] px-4 text-[0.56rem] tracking-[0.14em] text-[var(--l-40)] transition-colors hover:text-[var(--l-100)]"
-                    >
-                      DECLINE
-                    </button>
+                    {canReview ? (
+                      <div className="flex shrink-0 gap-2">
+                        <button
+                          onClick={() => { const ok = reviewApplication(r.id, "approved"); toast(ok ? `${r.userName} admitted — the door is open` : "Review rests with the platform's desk", ok ? "noor" : "ok"); }}
+                          className="mono min-h-[44px] shrink-0 rounded-full border border-[rgba(239,230,209,0.3)] px-4 text-[0.56rem] tracking-[0.14em] text-[var(--noor)] transition-colors hover:bg-[rgba(239,230,209,0.08)]"
+                        >
+                          ADMIT
+                        </button>
+                        <button
+                          onClick={() => { const ok = reviewApplication(r.id, "declined"); toast(ok ? "Application gently declined" : "Review rests with the platform's desk", "ok"); }}
+                          className="mono min-h-[44px] shrink-0 rounded-full border border-[var(--l-10)] px-4 text-[0.56rem] tracking-[0.14em] text-[var(--l-40)] transition-colors hover:text-[var(--l-100)]"
+                        >
+                          DECLINE
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="mono shrink-0 text-[0.54rem] tracking-[0.14em] text-[var(--l-20)]">PENDING</span>
+                    )}
                   </div>
                 ))}
               </div>
             )}
           </div>
 
+          {/* the house's own shelves — content attributes, not cohort fiction */}
           <div className="glass glass--veil rounded-[var(--r-lg)] p-6.5">
-            <span className="kicker !text-[0.6rem]">COHORT HEALTH</span>
-            {TEACHER_COURSES_MAP.map((c) => (
-              <div key={c.label} className="py-3.5">
-                <div className="mb-2.5 flex items-baseline justify-between">
-                  <span className="text-[0.86rem] text-[var(--l-80)]">{c.label}</span>
-                  <span className="serif italic text-[1.05rem] text-[var(--noor-deep)]">{c.pct}%</span>
-                </div>
-                <LightBar value={c.pct} />
-              </div>
-            ))}
+            <span className="kicker !text-[0.6rem]">THE INSTITUTE'S COURSES</span>
+            <div className="mt-3 flex flex-col">
+              {inst.courses.map((cid) => {
+                const c = COURSES.find((x) => x.id === cid);
+                if (!c) return null;
+                return (
+                  <div key={cid} className="flex items-baseline justify-between gap-4 border-b border-[var(--l-06)] py-3.5 last:border-0">
+                    <span className="min-w-0 truncate text-[0.86rem] text-[var(--l-80)]">{c.title}</span>
+                    <span className="mono shrink-0 text-[0.54rem] tracking-[0.14em] text-[var(--l-20)]">{c.lessonsCount} LESSONS · {c.level.toUpperCase()}</span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}
@@ -350,9 +369,3 @@ export default function InstitutionScreen() {
     </div>
   );
 }
-
-const TEACHER_COURSES_MAP = [
-  { label: "Arabic Morphology — Cohort 7", pct: 71 },
-  { label: "Arabic Foundations — Weekend", pct: 58 },
-  { label: "Reading Room: al-Jāḥiẓ", pct: 83 },
-];

@@ -295,7 +295,27 @@ export default function LiveLab() {
               status="PROMOTED"
               note="The host's afterglow: attended of registered, the room's breath across the hour in six-minute bands, the average stay, the questions asked. Who came and how long they stayed — kept for the host alone, stated without judgement. The numbers serve the teaching, never the watching."
             >
-              <AttendancePanel />
+              {/* a labeled specimen — the lab demonstrates the panel with a
+                  sample record; production passes only real session records */}
+              <AttendancePanel
+                label="SPECIMEN RECORD · THE LAB'S OWN SAMPLE, NOT A REAL SESSION"
+                stats={{
+                  title: "Halaqah — Arabic Morphology",
+                  duration: 46,
+                  registered: 34,
+                  attended: 29,
+                  peak: 27,
+                  avgMinutes: 38,
+                  questions: 12,
+                  reactions: 214,
+                  timeline: [12, 22, 26, 27, 25, 24, 22, 21],
+                  attendees: [
+                    { id: "s1", n: "Sample Attendee One", min: 46, spoke: true },
+                    { id: "s2", n: "Sample Attendee Two", min: 44, spoke: false },
+                    { id: "s3", n: "Sample Attendee Three", min: 31, spoke: false },
+                  ],
+                }}
+              />
             </LabCard>
           </Reveal>
         </div>

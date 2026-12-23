@@ -166,7 +166,7 @@ export default function SearchOverlay({ open, onClose }: { open: boolean; onClos
                         <Res key={c.id} icon={BookOpen} title={c.title} meta={`${c.category.toUpperCase()} · ${PEOPLE[c.teacher]?.name?.toUpperCase() ?? ""}`} onClick={() => { remember(query); onClose(); go(`learn/course/${c.id}`); }} />
                       ))}
                       {results.live.map((l) => (
-                        <Res key={l.id} icon={Radio} title={l.title} meta={`${l.when.toUpperCase()} · ${l.registered.toUpperCase()}`} onClick={() => { remember(query); onClose(); go("live"); }} />
+                        <Res key={l.id} icon={Radio} title={l.title} meta={`${l.room.toUpperCase()} · ${l.when.toUpperCase()}`} onClick={() => { remember(query); onClose(); go("live"); }} />
                       ))}
                     </G>
                     {results.people.length > 0 && (

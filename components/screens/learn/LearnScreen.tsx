@@ -6,7 +6,7 @@ import { GraduationCap, Radio } from "lucide-react";
 import { DUR, EASE } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { usePullToRefresh } from "@/components/app/gestures";
-import { CATEGORIES, COURSES, LIVE, PEOPLE } from "@/lib/data";
+import { CATEGORIES, COURSES, COURSE_COVERS, LIVE, MULK_LESSONS, PEOPLE } from "@/lib/data";
 import { Avatar, Chip } from "@/components/ui/controls";
 import { CoverArt, EmptyState, LightBar, SearchBar, SectionTitle } from "@/components/app/kit";
 
@@ -16,7 +16,7 @@ import { CoverArt, EmptyState, LightBar, SearchBar, SectionTitle } from "@/compo
    ============================================================ */
 
 export default function LearnScreen() {
-  const { go, enrolled, toast, user } = useIBAL();
+  const { go, enrolled, lessonDone, activityDays, toast, user } = useIBAL();
   const { indicator: pullHint } = usePullToRefresh(async () => {
     await new Promise((r) => setTimeout(r, 900));
     toast("Your studies renewed — the shelves were dusted", "noor");
@@ -25,21 +25,31 @@ export default function LearnScreen() {
   const [notified, setNotified] = useState<Record<string, boolean>>({});
 
   const list = cat === "All" ? COURSES : COURSES.filter((c) => c.category === cat);
+  /* my courses are the enrollments the account actually made —
+     a fresh account gathers none, and the section says so */
   const myCourses = COURSES.filter((c) => enrolled[c.id]);
-  const liveSoon = LIVE.filter((l) => l.status !== "live");
+  const liveSoon = LIVE;
 
-  /* the week as it stands — done days glow, today breathes, the
-     rest wait. Sunday keeps its rest; knowledge also breathes. */
+  /* the week as it stands — measured from the record of days, not
+     from a template: a day glows only when minutes were kept in it */
   const goalMinutes = user?.goalMinutes ?? 30;
-  const todayIdx = (new Date().getDay() + 6) % 7; // Monday first
-  const todayMinutes = Math.round(goalMinutes * 0.6);
+  const now = new Date();
+  const todayIdx = (now.getDay() + 6) % 7; // Monday first
+  const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const todayMinutes = activityDays[dayKey(now)] ?? 0;
+  const todayPct = Math.min(100, Math.round((todayMinutes / goalMinutes) * 100));
   const DAY_LABELS = ["M", "T", "W", "T", "F", "S", "S"];
   const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-  const WEEK = DAY_LABELS.map((label, i) => ({
-    label,
-    day: DAY_NAMES[i],
-    state: i < todayIdx ? "done" : i === todayIdx ? "today" : "coming",
-  }));
+  const WEEK = DAY_LABELS.map((label, i) => {
+    const d = new Date(now.getTime() - (todayIdx - i) * 86400000);
+    const min = i <= todayIdx ? activityDays[dayKey(d)] ?? 0 : 0;
+    return {
+      label,
+      day: DAY_NAMES[i],
+      state: i > todayIdx ? "coming" : i === todayIdx ? "today" : min > 0 ? "done" : "rest",
+    };
+  });
+  const nextMulk = MULK_LESSONS.find((l) => !lessonDone[l.id]);
 
   return (
     <>
@@ -81,12 +91,14 @@ export default function LearnScreen() {
             </div>
             <div className="min-w-[180px] flex-1 sm:max-w-[240px]">
               <div className="mono mb-2 flex justify-between text-[0.54rem] tracking-[0.12em] text-[var(--l-40)]">
-                <span>TODAY'S PORTION</span>
-                <span>{Math.round((todayMinutes / goalMinutes) * 100)}%</span>
+                <span>TODAY&apos;S PORTION</span>
+                <span>{todayPct}%</span>
               </div>
-              <LightBar value={Math.min(100, (todayMinutes / goalMinutes) * 100)} />
+              <LightBar value={todayPct} />
               <p className="mono mt-2.5 text-[0.54rem] tracking-[0.1em] text-[var(--l-20)]">
-                LESSON 12 · HALF REMAINS · TWO REVISION CARDS AFTER
+                {enrolled["mulk"] && nextMulk
+                  ? `UP NEXT · LESSON ${nextMulk.n} — ${nextMulk.title.toUpperCase()}`
+                  : "THE LESSONS LINE UP HERE AS YOU ENROLL AND STUDY"}
               </p>
             </div>
           </div>
@@ -98,33 +110,45 @@ export default function LearnScreen() {
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-12">
       <div className="flex min-w-0 flex-col gap-11">
 
-      {/* continue learning */}
-      {myCourses.length > 0 && (
-        <section>
-          <SectionTitle kicker="YOUR PATH SO FAR" title="Continue" />
+      {/* continue learning — enrollment is real, so the shelf is too */}
+      <section>
+        <SectionTitle kicker="YOUR PATH SO FAR" title="Continue" />
+        {myCourses.length === 0 ? (
+          <p className="glass glass--veil rounded-[var(--r-md)] px-5 py-4.5 text-[0.88rem] leading-[1.7] text-[var(--l-40)]">
+            Your courses gather here as you enroll.
+          </p>
+        ) : (
           <div className="flex flex-col gap-3">
-            {myCourses.map((c) => (
-              <motion.button
-                key={c.id}
-                whileHover={{ y: -2 }}
-                transition={{ duration: DUR.swift, ease: EASE.glide }}
-                onClick={() => go(`learn/lesson/${c.id}`)}
-                className="glass grain flex items-center gap-5 rounded-[var(--r-md)] p-4.5 text-left"
-              >
-                <CoverArt seed={c.id} className="h-16 w-24 shrink-0 rounded-[var(--r-sm)]" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[0.94rem] font-medium text-[var(--l-100)]">{c.title}</p>
-                  <p className="mono mt-1 text-[0.58rem] tracking-[0.14em] text-[var(--l-40)]">
-                    LESSON {(c.currentLesson ?? 1) + 1} / {c.lessonsCount} · {PEOPLE[c.teacher]?.name?.toUpperCase() ?? ""}
-                  </p>
-                  <div className="mt-2.5 max-w-[240px]"><LightBar value={c.progress ?? 0} /></div>
-                </div>
-                <span className="serif italic shrink-0 text-[1.2rem] text-[var(--noor-deep)]">{c.progress}%</span>
-              </motion.button>
-            ))}
+            {myCourses.map((c) => {
+              /* a real percent exists only where a real lesson list exists:
+                 al-Mulk's own curriculum, measured by the account's record */
+              const isMulk = c.id === "mulk";
+              const mulkDone = isMulk ? MULK_LESSONS.filter((l) => lessonDone[l.id]).length : 0;
+              const pct = isMulk ? Math.round((mulkDone / MULK_LESSONS.length) * 100) : 0;
+              const next = isMulk ? MULK_LESSONS.find((l) => !lessonDone[l.id]) : null;
+              return (
+                <motion.button
+                  key={c.id}
+                  whileHover={{ y: -2 }}
+                  transition={{ duration: DUR.swift, ease: EASE.glide }}
+                  onClick={() => go(`learn/lesson/${c.id}`)}
+                  className="glass grain flex items-center gap-5 rounded-[var(--r-md)] p-4.5 text-left"
+                >
+                  <CoverArt seed={c.id} src={COURSE_COVERS[c.id]} alt={c.title} className="h-16 w-24 shrink-0 rounded-[var(--r-sm)]" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[0.94rem] font-medium text-[var(--l-100)]">{c.title}</p>
+                    <p className="mono mt-1 text-[0.58rem] tracking-[0.14em] text-[var(--l-40)]">
+                      {isMulk ? `LESSON ${next ? next.n : c.lessonsCount} / ${c.lessonsCount}` : `${c.lessonsCount} LESSONS`} · {PEOPLE[c.teacher]?.name?.toUpperCase() ?? ""}
+                    </p>
+                    {isMulk && <div className="mt-2.5 max-w-[240px]"><LightBar value={pct} /></div>}
+                  </div>
+                  {isMulk && <span className="serif italic shrink-0 text-[1.2rem] text-[var(--noor-deep)]">{pct}%</span>}
+                </motion.button>
+              );
+            })}
           </div>
-        </section>
-      )}
+        )}
+      </section>
 
       {/* my classes → classroom */}
       <button
@@ -180,7 +204,7 @@ export default function LearnScreen() {
                 className="glass grain group overflow-hidden rounded-[var(--r-lg)] text-left"
               >
                 <div className="relative">
-                  <CoverArt seed={c.id} className="h-32 w-full" />
+                  <CoverArt seed={c.id} src={COURSE_COVERS[c.id]} alt={c.title} className="h-32 w-full" />
                   <div className="absolute left-4 top-4"><Chip tone="noor">{c.category.toUpperCase()}</Chip></div>
                 </div>
                 <div className="p-5.5">
@@ -191,7 +215,7 @@ export default function LearnScreen() {
                       <p className="truncate text-[0.8rem] text-[var(--l-80)]">{PEOPLE[c.teacher]?.name}</p>
                       <p className="mono mt-0.5 text-[0.54rem] tracking-[0.14em] text-[var(--l-40)]">{c.lessonsCount} LESSONS · {c.lessonMin} MIN · {c.level.toUpperCase()}</p>
                     </div>
-                    <span className="serif italic shrink-0 text-[1rem] text-[var(--noor-deep)]">{c.rating}</span>
+                    <span className="serif italic shrink-0 text-[1rem] text-[var(--noor-deep)]">{c.level}</span>
                   </div>
                 </div>
               </motion.button>
@@ -211,7 +235,7 @@ export default function LearnScreen() {
               <Radio size={15} color="var(--live)" />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[0.9rem] font-medium text-[var(--l-100)]">{l.title}</p>
-                <p className="mono mt-1 text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">{l.when.toUpperCase()} · {l.registered.toUpperCase()}</p>
+                <p className="mono mt-1 text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">{l.when.toUpperCase()} · {PEOPLE[l.teacher]?.name?.toUpperCase() ?? ""} · {l.room.toUpperCase()}</p>
               </div>
               <span className="mono shrink-0 text-[0.58rem] tracking-[0.14em] text-[var(--noor)]">TAKE A SEAT</span>
             </button>

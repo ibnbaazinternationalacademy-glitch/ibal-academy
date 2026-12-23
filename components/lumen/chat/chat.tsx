@@ -10,7 +10,7 @@ import {
 import { EASE, DUR } from "@/lib/motion";
 import { CONVERSATIONS, PEOPLE, STICKERS, type Conversation, type Msg } from "@/lib/data";
 import { vaultURL, revokeURL } from "@/lib/vault";
-import { peaksFrom, getMedia } from "@/lib/media";
+import { peaksFrom, getMedia, pickFiles, compressImage, putMedia, startVoice, humanSize, type MediaPut } from "@/lib/media";
 import { Avatar } from "@/components/ui/controls";
 import { Sheet } from "@/components/app/kit";
 import { useLongPress, SwipeableRow } from "@/components/app/gestures";
@@ -259,7 +259,8 @@ export function ChatThread({
 
   const [msgs, setMsgs] = useState<Msg[]>(convo.messages);
   const [myReactions, setMyReactions] = useState<Record<string, ReactionKey>>({});
-  const [draft, setDraft] = useState("");
+  /* the draft survives the reload — your words stay where you left them */
+  const [draft, setDraft] = useState(() => ctx?.chatDrafts[convoId] ?? "");
   const [typing, setTyping] = useState<string | null>(convo.typing ?? null);
   const [mutedSelf, setMutedSelf] = useState(false);
   const [pinned, setPinned] = useState<Msg | null>(convo.messages.find((m) => m.pinned) ?? null);
@@ -276,6 +277,10 @@ export function ChatThread({
   const [mentionFor, setMentionFor] = useState(false);
   const [pollOpen, setPollOpen] = useState(false);
   const [quizOpen, setQuizOpen] = useState(false);
+  /* the real voice — a MediaRecorder session, not a timer pretending */
+  const voiceRef = useRef<{ session: { stop: () => Promise<{ blob: Blob; dur: number; peaks: number[] } | null>; cancel: () => void }; startedAt: number } | null>(null);
+  const [uploading, setUploading] = useState<string | null>(null); // what is being kept right now
+  const textRef = useRef<HTMLTextAreaElement | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const recTimer = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -308,9 +313,11 @@ export function ChatThread({
 
   const push = (m: Msg) => {
     setMsgs((ms) => [...ms, m]);
-    /* receipts arrive as they would — sent, delivered, read */
-    setTimeout(() => setMsgs((ms) => ms.map((x) => (x.id === m.id ? { ...x, receipt: "delivered" } : x))), 1400);
-    setTimeout(() => setMsgs((ms) => ms.map((x) => (x.id === m.id ? { ...x, receipt: "read" } : x))), 3400);
+    /* the words you send are kept with the account — a reload returns
+       them where you left them (ctx is absent only in the design lab) */
+    ctx?.pushChatMsg(convoId, m);
+    /* the receipt states what is true here: sent. Delivered and read
+       arrive with the server — a local message never claims them. */
   };
 
   const send = () => {
@@ -323,28 +330,89 @@ export function ChatThread({
       replyTo: replyDraft ? { who: nameOf(replyDraft.who, convo), text: replyDraft.text || replyDraft.kind } : undefined,
     });
     setDraft("");
+    ctx?.setChatDraft(convoId, "");
     setReplyDraft(null);
     setMentionFor(false);
   };
 
-  const sendVoice = () => {
-    setRecording(false);
-    if (recSecs < 1) { setRecSecs(0); return; }
-    const id = `me-${Date.now()}`;
-    push({
-      id,
-      who: "me", kind: "voice", dur: recSecs,
-      text: "Voice note — Noor keeps a transcript as you speak.",
-      at: nowAt(), receipt: "sent",
-    });
+  /* ---- the real voice note ------------------------------------------
+     A MediaRecorder session records the room; the audio is kept in
+     the vault; the message carries the real file. Nothing pretends —
+     if the microphone is declined, the composer says so. */
+  const beginVoice = async () => {
+    const session = await startVoice();
+    if (!session) {
+      say("The microphone stayed closed — a voice note needs its permission", "ok");
+      return;
+    }
+    voiceRef.current = { session, startedAt: Date.now() };
     setRecSecs(0);
-    say("Voice note sent — the transcript is Noor's gift", "noor");
-    /* the summary arrives while the note is still warm */
-    setTimeout(() => {
-      setMsgs((ms) => ms.map((x) => (x.id === id && !x.summary
-        ? { ...x, summary: "Noor kept this: the heart of the note, one line, ready for the next reply." }
-        : x)));
-    }, 2600);
+    setRecording(true);
+  };
+
+  const sendVoice = async () => {
+    const v = voiceRef.current;
+    if (!v) { setRecording(false); return; }
+    setRecording(false);
+    voiceRef.current = null;
+    const held = await v.session.stop();
+    if (!held || held.dur < 1) return;
+    setUploading("Keeping your voice note…");
+    const put = await putMedia(held.blob, { name: `voice-${Date.now()}.webm`, mime: held.blob.type, dur: held.dur });
+    setUploading(null);
+    if (!put) {
+      say("The note could not be kept on this device — nothing was sent half-kept", "ok");
+      return;
+    }
+    push({
+      id: `me-${Date.now()}`,
+      who: "me", kind: "voice", dur: held.dur,
+      text: "",
+      at: nowAt(), receipt: "sent",
+      media: { key: put.key, mime: put.mime, name: put.name, size: put.size, dur: held.dur },
+    });
+    say("Voice note kept and sent", "ok");
+  };
+
+  const cancelVoice = () => {
+    voiceRef.current?.session.cancel();
+    voiceRef.current = null;
+    setRecording(false);
+    setRecSecs(0);
+  };
+
+  /* ---- the real attachments ------------------------------------------
+     The picker opens; the file is kept whole in the vault; the message
+     carries what was actually sent. A failed keep is said, not faked. */
+  const attach = async (opts: { accept: string; kind: "image" | "doc"; label: string }) => {
+    setAttachOpen(false);
+    const picked = await pickFiles({ accept: opts.accept, multiple: false });
+    if (!picked.length) return;
+    const f = picked[0];
+    setUploading(`Keeping ${f.file.name}…`);
+    let put: MediaPut | null = null;
+    if (opts.kind === "image" && f.file.type.startsWith("image/")) {
+      const packed = await compressImage(f.file);
+      put = await putMedia(packed.blob, { name: f.file.name, mime: packed.blob.type, w: packed.w, h: packed.h });
+    } else {
+      put = await putMedia(f.file, { name: f.file.name, mime: f.file.type });
+    }
+    setUploading(null);
+    if (!put) {
+      say(`${opts.label} could not be kept on this device — nothing was sent half-kept`, "ok");
+      return;
+    }
+    push({
+      id: `me-${Date.now()}`,
+      who: "me",
+      kind: opts.kind === "image" ? "image" : "doc",
+      text: "",
+      at: nowAt(), receipt: "sent",
+      ...(opts.kind === "image"
+        ? { media: { key: put.key, mime: put.mime, name: put.name, size: put.size, w: put.w, h: put.h } }
+        : { doc: { name: put.name, size: humanSize(put.size) } }),
+    });
+    say(`${opts.label} kept and sent`, "ok");
   };
 
   const react = (msgId: string, k: ReactionKey) => {
@@ -500,7 +568,7 @@ export function ChatThread({
       {/* ---- messages ---- */}
       <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto py-1" style={{ scrollbarWidth: "none" }}>
         {convo.kind === "live" && (
-          <p className="mono self-center rounded-full bg-black/30 px-4 py-1.5 text-[0.5rem] tracking-[0.16em] text-[var(--l-20)] backdrop-blur-sm">
+          <p className="mono self-center rounded-full bg-[var(--stamp-chip)] px-4 py-1.5 text-[0.5rem] tracking-[0.16em] text-[var(--stamp-chip-ink)] backdrop-blur-sm">
             THE ROOM SPEAKS — WORDS LIVE AND PASSING, NOOR&apos;S KEPT
           </p>
         )}
@@ -514,7 +582,7 @@ export function ChatThread({
               style={{ marginTop: i === 0 ? 0 : showDay ? 14 : first ? 16 : 3 }}
             >
               {showDay && (
-                <p className="mono mb-3 self-center rounded-full bg-black/30 px-4 py-1.5 text-[0.5rem] tracking-[0.16em] text-[var(--l-20)]">{m.at}</p>
+                <p className="mono mb-3 self-center rounded-full bg-[var(--stamp-chip)] px-4 py-1.5 text-[0.5rem] tracking-[0.16em] text-[var(--stamp-chip-ink)]">{m.at}</p>
               )}
               <MessageBubble
                 key={m.id}
@@ -631,18 +699,18 @@ export function ChatThread({
         )}
       </AnimatePresence>
 
-      {/* attach menu */}
+      {/* attach menu — every choice opens a real picker and keeps the real file */}
       <AnimatePresence>
         {attachOpen && (
           <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8, transition: { duration: 0.15 } }} className="glass glass--veil grain mb-2.5 flex flex-col gap-1 rounded-[var(--r-md)] p-2">
             <button
-              onClick={() => { push({ id: `me-${Date.now()}`, who: "me", kind: "image", text: "The page we discussed — photographed just now.", at: nowAt(), receipt: "sent" }); setAttachOpen(false); say("Image sent", "ok"); }}
+              onClick={() => attach({ accept: "image/*", kind: "image", label: "The image" })}
               className="flex min-h-[46px] items-center gap-3 rounded-[var(--r-sm)] px-4 text-[0.84rem] text-[var(--l-80)] transition-colors hover:bg-[rgba(255,255,255,0.05)]"
             >
-              <ImageIcon size={14} color="var(--noor)" /> An image
+              <ImageIcon size={14} color="var(--noor)" /> A photo or screenshot
             </button>
             <button
-              onClick={() => { push({ id: `me-${Date.now()}`, who: "me", kind: "doc", doc: { name: "Sūrah al-Mulk — study sheet.pdf", size: "840 KB" }, text: "", at: nowAt(), receipt: "sent" }); setAttachOpen(false); say("Document sent", "ok"); }}
+              onClick={() => attach({ accept: "application/pdf,.doc,.docx,.txt,.md", kind: "doc", label: "The document" })}
               className="flex min-h-[46px] items-center gap-3 rounded-[var(--r-sm)] px-4 text-[0.84rem] text-[var(--l-80)] transition-colors hover:bg-[rgba(255,255,255,0.05)]"
             >
               <FileText size={14} color="var(--noor)" /> A document
@@ -663,51 +731,94 @@ export function ChatThread({
         )}
       </AnimatePresence>
 
-      {/* ---- composer ---- */}
+      {/* the keeping line — uploads state themselves, briefly */}
+      {uploading && (
+        <p className="mono mb-2 px-2 text-[0.56rem] tracking-[0.14em] text-[var(--noor-deep)]" role="status">
+          {uploading.toUpperCase()}
+        </p>
+      )}
+
+      {/* ---- the composer — premium, multiline, honest --------------------
+           one field that grows with the thought: ↵ sends, ⇧↵ breaks
+           the line, the draft survives the reload, and the voice is
+           a real recording, never a timer in a costume. */}
       <div
-        className="mt-1 flex items-center gap-1 rounded-[26px] px-2 py-2"
-        style={{ background: "var(--s-2)", boxShadow: anyTrayOpen ? "inset 0 0 0 1px rgba(239,230,209,0.25)" : "inset 0 0 0 1px var(--l-06)" }}
+        className="mt-1 flex items-end gap-1 rounded-[26px] px-2 py-2"
+        style={{ background: "var(--s-2)", boxShadow: anyTrayOpen || recording ? "inset 0 0 0 1px rgba(239,230,209,0.25)" : "inset 0 0 0 1px var(--l-06)" }}
       >
-        <TrayBtn on={emojiOpen} onClick={() => { setEmojiOpen(!emojiOpen); closeTraysExcept("emoji"); }} icon={Smile} label="Emoji" />
-        <TrayBtn on={stickerOpen} onClick={() => { setStickerOpen(!stickerOpen); closeTraysExcept("sticker"); }} icon={Sparkles} label="Stickers" />
-        <TrayBtn on={attachOpen} onClick={() => { setAttachOpen(!attachOpen); closeTraysExcept("attach"); }} icon={Paperclip} label="Attach" />
-        <div className="min-w-0 flex-1">
-          <input
-            value={draft}
+        <div className="flex items-center gap-0.5 pb-1">
+          <TrayBtn on={emojiOpen} onClick={() => { setEmojiOpen(!emojiOpen); closeTraysExcept("emoji"); }} icon={Smile} label="Emoji" />
+          <TrayBtn on={stickerOpen} onClick={() => { setStickerOpen(!stickerOpen); closeTraysExcept("sticker"); }} icon={Sparkles} label="Stickers" />
+          <TrayBtn on={attachOpen} onClick={() => { setAttachOpen(!attachOpen); closeTraysExcept("attach"); }} icon={Paperclip} label="Attach" />
+        </div>
+        <div className="relative min-w-0 flex-1">
+          {replyDraft && !recording && (
+            <p className="mono absolute -top-6 left-1 max-w-full truncate text-[0.5rem] tracking-[0.12em] text-[var(--l-20)]">
+              REPLYING TO {nameOf(replyDraft.who, convo).toUpperCase()} · {replyDraft.text?.slice(0, 34).toUpperCase() || replyDraft.kind.toUpperCase()}
+            </p>
+          )}
+          <textarea
+            ref={textRef}
+            value={recording ? "" : draft}
             onChange={(e) => {
+              if (recording) return;
               setDraft(e.target.value);
+              ctx?.setChatDraft(convoId, e.target.value);
               setMentionFor(e.target.value.slice(-1) === "@");
+              const el = e.currentTarget;
+              el.style.height = "auto";
+              el.style.height = `${Math.min(el.scrollHeight, 132)}px`;
             }}
-            onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) send(); }}
-            placeholder={recording ? "Recording…" : "Write, gently…"}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                send();
+                if (textRef.current) textRef.current.style.height = "auto";
+              }
+            }}
+            rows={1}
+            placeholder={recording ? "Listening…" : "Write, gently…"}
             aria-label="Message"
-            className="w-full bg-transparent py-2.5 text-[0.95rem] text-[var(--l-100)] outline-none placeholder:text-[var(--l-20)]"
+            className="max-h-[132px] w-full resize-none bg-transparent py-2.5 text-[0.95rem] leading-[1.6] text-[var(--l-100)] outline-none placeholder:text-[var(--l-20)]"
           />
         </div>
-        {draft.trim() ? (
-          <button onClick={send} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-all hover:scale-105" style={{ background: "var(--noor)" }} aria-label="Send message">
-            <Send size={14} color="var(--s-2)" />
-          </button>
-        ) : (
-          <button
-            onClick={() => { if (recording) sendVoice(); else { setRecSecs(0); setRecording(true); } }}
-            aria-label={recording ? "Stop and send voice note" : "Record a voice note"}
-            className={`relative flex h-10 shrink-0 items-center justify-center rounded-full transition-all ${recording ? "px-3.5" : "w-10 hover:bg-[rgba(255,255,255,0.06)]"}`}
-            style={recording ? { background: "rgba(226,138,118,0.15)", boxShadow: "0 0 0 1px rgba(226,138,118,0.5)" } : undefined}
-          >
-            {recording ? (
+        {recording ? (
+          <div className="flex shrink-0 items-center gap-1 pb-1">
+            <button
+              onClick={cancelVoice}
+              aria-label="Discard the recording"
+              className="flex h-10 w-10 items-center justify-center rounded-full transition-colors hover:bg-[rgba(255,255,255,0.06)]"
+            >
+              <Trash2 size={15} color="var(--l-40)" />
+            </button>
+            <button
+              onClick={sendVoice}
+              aria-label="Stop and send the voice note"
+              className="relative flex h-10 shrink-0 items-center justify-center rounded-full px-3.5 transition-all"
+              style={{ background: "rgba(226,138,118,0.15)", boxShadow: "0 0 0 1px rgba(226,138,118,0.5)" }}
+            >
               <span className="mono flex items-center gap-2 text-[0.62rem] tracking-[0.1em] text-[var(--live)]">
                 <span className="h-2 w-2 rounded-full anim-glow-pulse" style={{ background: "var(--live)" }} />
                 {String(Math.floor(recSecs / 60)).padStart(2, "0")}:{String(recSecs % 60).padStart(2, "0")}
               </span>
-            ) : (
-              <Mic size={16} color="var(--l-60)" />
-            )}
+            </button>
+          </div>
+        ) : draft.trim() ? (
+          <button onClick={send} className="mb-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-all hover:scale-105 active:scale-95" style={{ background: "var(--noor)" }} aria-label="Send message">
+            <Send size={14} color="var(--s-2)" />
+          </button>
+        ) : (
+          <button
+            onClick={beginVoice}
+            aria-label="Record a voice note"
+            className="mb-1 relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-all hover:bg-[rgba(255,255,255,0.06)]"
+          >
+            <Mic size={16} color="var(--l-60)" />
           </button>
         )}
       </div>
       <p className="mono mt-2 text-center text-[0.48rem] tracking-[0.16em] text-[var(--l-20)]">
-        {recording ? "TAP THE MIC AGAIN TO SEND · NOOR TRANSCRIBES" : "PRESS ↵ TO SEND · EVERY WORD STAYS YOURS"}
+        {recording ? "RECORDING — SEND OR DISCARD" : "↵ SENDS · ⇧↵ BREAKS THE LINE · EVERY WORD STAYS YOURS"}
       </p>
 
       {/* ---- message actions ---- */}
@@ -855,7 +966,7 @@ export function MessageBubble({
 
   if (system) {
     return (
-      <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="mono self-center rounded-full bg-black/30 px-4 py-1.5 text-center text-[0.5rem] tracking-[0.16em] text-[var(--l-20)]">
+      <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="mono self-center rounded-full bg-[var(--stamp-chip)] px-4 py-1.5 text-center text-[0.5rem] tracking-[0.16em] text-[var(--stamp-chip-ink)]">
         {m.text.toUpperCase()}
       </motion.div>
     );
@@ -1174,7 +1285,7 @@ function VoiceBubble({ m, mine }: { m: Msg; mine: boolean }) {
           onClick={toggle}
           aria-label={playing ? "Pause voice note" : "Play voice note"}
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-all hover:scale-105"
-          style={{ background: mine ? "rgba(239,230,209,0.9)" : "rgba(239,230,209,0.16)", boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.3)" }}
+          style={{ background: mine ? "var(--accent-solid)" : "var(--glass-fill-c)", boxShadow: "inset 0 0 0 1px var(--edge-a)" }}
         >
           {playing ? <Pause size={13} color="var(--s-2)" /> : <Play size={13} color={mine ? "var(--s-2)" : "var(--noor)"} className="ml-0.5" />}
         </button>

@@ -310,7 +310,7 @@ export default function ImmersiveShorts({ embedded = false }: { embedded?: boole
             >
               <svg width="17" height="17" viewBox="0 0 24 24" fill={mine[reel.id] ? "var(--noor)" : "none"} stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" /></svg>
             </ActionButton>
-            <span className="mono text-[0.5rem] tracking-[0.08em] text-[var(--l-40)]">{mine[reel.id] ? REACTIONS.find((r) => r.key === mine[reel.id])?.label : reel.likes.toLocaleString()}</span>
+            <span className="mono text-[0.5rem] tracking-[0.08em] text-[var(--l-40)]">{mine[reel.id] ? REACTIONS.find((r) => r.key === mine[reel.id])?.label : "WORD"}</span>
 
             <ActionButton
               label="Open the discussion"
@@ -318,7 +318,6 @@ export default function ImmersiveShorts({ embedded = false }: { embedded?: boole
             >
               <MessageCircle size={17} strokeWidth="1.7" aria-hidden />
             </ActionButton>
-            <span className="mono mb-1 text-[0.5rem] tracking-[0.08em] text-[var(--l-40)]">{reel.comments}</span>
 
             <ActionButton
               label={saved[reel.id] ? "Remove from your shelf" : "Keep this short"}
@@ -353,7 +352,7 @@ export default function ImmersiveShorts({ embedded = false }: { embedded?: boole
                   {author.name}
                   {author.verified && <span className="mono rounded-full px-1.5 py-0.5 text-[0.44rem] tracking-[0.12em]" style={{ background: "rgba(217,198,155,0.12)", color: "var(--noor-deep)" }}>SCHOLAR</span>}
                 </p>
-                <p className="mono truncate text-[0.5rem] tracking-[0.14em] text-[var(--l-40)]">{author.title.toUpperCase()} · {author.students} STUDENTS</p>
+                <p className="mono truncate text-[0.5rem] tracking-[0.14em] text-[var(--l-40)]">{author.title.toUpperCase()}</p>
               </div>
               <button
                 className="mono shrink-0 rounded-full px-3.5 py-2 text-[0.54rem] tracking-[0.14em] text-[var(--s-2)] transition-all duration-300 hover:scale-[1.04] active:scale-[0.97]"

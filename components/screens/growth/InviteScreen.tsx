@@ -153,7 +153,7 @@ export default function InviteScreen() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: i * 0.06, duration: DUR.rise, ease: EASE.rise }}
             >
-              <ShareCard title={m.title} when={m.when} claim={m.claim} name={user?.name ?? "Idris Karim"} initials={user?.initials ?? "IK"} onShare={() => copy("link")} />
+              <ShareCard title={m.title} when={m.when} claim={m.claim} name={user?.name || "Guest"} initials={user?.initials || "GU"} onShare={() => copy("link")} />
             </motion.div>
           ))}
         </div>

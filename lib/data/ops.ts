@@ -128,9 +128,9 @@ export const FLAG_LABELS: Record<string, { label: string; note: string }> = {
 };
 
 export const AUDIT_SEED: { at: string; actor: string; actorRole: string; action: string; target: string; detail?: string }[] = [
-  { at: "2026-12-22T09:41:00Z", actor: "Idris Karim", actorRole: "admin", action: "feature flag", target: "live.qa → on", detail: "Enabled for all institutions" },
+  { at: "2026-12-22T09:41:00Z", actor: "Platform steward", actorRole: "admin", action: "feature flag", target: "live.qa → on", detail: "Enabled for all institutions" },
   { at: "2026-12-21T18:22:00Z", actor: "Sufyan Q.", actorRole: "moderator", action: "content removed", target: "Post #9912", detail: "Copyrighted scans; reporter notified" },
-  { at: "2026-12-21T14:03:00Z", actor: "Idris Karim", actorRole: "admin", action: "account suspended", target: "Waleed Sarsi", detail: "7 days — live-room disruption" },
+  { at: "2026-12-21T14:03:00Z", actor: "Platform steward", actorRole: "admin", action: "account suspended", target: "Waleed Sarsi", detail: "7 days — live-room disruption" },
   { at: "2026-12-20T11:47:00Z", actor: "Aisha Bakr", actorRole: "owner", action: "invitation sent", target: "3 teachers", detail: "Nūr Academy winter cohort" },
   { at: "2026-12-19T08:15:00Z", actor: "System", actorRole: "admin", action: "broadcast", target: "All users", detail: "Maintenance window announced" },
 ];

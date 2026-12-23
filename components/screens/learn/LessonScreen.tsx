@@ -19,9 +19,12 @@ import { celebrate } from "@/lib/celebrate";
    ============================================================ */
 
 export default function LessonScreen({ id }: { id: string }) {
-  const { go, toast, setNoorOpen, saved, toggleSave, nowPlaying, playMedia } = useIBAL();
+  const { go, toast, setNoorOpen, saved, toggleSave, nowPlaying, playMedia, markLessonDone, lessonDone } = useIBAL();
   const course = COURSES.find((c) => c.id === id);
-  const lessonIdx = Math.max(0, MULK_LESSONS.findIndex((l) => l.state === "current"));
+  /* the lesson you stand on is the first one the record shows
+     unfinished — a fresh account begins at the opening */
+  const firstOpenIdx = MULK_LESSONS.findIndex((l) => !lessonDone[l.id]);
+  const lessonIdx = firstOpenIdx >= 0 ? firstOpenIdx : 0;
   const lesson = MULK_LESSONS[lessonIdx];
   const prevLesson = lessonIdx > 0 ? MULK_LESSONS[lessonIdx - 1] : null;
   const nextLesson = lessonIdx < MULK_LESSONS.length - 1 ? MULK_LESSONS[lessonIdx + 1] : null;
@@ -74,6 +77,10 @@ export default function LessonScreen({ id }: { id: string }) {
   const complete = () => {
     setCompleted(true);
     setPlaying(false);
+    /* the honest ledger — the streak, the heatmap and the daily goal
+       all learn from this one call. The screen already celebrates, so
+       the ledger stays quiet about its own housekeeping. */
+    markLessonDone(lesson.id, { quiet: true, minutes: lesson.min }); /* the lesson's own length is the truth */
     /* the ceremony — completion as light, shareable as a card.
        A deliberate act fires every time; the engine only silences
        the ambient joys. */

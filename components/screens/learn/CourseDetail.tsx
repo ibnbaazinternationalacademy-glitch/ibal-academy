@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { BadgeCheck, Lock, Play, Star } from "lucide-react";
+import { BadgeCheck, Play, Star } from "lucide-react";
 import { DUR, EASE } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
-import { COURSES, MULK_LESSONS, PEOPLE } from "@/lib/data";
+import { COURSES, COURSE_COVERS, MULK_LESSONS, PEOPLE } from "@/lib/data";
 import { Avatar, Chip } from "@/components/ui/controls";
 import { BackButton, CoverArt, EmptyState, LightBar, StatNum, Tabs } from "@/components/app/kit";
 
@@ -15,7 +15,7 @@ import { BackButton, CoverArt, EmptyState, LightBar, StatNum, Tabs } from "@/com
    ============================================================ */
 
 export default function CourseDetail({ id }: { id: string }) {
-  const { go, enrolled, enroll, saved, toggleSave, toast } = useIBAL();
+  const { go, enrolled, enroll, saved, toggleSave, toast, lessonDone } = useIBAL();
   const course = COURSES.find((c) => c.id === id);
   const [tab, setTab] = useState("Overview");
   const [wide, setWide] = useState(false);
@@ -48,7 +48,18 @@ export default function CourseDetail({ id }: { id: string }) {
   const isEnrolled = !!enrolled[course.id];
   const isSaved = !!saved[course.id];
 
-  const lessons = course.id === "mulk" ? MULK_LESSONS : MULK_LESSONS.map((l, i) => ({ ...l, id: `${course.id}-l${l.n}`, state: (i < (course.currentLesson ?? 0) ? "done" : i === (course.currentLesson ?? 0) ? "current" : "locked") as "done" | "current" | "locked" }));
+  /* the curriculum keeps its keying convention: plain ids for al-Mulk,
+     `${course.id}-l${l.n}` elsewhere. Nothing here is locked — gating
+     was a fabrication; whether a lesson is done or next is decided by
+     the account's real record (store.lessonDone), never by seed. */
+  const base = course.id === "mulk" ? MULK_LESSONS : MULK_LESSONS.map((l) => ({ ...l, id: `${course.id}-l${l.n}` }));
+  const firstOpenIdx = base.findIndex((l) => !lessonDone[l.id]);
+  const doneCount = base.filter((l) => lessonDone[l.id]).length;
+  const pct = Math.round((doneCount / base.length) * 100);
+  const lessons = base.map((l, i) => ({
+    ...l,
+    state: (lessonDone[l.id] ? "done" : i === firstOpenIdx && isEnrolled ? "current" : "open") as "done" | "current" | "open",
+  }));
 
   return (
     <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start lg:gap-12">
@@ -65,7 +76,7 @@ export default function CourseDetail({ id }: { id: string }) {
 
       {/* cover */}
       <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: DUR.rise, ease: EASE.rise }} className="relative overflow-hidden rounded-[var(--r-xl)]">
-        <CoverArt seed={course.id} className="h-48 w-full md:h-56" />
+        <CoverArt seed={course.id} src={COURSE_COVERS[course.id]} alt={course.title} className="h-48 w-full md:h-56" />
         <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent p-6 md:p-8">
           <Chip tone="noor">{course.category.toUpperCase()} · {course.level.toUpperCase()}</Chip>
           <h1 className="serif mt-3.5 max-w-[24em] text-[1.8rem] leading-[1.15] text-[var(--l-100)] md:text-[2.1rem]">{course.title}</h1>
@@ -86,8 +97,7 @@ export default function CourseDetail({ id }: { id: string }) {
             </div>
           </button>
           <div className="flex items-center">
-            <StatNum n={course.rating} l="RATING" border={false} />
-            <StatNum n={course.students} l="STUDENTS" />
+            <StatNum n={course.level.toUpperCase()} l="LEVEL" border={false} />
             <StatNum n={`${course.lessonsCount}`} l="LESSONS" />
           </div>
         </div>
@@ -117,30 +127,19 @@ export default function CourseDetail({ id }: { id: string }) {
 
       {tab === "Curriculum" && !wide && (
         <motion.div {...rise} className="flex flex-col gap-2.5">
-          {lessons.map((l) => <LessonRow key={l.id} l={l} locked={l.state === "locked" && !isEnrolled} onOpen={() => (l.state === "locked" && !isEnrolled ? toast("Finish the lesson before it to open this one", "ok") : go(`learn/lesson/${course.id}`))} />)}
+          {lessons.map((l) => <LessonRow key={l.id} l={l} onOpen={() => go(`learn/lesson/${course.id}`)} />)}
         </motion.div>
       )}
 
       {tab === "Reviews" && (
         <motion.div {...rise} className="flex flex-col gap-3.5">
-          {[
-            { who: "zm", stars: 5, text: "The pace is a mercy. I finished twelve lessons without ever feeling behind." },
-            { who: "so", stars: 5, text: "Noor's notes between lessons carry the halaqah into the week. Worth it alone." },
-            { who: "ya", stars: 4, text: "Would love more Arabic-only segments; the bilingual balance is already close." },
-          ].map((r) => (
-            <div key={r.who} className="glass glass--veil rounded-[var(--r-md)] p-5">
-              <div className="flex items-center gap-3">
-                <Avatar initials={PEOPLE[r.who].initials} size={34} />
-                <p className="flex-1 text-[0.86rem] font-medium text-[var(--l-100)]">{PEOPLE[r.who].name}</p>
-                <span className="flex gap-1">
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <Star key={i} size={11} color={i < r.stars ? "var(--noor)" : "rgba(255,255,255,0.15)"} fill={i < r.stars ? "var(--noor)" : "none"} />
-                  ))}
-                </span>
-              </div>
-              <p className="mt-3.5 text-[0.88rem] leading-[1.7] text-[var(--l-60)]">{r.text}</p>
-            </div>
-          ))}
+          {/* no review is invented on a reader's behalf — the words
+              gather here only as real cohorts finish and write them */}
+          <EmptyState
+            icon={Star}
+            title="No reviews kept yet"
+            hint="Reviews are written by hands that finished the course. None are kept here yet — the words will gather as the cohorts complete it."
+          />
         </motion.div>
       )}
 
@@ -150,19 +149,19 @@ export default function CourseDetail({ id }: { id: string }) {
           through and muddle the primary action. */}
       <div className="sticky bottom-24 z-30 lg:bottom-8" style={{ overflowX: "clip" }}>
         <div className="pointer-events-none absolute inset-x-[-20px] bottom-[-20px] top-[-40px] bg-gradient-to-t from-[rgba(2,2,3,0.95)] via-[rgba(2,2,3,0.6)] to-transparent md:inset-x-[-32px]" aria-hidden />
-                {isEnrolled ? (
+        {isEnrolled ? (
           <div className="rounded-[var(--r-lg)] p-5" style={{ background: "rgba(10,10,12,0.96)", boxShadow: "0 0 0 1px rgba(239,230,209,0.10), 0 24px 60px -24px rgba(0,0,0,0.9)", backdropFilter: "blur(22px)" }}>
             <div className="mb-3 flex items-baseline justify-between">
-              <span className="mono text-[0.6rem] tracking-[0.16em] text-[var(--l-40)]">YOUR PROGRESS</span>
-              <span className="serif italic text-[1.1rem] text-[var(--noor-deep)]">{course.progress ?? 0}%</span>
+              <span className="mono text-[0.6rem] tracking-[0.16em] text-[var(--l-40)]">YOUR PROGRESS · {doneCount} / {base.length} LESSONS</span>
+              <span className="serif italic text-[1.1rem] text-[var(--noor-deep)]">{pct}%</span>
             </div>
-            <LightBar value={course.progress ?? 0} />
+            <LightBar value={pct} />
             <button
               onClick={() => go(`learn/lesson/${course.id}`)}
               className="mt-4.5 min-h-[52px] w-full rounded-full text-[0.88rem] font-medium text-black transition-all duration-300 hover:scale-[1.01] active:scale-[0.99]"
               style={{ background: "var(--l-100)", boxShadow: "0 0 30px -8px rgba(239,230,209,0.55)" }}
             >
-              {course.progress ? `Continue lesson ${course.currentLesson ?? 1}` : "Begin lesson 1"}
+              {doneCount === 0 ? "Begin lesson 1" : doneCount >= base.length ? "Review from lesson 1" : `Continue — lesson ${base[Math.max(0, firstOpenIdx)].n}`}
             </button>
           </div>
         ) : (
@@ -192,9 +191,8 @@ export default function CourseDetail({ id }: { id: string }) {
             <LessonRow
               key={l.id}
               l={l}
-              locked={l.state === "locked" && !isEnrolled}
               compact
-              onOpen={() => (l.state === "locked" && !isEnrolled ? toast("Finish the lesson before it to open this one", "ok") : go(`learn/lesson/${course.id}`))}
+              onOpen={() => go(`learn/lesson/${course.id}`)}
             />
           ))}
         </div>
@@ -203,29 +201,28 @@ export default function CourseDetail({ id }: { id: string }) {
   );
 }
 
-/* ---- one lesson of the outline — shared by tab and desk rail ---- */
+/* ---- one lesson of the outline — shared by tab and desk rail.
+   No locks: every lesson is open; done and next are the record's. ---- */
 
 function LessonRow({
-  l, locked, onOpen, compact = false,
+  l, onOpen, compact = false,
 }: {
-  l: { id: string; n: number; title: string; min: number; state: "done" | "current" | "locked" };
-  locked: boolean;
+  l: { id: string; n: number; title: string; min: number; state: "done" | "current" | "open" };
   onOpen: () => void;
   compact?: boolean;
 }) {
   return (
     <button
       onClick={onOpen}
-      aria-disabled={locked}
-      className={`group flex items-center gap-4 rounded-[var(--r-md)] text-left transition-colors duration-300 ${compact ? "min-h-[52px] px-3.5 py-2.5" : "min-h-[60px] px-5 py-4"} ${locked ? "opacity-55" : "hover:bg-[rgba(255,255,255,0.045)] active:scale-[0.995]"}`}
+      className={`group flex items-center gap-4 rounded-[var(--r-md)] text-left transition-colors duration-300 ${compact ? "min-h-[52px] px-3.5 py-2.5" : "min-h-[60px] px-5 py-4"} hover:bg-[rgba(255,255,255,0.045)] active:scale-[0.995]`}
       style={compact ? undefined : { boxShadow: "inset 0 0 0 1px var(--l-06)" }}
     >
       <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${l.state === "current" ? "glow-warm" : ""}`} style={{ background: "var(--s-3)" }}>
-        {locked ? <Lock size={13} color="var(--l-20)" /> : l.state === "done" ? <span className="mono text-[0.6rem] text-[var(--ok)]">✓</span> : <Play size={12} color="var(--noor)" fill="var(--noor)" className="ml-0.5" />}
+        {l.state === "done" ? <span className="mono text-[0.6rem] text-[var(--ok)]">✓</span> : <Play size={12} color="var(--noor)" fill="var(--noor)" className="ml-0.5" />}
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[0.9rem] font-medium text-[var(--l-100)]">{l.title}</span>
-        <span className="mono mt-1 block text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">LESSON {l.n} · {l.min} MIN {l.state === "current" ? "· WHERE YOU RESTED" : ""}</span>
+        <span className="mono mt-1 block text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">LESSON {l.n} · {l.min} MIN {l.state === "current" ? "· NEXT UP" : ""}</span>
       </span>
       {l.state === "done" && <span className="mono shrink-0 text-[0.6rem] text-[var(--ok)]">DONE</span>}
     </button>

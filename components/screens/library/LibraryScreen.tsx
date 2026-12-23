@@ -7,11 +7,12 @@ import { DUR, EASE } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { LIBRARY } from "@/lib/data";
 import { Chip } from "@/components/ui/controls";
-import { CoverArt, EmptyState, LightBar, SearchBar, SectionTitle } from "@/components/app/kit";
+import { CoverArt, EmptyState, SearchBar, SectionTitle } from "@/components/app/kit";
 
 /* ============================================================
    LIBRARY — books, research, PDFs, articles, audio.
-   Every item rests on glass; progress is a thread of light.
+   Every item rests on glass; the shelves are the platform's
+   own catalog, described only by what each work is.
    ============================================================ */
 
 const KINDS = ["All", "Book", "Research", "Article", "PDF", "Audio"];
@@ -23,7 +24,6 @@ export default function LibraryScreen() {
   const [kind, setKind] = useState("All");
 
   const items = kind === "All" ? LIBRARY : LIBRARY.filter((l) => l.kind === kind);
-  const reading = LIBRARY.filter((l) => l.progress);
 
   return (
     <div className="flex flex-col gap-11 pt-2">
@@ -33,34 +33,6 @@ export default function LibraryScreen() {
       </div>
 
       <SearchBar placeholder="Search books, papers, articles, audio…" />
-
-      {/* reading now */}
-      {reading.length > 0 && (
-        <section>
-          <SectionTitle kicker="LEFT MID-SENTENCE" title="Reading now" />
-          <div className="flex flex-col gap-3.5">
-            {reading.map((l) => (
-              <motion.button
-                key={l.id}
-                whileHover={{ y: -2 }}
-                transition={{ duration: DUR.swift, ease: EASE.glide }}
-                onClick={() => go(`library/reader/${l.id}`)}
-                className="glass grain flex items-center gap-5 rounded-[var(--r-md)] p-4.5 text-left"
-              >
-                <CoverArt seed={l.seed} className="h-16 w-24 shrink-0 rounded-[var(--r-sm)]" />
-                <div className="min-w-0 flex-1">
-                  <p className="line-clamp-2 text-[0.94rem] font-medium leading-snug text-[var(--l-100)]">{l.title}</p>
-                  <p className="mono mt-1 text-[0.58rem] tracking-[0.14em] text-[var(--l-20)]">{l.author.toUpperCase()} · {l.meta.toUpperCase()}</p>
-                  <div className="mt-2.5 flex items-center gap-3">
-                    <div className="min-w-0 flex-1"><LightBar value={l.progress!} /></div>
-                    <span className="serif italic shrink-0 text-[1.05rem] text-[var(--noor-deep)]">{l.progress}%</span>
-                  </div>
-                </div>
-              </motion.button>
-            ))}
-          </div>
-        </section>
-      )}
 
       {/* kinds */}
       <section>
@@ -107,7 +79,7 @@ export default function LibraryScreen() {
                       </div>
                       <h3 className="serif mt-4 line-clamp-2 text-[1.1rem] leading-snug text-[var(--l-100)]">{l.title}</h3>
                       <p className="mono mt-2 text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">{l.author.toUpperCase()} · {l.meta.toUpperCase()}</p>
-                      <p className="mono mt-4 text-[0.58rem] tracking-[0.14em] text-[var(--noor)]">{l.progress ? "CONTINUE →" : "OPEN →"}</p>
+                      <p className="mono mt-4 text-[0.58rem] tracking-[0.14em] text-[var(--noor)]">OPEN →</p>
                     </div>
                     <button
                       onClick={(e) => { e.stopPropagation(); toggleSave(l.id, l.title); }}

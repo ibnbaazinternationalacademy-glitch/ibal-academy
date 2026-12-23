@@ -87,8 +87,6 @@ export default function BroadcastDesk({
       when,
       startsIn: when === "Tonight · 20:30" ? 38 : when === "Tomorrow · 18:00" ? 1290 : 5140,
       audience: scope,
-      registered: 0,
-      remindeds: 0,
       note: note.trim() || "Prepared quietly — details to follow.",
     };
     setEvents((e) => [...e, ev]);
@@ -137,7 +135,7 @@ export default function BroadcastDesk({
               <p className="mono text-[0.54rem] tracking-[0.18em] text-[var(--noor-deep)]">NEXT DOOR · {nearest.room.toUpperCase()}</p>
               <p className="mt-1.5 truncate text-[0.95rem] font-medium text-[var(--l-100)]">{nearest.title}</p>
               <p className="mono mt-1 text-[0.56rem] tracking-[0.12em] text-[var(--l-40)]">
-                {nearest.when.toUpperCase()} · {nearest.registered + 0} REGISTERED · {nearest.remindeds} REMINDED
+                {nearest.when.toUpperCase()} · FOR THE {nearest.audience.toUpperCase()}
               </p>
             </div>
             <div className="flex items-center gap-2.5">
@@ -199,7 +197,7 @@ export default function BroadcastDesk({
           </span>
           <div className="min-w-0 flex-1">
             <p className="truncate text-[0.9rem] font-medium text-[var(--l-100)]">{e.title}</p>
-            <p className="mono mt-1 text-[0.56rem] tracking-[0.12em] text-[var(--l-40)]">{e.when.toUpperCase()} · {e.registered} REGISTERED · {e.audience.toUpperCase()}</p>
+            <p className="mono mt-1 text-[0.56rem] tracking-[0.12em] text-[var(--l-40)]">{e.when.toUpperCase()} · {e.room.toUpperCase()} · {e.audience.toUpperCase()}</p>
           </div>
           <button onClick={() => cancel(e.id)} className="mono flex min-h-[44px] items-center gap-1.5 rounded-full px-3 text-[0.54rem] tracking-[0.12em] text-[var(--l-20)] transition-colors hover:text-[var(--live)]" aria-label={`Release ${e.title}`}>
             <X size={11} />
@@ -308,7 +306,7 @@ export default function BroadcastDesk({
               Not now
             </Button>
           </div>
-          <p className="mono mt-4 text-[0.52rem] tracking-[0.14em] text-[var(--l-20)]">APPROVED CREATORS MAY ALSO GO LIVE — SOON, BY INVITATION</p>
+          <p className="mono mt-4 text-[0.52rem] tracking-[0.14em] text-[var(--l-20)]">YOU HOLD THE HOST DESK · SCHEDULED GATHERINGS CARRY THEIR OWN TITLE INTO THE ROOM</p>
         </div>
       </Sheet>
     </div>

@@ -28,7 +28,6 @@ import { modeForRole } from "@/lib/noor/providers/local";
 import { suggestionsFor, titleFrom } from "@/lib/noor/prompts";
 import { toolsFor } from "@/lib/noor/tools";
 import { resolveProvider } from "@/lib/noor/providers";
-import { COURSES, LIVE, INSTITUTION, ASSIGNMENTS, STUDENT_TASKS, TEACHER_COURSES } from "@/lib/data-core";
 import type { NoorConversation, NoorContext } from "@/lib/noor/types";
 
 /* today's minutes — the honest number, from the record of days */
@@ -385,15 +384,14 @@ export default function NoorShell() {
                   key="wb"
                   initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }}
                   transition={{ duration: DUR.glide, ease: EASE.rise }}
-                  className="mb-3 flex items-center gap-3 rounded-[var(--r-md)] border border-[rgba(239,230,209,0.22)] px-4 py-3"
-                  style={{ background: "rgba(239,230,209,0.06)" }}
+                  className="mb-3 flex items-center gap-3 rounded-[var(--r-md)] px-4 py-3"
+                  style={{ background: "var(--glass-fill-a)", boxShadow: "inset 0 0 0 1px var(--edge-a)" }}
                 >
                   <BookMarked size={14} strokeWidth={1.7} color="var(--noor)" />
                   <p className="min-w-0 flex-1 truncate text-[0.8rem] text-[var(--l-60)]">{welcomeBack.text}</p>
                   <button
                     onClick={() => { setCurrentId(welcomeBack.convoId); setWelcomeBack(null); }}
-                    className="mono shrink-0 rounded-full px-3 py-1.5 text-[0.52rem] tracking-[0.14em] text-[var(--s-abyss)]"
-                    style={{ background: "rgba(239,230,209,0.85)" }}
+                    className="mono shrink-0 rounded-full bg-[var(--l-100)] px-3 py-1.5 text-[0.52rem] tracking-[0.14em] text-black transition-transform active:scale-[0.97]"
                   >
                     CONTINUE
                   </button>
@@ -595,8 +593,7 @@ function Onboarding({ onDone }: { onDone: () => void }) {
           </div>
           <button
             onClick={() => (beat < beats.length - 1 ? setBeat(beat + 1) : onDone())}
-            className="mono flex min-h-[44px] items-center rounded-full px-6 text-[0.56rem] tracking-[0.16em] text-[var(--s-abyss)] transition-transform active:scale-[0.98]"
-            style={{ background: "linear-gradient(140deg, rgba(239,230,209,0.94), rgba(239,230,209,0.78))" }}
+            className="mono luminous flex min-h-[44px] items-center rounded-full bg-[var(--l-100)] px-6 text-[0.56rem] tracking-[0.16em] text-black transition-transform active:scale-[0.98]"
           >
             {beat < beats.length - 1 ? "NEXT — THE LAW" : "ENTER THE WORKSPACE"}
           </button>

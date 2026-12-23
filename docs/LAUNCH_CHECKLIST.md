@@ -55,3 +55,12 @@ bunx vercel@latest rollback <deployment-url> --token "$VERCEL_TOKEN"
 ```
 
 The app is stateless on the server (member data lives in their browsers); a rollback moves code only.
+
+## Product Excellence gates (23 Dec 2026) — verified
+
+- [x] Glass occlusion law: no text behind any glass surface displays through, all 10 themes (floors + chrome tokens)
+- [x] WCAG AA text floors in all four theme families (l-40/l-20 raised, accent-solid ink pair)
+- [x] Landing pre-account theme picker (OLED Dark / Light / Warm Paper / Midnight / Purple), instant apply, persisted
+- [x] Noor Mark brand system: SVG glyph, wordmark, favicon.ico, 512/192/180/maskable icons, 1200x630 OG card
+- [x] tabular-nums on all data numerals; press states; reduced-motion collapse
+- [x] 20-route production sweep: 0 errors, 0 overflow; mobile 375px 0 overflow; tsc clean; build 206 kB

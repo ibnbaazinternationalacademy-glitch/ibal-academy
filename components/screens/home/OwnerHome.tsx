@@ -8,15 +8,15 @@ import {
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { INSTITUTION, PEOPLE, greetingFor } from "@/lib/data";
-import { PORTALS } from "@/lib/roles";
+import { PORTALS, can } from "@/lib/roles";
 import { Avatar, Chip } from "@/components/ui/controls";
-import { LightBar, LoadingRows, NoorHint, SectionTitle, StatNum } from "@/components/app/kit";
+import { LoadingRows, NoorHint, SectionTitle, StatNum } from "@/components/app/kit";
 
 /* ============================================================
    THE OWNER'S ROOM — the institution's own morning room.
-   It answers one question first: "How is my institution
-   performing?" Growth, people, requests and the pulse of the
-   house — the CEO's view, not a school page.
+   It answers one question honestly: what does this house
+   actually hold? Applications on record, words that were sent,
+   acts that were done — the ledger, never a projected crowd.
    ============================================================ */
 
 const PORTAL_ICONS: Record<string, React.ComponentType<{ size?: number; strokeWidth?: number; color?: string }>> = {
@@ -24,25 +24,13 @@ const PORTAL_ICONS: Record<string, React.ComponentType<{ size?: number; strokeWi
 };
 import { Bookmark, Clock as Clock_, Play, Radio, UsersRound } from "lucide-react";
 
-/* the week's growth — new students per day, hand-set to tell
-   the story honestly rather than a fake sparkline */
-const GROWTH_7D = [
-  { day: "MON", n: 4 }, { day: "TUE", n: 6 }, { day: "WED", n: 3 },
-  { day: "THU", n: 7 }, { day: "FRI", n: 9 }, { day: "SAT", n: 6 }, { day: "SUN", n: 3 },
-];
-
-const TIMELINE = [
-  { id: "tl1", at: "2H", what: "Hana Suleiman joined Arabic Foundations", kind: "student" },
-  { id: "tl2", at: "3H", what: "Cohort 7 held its morphology halaqah — 64 attended", kind: "live" },
-  { id: "tl3", at: "5H", what: "Bilal Keshavjee uploaded Lesson 9 — Reading Room", kind: "content" },
-  { id: "tl4", at: "1D", what: "Faisal Nurdeen completed Tajwīd Studio quiz", kind: "learn" },
-  { id: "tl5", at: "1D", what: "Weekly report generated for the board", kind: "system" },
-];
-
 export default function OwnerHome() {
-  const { user, go, setNoorOpen, setSearchOpen, unreadNotifs, toast, audit, pushNotif } = useIBAL();
+  const { user, go, setNoorOpen, setSearchOpen, unreadNotifs, toast, audit, pushNotif, applications, reviewApplication, auditLog, announcements } = useIBAL();
   /* a founder's own academy is pending verification until the platform says otherwise */
   const ownHouse = !!user?.institution && user.institution !== INSTITUTION.name;
+  /* the desk of decisions — only applications the record actually holds */
+  const canReview = can(user?.role, "platform.users");
+  const pendingApps = applications.filter((a) => a.status === "pending");
   const [loading, setLoading] = useState(true);
   const [now, setNow] = useState(new Date());
 
@@ -54,8 +42,6 @@ export default function OwnerHome() {
   const firstName = user?.name.split(" ")[0] ?? "friend";
   const greeting = greetingFor(now.getHours());
   const portalList = PORTALS[user?.role ?? "owner"];
-  const admin = INSTITUTION.admin;
-  const maxGrowth = Math.max(...GROWTH_7D.map((g) => g.n));
 
   if (loading) {
     return (
@@ -115,11 +101,11 @@ export default function OwnerHome() {
           <h1 className="serif text-[length:var(--t-h2)] leading-tight text-[var(--l-100)]">{greeting}, {firstName}.</h1>
           <span className="glass glass--veil flex items-center gap-1.5 rounded-full px-3 py-1.5">
             <BadgeCheck size={12} color="var(--noor)" />
-            <span className="mono text-[0.52rem] tracking-[0.14em] text-[var(--noor)]">ownHouse ? "YOUR HOUSE — VERIFICATION PENDING" : "VERIFIED INSTITUTION"</span>
+            <span className="mono text-[0.52rem] tracking-[0.14em] text-[var(--noor)]">{ownHouse ? "YOUR HOUSE — VERIFICATION PENDING" : "VERIFIED INSTITUTION"}</span>
           </span>
         </div>
         <p className="mono mt-3 text-[0.62rem] tracking-[0.18em] text-[var(--l-40)]">
-          {user?.institution ?? INSTITUTION.name.toUpperCase()} · {INSTITUTION.est.toUpperCase()} · {admin.attendance}% ATTENDANCE THIS WEEK
+          {user?.institution ?? INSTITUTION.name.toUpperCase()} · {INSTITUTION.est.toUpperCase()} · ARABIC & THE CLASSICAL SCIENCES
         </p>
       </div>
       <button
@@ -134,59 +120,33 @@ export default function OwnerHome() {
   const kpiRow = (
     <div className="glass grain rounded-[var(--r-lg)] p-6">
       <div className="grid grid-cols-2 gap-5 sm:grid-cols-4">
-        {INSTITUTION.stats.map(([n, l]) => (
-          <StatNum key={l} n={n} l={l} />
-        ))}
+        {/* every number here is a record the house itself holds */}
+        <StatNum n={String(pendingApps.length)} l="AWAITING REVIEW" />
+        <StatNum n={String(applications.length)} l="APPLICATIONS ON RECORD" />
+        <StatNum n={String(INSTITUTION.courses.length)} l="COURSES OF STUDY" />
+        <StatNum n={String(INSTITUTION.events.length)} l="GATHERINGS POSTED" />
       </div>
     </div>
   );
 
   const performanceCard = (
     <section>
-      <SectionTitle kicker="HOW IS THE HOUSE?" title="Institution performance" />
+      <SectionTitle kicker="HOW IS THE HOUSE?" title="The house's ledger" />
       <div className="glass grain rounded-[var(--r-lg)] p-6">
         <div className="grid gap-5 sm:grid-cols-2">
           {[
-            { l: "COMPLETION", v: admin.completion, note: "UP 4 PTS THIS MONTH", good: true },
-            { l: "ATTENDANCE", v: admin.attendance, note: "HALAQAH ROOMS HOLD STEADY", good: true },
-            { l: "APPLICATIONS PENDING", v: Math.round((admin.pending / 40) * 100), note: `${admin.pending} AWAITING A DECISION`, good: false, raw: `${admin.pending}` },
-            { l: "NEW STUDENTS · 7 DAYS", v: 72, note: "+38 THIS WEEK", good: true, raw: "38" },
+            { l: "APPLICATIONS AWAITING REVIEW", v: String(pendingApps.length), note: "THEY GATHER HERE AS THEY ARRIVE" },
+            { l: "APPLICATIONS ON RECORD", v: String(applications.length), note: "EVERY DECISION IS WRITTEN DOWN" },
+            { l: "ANNOUNCEMENTS SENT", v: String(announcements.length), note: "KEPT WHERE THE HOUSE CAN READ THEM" },
+            { l: "COURSES OF STUDY", v: String(INSTITUTION.courses.length), note: "OPEN IN THE HALLS TODAY" },
           ].map((m) => (
-            <div key={m.l}>
-              <div className="flex items-baseline justify-between">
-                <p className="mono text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">{m.l}</p>
-                <p className="serif text-[1.35rem] text-[var(--l-100)]">{m.raw ?? `${m.v}%`}</p>
-              </div>
-              <div className="mt-2.5"><LightBar value={m.v} /></div>
-              <p className="mono mt-2 text-[0.5rem] tracking-[0.12em]" style={{ color: m.good ? "var(--noor-deep)" : "var(--live)" }}>
-                {m.note}
-              </p>
+            <div key={m.l} className="rounded-[var(--r-md)] px-5 py-4" style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}>
+              <p className="mono text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">{m.l}</p>
+              <p className="serif mt-1.5 text-[1.6rem] italic text-[var(--noor-deep)]">{m.v}</p>
+              <p className="mono mt-1.5 text-[0.5rem] tracking-[0.12em] text-[var(--l-20)]">{m.note}</p>
             </div>
           ))}
         </div>
-      </div>
-    </section>
-  );
-
-  const growthCard = (
-    <section>
-      <SectionTitle kicker="GATHERING MOMENTUM" title="Growth this week" />
-      <div className="glass grain rounded-[var(--r-lg)] p-6">
-        <div className="flex h-28 items-end gap-3" role="img" aria-label="New students per day this week, 38 total">
-          {GROWTH_7D.map((g) => (
-            <div key={g.day} className="flex min-w-0 flex-1 flex-col items-center gap-2">
-              <motion.div
-                initial={{ height: 0 }}
-                animate={{ height: `${(g.n / maxGrowth) * 84}px` }}
-                transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
-                className="w-full max-w-[34px] rounded-t-[6px]"
-                style={{ background: "linear-gradient(180deg, rgba(239,230,209,0.5), rgba(239,230,209,0.08))" }}
-              />
-              <span className="mono text-[0.48rem] tracking-[0.1em] text-[var(--l-20)]">{g.day}</span>
-            </div>
-          ))}
-        </div>
-        <p className="mono mt-4 text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">38 NEW STUDENTS · FRIDAY WAS THE HOUSE'S LOUDEST DAY</p>
       </div>
     </section>
   );
@@ -194,57 +154,79 @@ export default function OwnerHome() {
   const requestsCard = (
     <section>
       <SectionTitle kicker="THE DESK OF DECISIONS" title="Applications & requests" action="Institution" onAction={() => go("institution")} />
-      <div className="flex flex-col gap-2.5">
-        {admin.requests.map((r) => (
-          <div key={r.id} className="glass glass--veil flex items-center gap-4 rounded-[var(--r-md)] p-5">
-            <span className="glass flex h-10 w-10 shrink-0 items-center justify-center rounded-full">
-              {r.what.startsWith("Teacher") ? <GraduationCap size={15} color="var(--noor)" /> : <ClipboardList size={15} color="var(--l-60)" />}
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="text-[0.88rem] font-medium text-[var(--l-100)]">{r.who}</p>
-              <p className="mono mt-0.5 text-[0.54rem] tracking-[0.12em] text-[var(--l-40)]">{r.what.toUpperCase()}</p>
+      {pendingApps.length === 0 ? (
+        <div className="glass glass--veil rounded-[var(--r-md)] p-5">
+          <p className="text-[0.88rem] leading-[1.7] text-[var(--l-40)]">
+            No applications await review — they gather here as they arrive.
+          </p>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2.5">
+          {pendingApps.map((r) => (
+            <div key={r.id} className="glass glass--veil flex flex-wrap items-center gap-4 rounded-[var(--r-md)] p-5">
+              <span className="glass flex h-10 w-10 shrink-0 items-center justify-center rounded-full">
+                {r.kind === "teacher" ? <GraduationCap size={15} color="var(--noor)" /> : <ClipboardList size={15} color="var(--l-60)" />}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[0.88rem] font-medium text-[var(--l-100)]">{r.userName}</p>
+                <p className="mono mt-0.5 text-[0.54rem] tracking-[0.12em] text-[var(--l-40)]">
+                  {r.kind.toUpperCase()} APPLICATION{r.institutionName ? ` · ${r.institutionName.toUpperCase()}` : ""}
+                </p>
+              </div>
+              {canReview ? (
+                <div className="flex shrink-0 gap-2">
+                  <button
+                    onClick={() => {
+                      const ok = reviewApplication(r.id, "approved");
+                      if (!ok) { toast("Review rests with the platform's desk", "ok"); return; }
+                      toast(`Accepted — ${r.userName}`, "noor");
+                      audit("application approved", `${r.userName} — ${r.kind}`);
+                      pushNotif({ category: "institution", priority: "normal", kind: "apply", title: "Application approved", body: `${r.userName} — ${r.kind}. The desk is quieter by one.`, time: "NOW", link: "institution" });
+                    }}
+                    className="mono min-h-[40px] rounded-full px-4 text-[0.56rem] tracking-[0.14em] text-black transition-transform active:scale-95"
+                    style={{ background: "var(--l-100)" }}
+                  >
+                    ACCEPT
+                  </button>
+                  <button
+                    onClick={() => {
+                      const ok = reviewApplication(r.id, "declined");
+                      toast(ok ? `Declined — ${r.userName}` : "Review rests with the platform's desk", ok ? "ok" : "noor");
+                    }}
+                    className="mono min-h-[40px] rounded-full border border-[var(--l-10)] px-4 text-[0.56rem] tracking-[0.14em] text-[var(--l-40)] transition-colors hover:text-[var(--l-100)]"
+                  >
+                    DECLINE
+                  </button>
+                </div>
+              ) : (
+                <span className="mono shrink-0 rounded-full border border-[var(--l-10)] px-3.5 py-2 text-[0.54rem] tracking-[0.14em] text-[var(--l-40)]">PENDING</span>
+              )}
             </div>
-            <div className="flex shrink-0 gap-2">
-              <button
-                onClick={() => {
-                  toast(`Accepted — ${r.who}`, "noor");
-                  audit("application accepted", `${r.who} — ${r.what}`);
-                  pushNotif({ category: "institution", priority: "normal", kind: "apply", title: "Application accepted", body: `${r.who} — ${r.what}. The desk is quieter by one.`, time: "NOW", link: "institution" });
-                }}
-                className="mono min-h-[40px] rounded-full px-4 text-[0.56rem] tracking-[0.14em] text-black transition-transform active:scale-95"
-                style={{ background: "var(--l-100)" }}
-              >
-                ACCEPT
-              </button>
-              <button
-                onClick={() => {
-                  toast(`Declined — ${r.who}`, "ok");
-                  audit("application declined", `${r.who} — ${r.what}`);
-                }}
-                className="mono min-h-[40px] rounded-full border border-[var(--l-10)] px-4 text-[0.56rem] tracking-[0.14em] text-[var(--l-40)] transition-colors hover:text-[var(--l-100)]"
-              >
-                DECLINE
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 
   const timelineCard = (
     <section>
-      <SectionTitle kicker="THE HOUSE'S MEMORY" title="Activity timeline" />
+      <SectionTitle kicker="THE HOUSE'S MEMORY" title="What has been done" />
       <div className="glass grain rounded-[var(--r-lg)] p-6">
-        <div className="flex flex-col gap-0">
-          {TIMELINE.map((t, i) => (
-            <div key={t.id} className={`flex items-start gap-4 py-3.5 ${i > 0 ? "border-t border-[var(--l-06)]" : ""}`}>
-              <span className="mono w-9 shrink-0 pt-0.5 text-[0.54rem] tracking-[0.1em] text-[var(--l-20)]">{t.at}</span>
-              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: "var(--noor)", opacity: 0.7 }} />
-              <p className="min-w-0 flex-1 text-[0.86rem] leading-[1.6] text-[var(--l-60)]">{t.what}</p>
-            </div>
-          ))}
-        </div>
+        {auditLog.length === 0 ? (
+          <p className="text-[0.88rem] leading-[1.7] text-[var(--l-40)]">
+            Nothing has been done in this house yet — every serious act is written down here as it happens.
+          </p>
+        ) : (
+          <div className="flex flex-col">
+            {auditLog.slice(0, 6).map((t, i) => (
+              <div key={t.id} className={`flex items-start gap-4 py-3.5 ${i > 0 ? "border-t border-[var(--l-06)]" : ""}`}>
+                <span className="mono w-12 shrink-0 pt-0.5 text-[0.54rem] tracking-[0.1em] text-[var(--l-20)]">{new Date(t.at).toLocaleDateString("en", { day: "numeric", month: "short" }).toUpperCase()}</span>
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: "var(--noor)", opacity: 0.7 }} />
+                <p className="min-w-0 flex-1 text-[0.86rem] leading-[1.6] text-[var(--l-60)]"><span className="text-[var(--l-100)]">{t.action}</span> — {t.target}</p>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );
@@ -275,7 +257,7 @@ export default function OwnerHome() {
   const noorHintCard = (
     <section>
       <SectionTitle kicker="NOOR, QUIETLY" title="For the institution" />
-      <NoorHint text="Attendance dips 9% on Thursday evenings across cohorts. Moving the review session to Wednesday could recover most of it — shall I draft the announcement?" />
+      <NoorHint text="I keep only what this house has actually done — its applications, its announcements, its record. Ask me for a summary drawn from the ledger, never from invention." />
     </section>
   );
 
@@ -292,7 +274,7 @@ export default function OwnerHome() {
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-[0.9rem] font-medium text-[var(--l-100)]">Announce to teachers, staff or students</p>
-            <p className="mono mt-1 text-[0.56rem] tracking-[0.12em] text-[var(--l-40)]">THE LAST ONE REACHED 2,400 PEOPLE IN MINUTES</p>
+            <p className="mono mt-1 text-[0.56rem] tracking-[0.12em] text-[var(--l-40)]">WRITTEN ONCE · KEPT · DELIVERED WHERE ADDRESSED</p>
           </div>
           <Chip tone="noor">COMPOSE</Chip>
         </div>
@@ -322,7 +304,6 @@ export default function OwnerHome() {
         <div className="flex min-w-0 flex-col gap-10">
           {performanceCard}
           {requestsCard}
-          {growthCard}
           <div className="lg:hidden flex flex-col gap-10">
             {timelineCard}
             {noorHintCard}

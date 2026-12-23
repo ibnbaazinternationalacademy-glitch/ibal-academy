@@ -1,18 +1,21 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import {
-  Award, BadgeCheck, BookOpen, CalendarCheck, Flame, GraduationCap, Mic, Moon, Radio,
+  Award, BadgeCheck, BookOpen, CalendarCheck, Camera, Flame, GraduationCap, Image as ImageIcon, Mic, Moon, Radio,
   Scroll, Settings, Share2, Sparkles, ScrollText, Users,
 } from "lucide-react";
 import { DUR, EASE } from "@/lib/motion";
 import { useIBAL, type Role } from "@/lib/store";
 import { can } from "@/lib/roles";
-import { ACHIEVEMENTS, CERTIFICATES, CIRCLE_WEEK, LIBRARY, MULK_LESSONS, PEOPLE, POSTS } from "@/lib/data";
+import { ACHIEVEMENTS, COURSES, LIBRARY, MULK_LESSONS, POSTS, QUIZ } from "@/lib/data";
 import { NUR_LEVELS, levelFor, nurFrom } from "@/lib/progress";
+import { compressImage, pickFiles, putMedia } from "@/lib/media";
+import { revokeURL } from "@/lib/vault";
 import { Avatar } from "@/components/ui/controls";
 import { BackButton, EmptyState, LightBar, Ring, Sheet, StatNum, Tabs } from "@/components/app/kit";
+import CameraSheet, { type CameraResult } from "@/components/app/CameraSheet";
 import PostCard from "@/components/screens/social/PostCard";
 import { ShareCardSheet } from "@/components/lumen/ShareCard";
 import { InviteSheet } from "@/components/lumen/Invite";
@@ -43,23 +46,153 @@ const ACH_ICONS: Record<string, React.ComponentType<{ size?: number; color?: str
   ac6: Mic,
 };
 
+/* a certificate is not a row in a table — it is earned, and only
+   then written here. Shaped for the card and the light-ledger sheet. */
+type EarnedCert = { id: string; title: string; issuer: string; note: string };
+
 export default function ProfileScreen() {
-  const { user, go, saved, likes, follows, enrolled, myPosts, toast, streak, activityDays } = useIBAL();
+  const { user, go, saved, likes, follows, enrolled, myPosts, toast, streak, activityDays, quizBest, lessonDone, updateUser } = useIBAL();
   const [tab, setTab] = useState("Achievements");
-  const [certOpen, setCertOpen] = useState<(typeof CERTIFICATES)[number] | null>(null);
+  const [certOpen, setCertOpen] = useState<EarnedCert | null>(null);
   const [cardSpec, setCardSpec] = useState<ShareSpec | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
+
+  /* ---- the hand's own photograph -------------------------------
+     Camera or gallery, compressed in the browser, kept in the
+     vault; the record carries the key, the screen carries the
+     light. What fails, fails honestly. */
+  const [camOpen, setCamOpen] = useState(false);
+  const [photoMenu, setPhotoMenu] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let url: string | null = null;
+    let alive = true;
+    const load = async () => {
+      const key = user?.avatarKey;
+      if (!key) { setAvatarUrl(null); return; }
+      const { vaultURL } = await import("@/lib/vault");
+      const u = await vaultURL(key);
+      if (!alive) { if (u) revokeURL(u); return; }
+      url = u;
+      setAvatarUrl(u);
+    };
+    void load();
+    return () => { alive = false; if (url) revokeURL(url); };
+  }, [user?.avatarKey]);
+
+  const acceptPhoto = async (r: CameraResult) => {
+    setCamOpen(false);
+    setPhotoBusy(true);
+    try {
+      const put = await putMedia(r.blob, { name: "avatar.jpg", mime: "image/jpeg", w: r.w, h: r.h });
+      if (!put) {
+        toast("The photograph could not be kept — the vault stayed closed", "ok");
+        return;
+      }
+      updateUser({ avatarKey: put.key });
+      toast("Your photograph is kept — the light of the house, worn by you", "noor");
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const chooseFromGallery = async () => {
+    const picked = await pickFiles({ accept: "image/*" });
+    const file = picked[0]?.file;
+    if (!file) return;
+    setPhotoBusy(true);
+    try {
+      const c = await compressImage(file, 1024, 0.86);
+      const put = await putMedia(c.blob, { name: "avatar.jpg", mime: "image/jpeg", w: c.w, h: c.h });
+      if (!put) {
+        toast("The photograph could not be kept — the vault stayed closed", "ok");
+        return;
+      }
+      updateUser({ avatarKey: put.key });
+      toast("Your photograph is kept", "noor");
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  /* a small sheet of honest ways to arrive at a photo */
+  const photoSheet = (
+    <Sheet open={photoMenu} onClose={() => setPhotoMenu(false)} title="Your photograph">
+      <div className="flex flex-col gap-2.5 pb-2">
+        <button
+          onClick={() => { setPhotoMenu(false); setCamOpen(true); }}
+          className="flex min-h-[56px] items-center gap-4 rounded-[var(--r-md)] px-4.5 py-3.5 text-left transition-colors hover:bg-[rgba(255,255,255,0.045)]"
+          style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}
+        >
+          <span className="glass glass--veil flex h-10 w-10 items-center justify-center rounded-full"><Camera size={15} strokeWidth={1.6} color="var(--noor)" /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[0.9rem] font-medium text-[var(--l-100)]">Take a photograph</span>
+            <span className="mono mt-1 block text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">THE LENS OPENS — FRONT OR BACK</span>
+          </span>
+        </button>
+        <button
+          onClick={() => { setPhotoMenu(false); void chooseFromGallery(); }}
+          className="flex min-h-[56px] items-center gap-4 rounded-[var(--r-md)] px-4.5 py-3.5 text-left transition-colors hover:bg-[rgba(255,255,255,0.045)]"
+          style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}
+        >
+          <span className="glass glass--veil flex h-10 w-10 items-center justify-center rounded-full"><ImageIcon size={15} strokeWidth={1.6} color="var(--l-60)" /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[0.9rem] font-medium text-[var(--l-100)]">Choose from the gallery</span>
+            <span className="mono mt-1 block text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">COMPRESSED HERE, NEVER ELSEWHERE</span>
+          </span>
+        </button>
+        {user?.avatarKey && (
+          <button
+            onClick={() => { setPhotoMenu(false); updateUser({ avatarKey: null }); toast("The photograph was lifted — initials return", "ok"); }}
+            className="mono min-h-[44px] rounded-full px-4 text-[0.56rem] tracking-[0.16em] text-[var(--l-40)] transition-colors hover:text-[var(--live)]"
+          >
+            REMOVE PHOTOGRAPH
+          </button>
+        )}
+      </div>
+    </Sheet>
+  );
 
   /* everything here is counted, not invented */
   const savedPostIds = Object.keys(saved).filter((id) => POSTS.some((p) => p.id === id));
   const savedLibIds = Object.keys(saved).filter((id) => LIBRARY.some((l) => l.id === id));
   const savedSurahIds = Object.keys(saved).filter((id) => id.startsWith("surah-"));
   const savedCount = savedPostIds.length + savedLibIds.length + savedSurahIds.length;
-  const courseCount = Object.keys(enrolled).length;
-  const lessonsDone = MULK_LESSONS.filter((l) => l.state === "done").length;
+  const courseCount = Object.keys(enrolled).filter((k) => enrolled[k]).length;
+  const lessonsDone = Object.values(lessonDone).filter(Boolean).length;
   const friendsCount = Object.keys(follows).length;
-  const minutesGiven = Math.min(lessonsDone * 8, user?.goalMinutes ?? 30);
-  const todayPct = Math.min(100, Math.round((minutesGiven / (user?.goalMinutes ?? 30)) * 100));
+
+  /* ---- certificates: written only by the record. The platform's
+     one full curriculum is al-Mulk; its bar is the quiz — every
+     lesson answered whole (the pass mark is the quiz's own length:
+     a 4-question quiz is passed at 4 of 4). Nothing else is claimed. ---- */
+  const mulkCourse = COURSES.find((c) => c.id === "mulk");
+  const passMark = QUIZ.length; // quizBest keeps raw best scores — passing means a whole answer
+  const mulkPassed = MULK_LESSONS.length > 0 && MULK_LESSONS.every((l) => (quizBest[l.id] ?? 0) >= passMark);
+  const certificates: EarnedCert[] = mulkPassed && mulkCourse
+    ? [{ id: "mulk", title: mulkCourse.title, issuer: "IBAL", note: "every lesson's quiz answered whole" }]
+    : [];
+
+  /* achievements are earned from the record or not yet reached —
+     nothing here is granted by seed, and halaqah attendance is
+     not tracked on this device, so its lamp stays honestly dim */
+  const earnedMap: Record<string, boolean> = {
+    ac1: streak.current >= 12,
+    ac2: certificates.length > 0,
+    ac3: (quizBest["l1"] ?? 0) >= passMark || (quizBest["l2"] ?? 0) >= passMark,
+    ac4: lessonsDone >= 30,
+    ac5: false, // counted with the server — attendance is not kept locally
+    ac6: myPosts.length >= 1,
+  };
+  const earnedCount = ACHIEVEMENTS.filter((a) => earnedMap[a.id]).length;
+  const noteFor = (a: (typeof ACHIEVEMENTS)[number]) => (a.id === "ac5" ? "counted with the server" : a.note);
+
+  /* today's minutes are the record of today, nothing more */
+  const dayKeyOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const minutesToday = activityDays[dayKeyOf(new Date())] ?? 0;
+  const todayPct = Math.min(100, Math.round((minutesToday / (user?.goalMinutes ?? 30)) * 100));
+  const mulkDoneCount = MULK_LESSONS.filter((l) => lessonDone[l.id]).length;
   const mySavedPosts = POSTS.filter((p) => savedPostIds.includes(p.id));
 
   /* the journey of light — one honest arithmetic over the record */
@@ -67,8 +200,8 @@ export default function ProfileScreen() {
     lessonsDone,
     courses: courseCount,
     streakDays: streak.current,
-    certificates: CERTIFICATES.length,
-    achievements: ACHIEVEMENTS.length,
+    certificates: certificates.length,
+    achievements: earnedCount,
     saved: savedCount,
     posts: myPosts.length,
     following: friendsCount,
@@ -105,28 +238,22 @@ export default function ProfileScreen() {
     return weeks;
   })();
   const weekMinutes = (() => {
-    const today = new Date();
-    const mon = new Date(today.getTime() - ((today.getDay() + 6) % 7) * 86400000);
+    /* the trailing week, summed from the record's own day keys */
+    const now = new Date();
     let sum = 0;
     for (let i = 0; i < 7; i++) {
-      const d = new Date(mon.getTime() + i * 86400000);
-      if (d.getTime() > today.getTime()) break;
-      const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-      sum += activityDays[k] ?? 0;
+      const d = new Date(now.getTime() - i * 86400000);
+      sum += activityDays[dayKeyOf(d)] ?? 0;
     }
     return sum;
   })();
   const activeDaysCount = Object.keys(activityDays).length;
 
-  /* ---- the circle's light — your row computed, the world's rows given ---- */
-  const board = (() => {
-    const mine = { id: "me", minutes: weekMinutes, me: true };
-    const rows = [
-      ...CIRCLE_WEEK.map((c) => ({ ...c, me: false, initials: PEOPLE[c.id]?.initials ?? "·", name: PEOPLE[c.id]?.name ?? c.id })),
-      { ...mine, initials: user?.initials ?? "IB", name: user?.name ?? "You" },
-    ];
-    return rows.sort((a, b) => b.minutes - a.minutes);
-  })();
+  /* the circle's light — your row only: minutes you actually kept.
+     Other hands arrive when the cohort grows on the server. */
+  const board = [
+    { id: "me", minutes: weekMinutes, me: true, initials: user?.initials ?? "IB", name: user?.name ?? "You" },
+  ];
 
   /* the teacher's desk — a real teacher's surface, not a reskinned student.
      The capability decides, not a role string. */
@@ -153,7 +280,17 @@ export default function ProfileScreen() {
       <motion.section initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: DUR.rise, ease: EASE.rise }} className="glass glass--prism grain relative overflow-hidden rounded-[var(--r-xl)] p-7 text-center md:p-9">
         <div aria-hidden className="absolute inset-x-0 top-0 h-44" style={{ background: "radial-gradient(70% 100% at 50% 0%, rgba(239,230,209,0.10), transparent 75%)" }} />
         <div className="relative flex flex-col items-center">
-          <Avatar initials={user?.initials ?? "—"} size={88} tone="noor" />
+          <div className="relative">
+            <Avatar initials={user?.initials ?? "—"} size={88} tone="noor" src={avatarUrl} />
+            <button
+              onClick={() => setPhotoMenu(true)}
+              className="glass glass--veil absolute -bottom-1 -right-1 flex h-9 w-9 items-center justify-center rounded-full transition-all duration-300 hover:scale-105 active:scale-95"
+              aria-label={avatarUrl ? "Change your photograph" : "Add your photograph"}
+              title={avatarUrl ? "Change your photograph" : "Add your photograph"}
+            >
+              <Camera size={14} strokeWidth={1.7} color="var(--noor)" />
+            </button>
+          </div>
           <h1 className="serif mt-5 text-[1.9rem] text-[var(--l-100)]">{user?.name}</h1>
           <p className="ar mt-1 text-[1.1rem] text-[var(--l-40)]">{user?.ar}</p>
           <p className="mono mt-3 flex items-center gap-2 text-[0.6rem] tracking-[0.2em] text-[var(--l-40)]">
@@ -179,13 +316,13 @@ export default function ProfileScreen() {
               </Ring>
               <div className="text-left">
                 <p className="mono text-[0.58rem] tracking-[0.16em] text-[var(--l-40)]">DAILY GOAL</p>
-                <p className="serif italic mt-1 text-[1.3rem] text-[var(--noor-deep)]">{minutesGiven} / {user?.goalMinutes ?? 30} MIN</p>
+                <p className="serif italic mt-1 text-[1.3rem] text-[var(--noor-deep)]">{minutesToday} / {user?.goalMinutes ?? 30} MIN</p>
               </div>
             </div>
             <div className="hidden h-12 md:block"><div className="h-full w-px bg-[var(--l-10)]" /></div>
             <div className="text-left">
-              <p className="mono text-[0.58rem] tracking-[0.16em] text-[var(--l-40)]">ḤIFẒ JOURNEY</p>
-              <p className="serif italic mt-1 text-[1.3rem] text-[var(--noor-deep)]">al-Mulk 3 / 5</p>
+              <p className="mono text-[0.58rem] tracking-[0.16em] text-[var(--l-40)]">AL-MULK · LESSONS KEPT</p>
+              <p className="serif italic mt-1 text-[1.3rem] text-[var(--noor-deep)]">{mulkDoneCount} / {MULK_LESSONS.length}</p>
             </div>
           </div>
 
@@ -231,18 +368,15 @@ export default function ProfileScreen() {
 
       <div className="flex min-w-0 flex-col gap-8 lg:col-start-2 lg:row-start-1">
 
-      {/* the teacher's desk — its own ecosystem, not a reskin */}
+      {/* ---- the teacher's desk — its own ecosystem, not a reskin.
+          Student counts and attendance belong to the rooms' own
+          records, never to a page that cannot see the room. ---- */}
       {isTeacher && (
         <motion.section initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: DUR.rise, ease: EASE.rise }} className="glass glass--prism grain rounded-[var(--r-xl)] p-6.5">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <span className="kicker !text-[0.6rem]">THE TEACHING DESK</span>
               <h2 className="serif mt-2 text-[1.5rem] text-[var(--l-100)]">Your classroom, held in light</h2>
-            </div>
-            <div className="flex items-center">
-              <StatNum n="34" l="STUDENTS" border={false} />
-              <StatNum n="4" l="CLASSES" />
-              <StatNum n="92%" l="ATTENDANCE" />
             </div>
           </div>
           <div className="mt-5 flex flex-col gap-2.5">
@@ -267,22 +401,6 @@ export default function ProfileScreen() {
               </button>
             </div>
           </div>
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-[var(--r-md)] px-4.5 py-3.5" style={{ background: "rgba(239,230,209,0.05)", boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.16)" }}>
-            <p className="text-[0.84rem] text-[var(--l-80)]">Your first live class — the room was full, and the words are kept.</p>
-            <button
-              onClick={() => setCardSpec({
-                id: "first-live",
-                eyebrow: "A TEACHER'S MILESTONE",
-                title: "Hosted the first live class",
-                sub: "The Hall of Letters was full; every word is kept for every student.",
-                stat: "34",
-                statLabel: "HEARTS GATHERED",
-              })}
-              className="mono flex min-h-[44px] items-center gap-2 rounded-full border border-[rgba(239,230,209,0.3)] px-4 text-[0.56rem] tracking-[0.14em] text-[var(--noor)] transition-colors hover:bg-[rgba(239,230,209,0.08)]"
-            >
-              <Share2 size={11} /> MAKE THE CARD
-            </button>
-          </div>
         </motion.section>
       )}
 
@@ -298,7 +416,7 @@ export default function ProfileScreen() {
             <h2 className="serif mt-2 text-[1.4rem] text-[var(--l-100)]">Eighteen weeks, kept in light</h2>
           </div>
           <p className="mono text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">
-            {weekMinutes} MIN THIS WEEK · {activeDaysCount} DAYS STUDIED
+            {weekMinutes} MIN · LAST 7 DAYS · {activeDaysCount} DAYS STUDIED
           </p>
         </div>
         <div className="mt-5 overflow-x-auto pb-1">
@@ -330,40 +448,39 @@ export default function ProfileScreen() {
         </div>
       </motion.section>
 
-      {/* ---- the circle's light — the class board, your row earned ---- */}
+      {/* ---- the circle's light — your row, earned from the record.
+          Other hands arrive when the cohort grows on the server. ---- */}
       <motion.section
         initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: DUR.rise, ease: EASE.rise }}
         className="glass grain rounded-[var(--r-xl)] p-6.5"
-        aria-label="The circle's light — this week's board"
+        aria-label="The circle's light — your row of the board"
       >
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <div>
             <span className="kicker !text-[0.6rem]">THE CIRCLE&apos;S LIGHT</span>
-            <h2 className="serif mt-2 text-[1.4rem] text-[var(--l-100)]">Cohort 7 — this week</h2>
+            <h2 className="serif mt-2 text-[1.4rem] text-[var(--l-100)]">Your week, in minutes</h2>
           </div>
-          <p className="mono text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">MINUTES · MONDAY TO NOW</p>
+          <p className="mono text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">MINUTES · LAST 7 DAYS</p>
         </div>
         <ol className="mt-4 flex flex-col gap-1">
-          {board.map((row, i) => (
+          {board.map((row) => (
             <li
               key={row.id}
-              className={`flex items-center gap-3.5 rounded-[var(--r-sm)] px-3.5 py-2.5 ${row.me ? "glow-warm" : ""}`}
-              style={{ background: row.me ? "rgba(239,230,209,0.07)" : "transparent", boxShadow: row.me ? "inset 0 0 0 1px rgba(239,230,209,0.22)" : "none" }}
+              className="flex items-center gap-3.5 rounded-[var(--r-sm)] px-3.5 py-2.5 glow-warm"
+              style={{ background: "rgba(239,230,209,0.07)", boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.22)" }}
             >
-              <span className="mono w-6 shrink-0 text-right text-[0.72rem]" style={{ color: i < 3 ? "var(--noor-deep)" : "var(--l-20)" }}>{i + 1}</span>
-              <Avatar initials={row.initials} size={30} tone={row.me ? "noor" : "default"} />
+              <Avatar initials={row.initials} size={30} tone="noor" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[0.86rem] font-medium text-[var(--l-100)]">
                   {row.name}{row.me ? " — you" : ""}
                 </span>
-                {i === 0 && <span className="mono text-[0.5rem] tracking-[0.14em] text-[var(--noor-deep)]">FIRST LIGHT OF THE WEEK</span>}
               </span>
               <span className="mono shrink-0 text-[0.72rem] text-[var(--l-60)]">{row.minutes} MIN</span>
             </li>
           ))}
         </ol>
         <p className="mono mt-3 text-[0.5rem] tracking-[0.14em] text-[var(--l-20)]">
-          YOUR ROW IS YOUR OWN RECORD — NO ONE ELSE&apos;S NUMBER IS EDITED TO PLACE YOU
+          THE BOARD FILLS WITH REAL HANDS AS THE COHORT GROWS — YOUR ROW IS THE RECORD YOU MADE
         </p>
       </motion.section>
 
@@ -373,26 +490,30 @@ export default function ProfileScreen() {
         <div className="grid grid-cols-3 gap-3.5 sm:grid-cols-6">
           {ACHIEVEMENTS.map((a, i) => {
             const Icon = ACH_ICONS[a.id] ?? Sparkles;
+            const earned = !!earnedMap[a.id];
+            const note = noteFor(a);
             return (
               <motion.div
                 key={a.id}
                 initial={{ opacity: 0, scale: 0.85 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ delay: i * 0.05, duration: DUR.glide, ease: EASE.rise }}
-                className="glass grain group relative flex flex-col items-center rounded-[var(--r-md)] p-4 text-center"
+                className={`glass grain group relative flex flex-col items-center rounded-[var(--r-md)] p-4 text-center ${earned ? "" : "opacity-50"}`}
               >
-                <button
-                  onClick={() => setCardSpec({ id: `ach-${a.id}`, eyebrow: "AN ACHIEVEMENT KEPT", title: a.label, sub: a.note.charAt(0).toUpperCase() + a.note.slice(1) + " — counted by the record, not the mood.", statLabel: "IBAL · KEPT IN LIGHT" })}
-                  aria-label={`Make a share card for ${a.label}`}
-                  className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full text-[var(--l-20)] opacity-0 transition-all hover:bg-[rgba(255,255,255,0.07)] hover:text-[var(--noor)] focus-visible:opacity-100! group-hover:opacity-100! max-lg:opacity-100!"
-                >
-                  <Share2 size={11} />
-                </button>
-                <span className="flex h-11 w-11 items-center justify-center rounded-full glow-warm" style={{ background: "rgba(239,230,209,0.08)" }}>
-                  <Icon size={16} color="var(--noor)" />
+                {earned && (
+                  <button
+                    onClick={() => setCardSpec({ id: `ach-${a.id}`, eyebrow: "AN ACHIEVEMENT KEPT", title: a.label, sub: note.charAt(0).toUpperCase() + note.slice(1) + " — counted by the record, not the mood.", statLabel: "IBAL · KEPT IN LIGHT" })}
+                    aria-label={`Make a share card for ${a.label}`}
+                    className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full text-[var(--l-20)] opacity-0 transition-all hover:bg-[rgba(255,255,255,0.07)] hover:text-[var(--noor)] focus-visible:opacity-100! group-hover:opacity-100! max-lg:opacity-100!"
+                  >
+                    <Share2 size={11} />
+                  </button>
+                )}
+                <span className={`flex h-11 w-11 items-center justify-center rounded-full ${earned ? "glow-warm" : ""}`} style={{ background: "rgba(239,230,209,0.08)" }}>
+                  <Icon size={16} color={earned ? "var(--noor)" : "var(--l-20)"} />
                 </span>
-                <p className="mt-3 text-[0.76rem] font-medium leading-tight text-[var(--l-100)]">{a.label}</p>
-                <p className="mono mt-1.5 text-[0.5rem] tracking-[0.1em] text-[var(--l-20)]">{a.note.toUpperCase()}</p>
+                <p className={`mt-3 text-[0.76rem] font-medium leading-tight ${earned ? "text-[var(--l-100)]" : "text-[var(--l-20)]"}`}>{a.label}</p>
+                <p className="mono mt-1.5 text-[0.5rem] tracking-[0.1em] text-[var(--l-20)]">{note.toUpperCase()}</p>
               </motion.div>
             );
           })}
@@ -401,23 +522,31 @@ export default function ProfileScreen() {
 
       {tab === "Certificates" && (
         <div className="flex flex-col gap-3.5">
-          {CERTIFICATES.map((c) => (
-            <div key={c.id} className="glass grain flex flex-wrap items-center gap-6 rounded-[var(--r-lg)] p-6">
-              <span className="serif flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-[1.3rem] italic glow-warm" style={{ background: "rgba(239,230,209,0.08)", color: "var(--noor)" }}>
-                {c.issuer[0]}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="serif text-[1.2rem] text-[var(--l-100)]">{c.title}</p>
-                <p className="mono mt-1.5 text-[0.58rem] tracking-[0.14em] text-[var(--l-40)]">{c.issuer.toUpperCase()} · {c.date.toUpperCase()} · {c.note.toUpperCase()}</p>
+          {certificates.length === 0 ? (
+            <EmptyState
+              icon={Award}
+              title="No certificates kept yet"
+              hint="Certificates are earned, not given — finish a course and it is written here."
+            />
+          ) : (
+            certificates.map((c) => (
+              <div key={c.id} className="glass grain flex flex-wrap items-center gap-6 rounded-[var(--r-lg)] p-6">
+                <span className="serif flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-[1.3rem] italic glow-warm" style={{ background: "rgba(239,230,209,0.08)", color: "var(--noor)" }}>
+                  {c.issuer[0]}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="serif text-[1.2rem] text-[var(--l-100)]">{c.title}</p>
+                  <p className="mono mt-1.5 text-[0.58rem] tracking-[0.14em] text-[var(--l-40)]">{c.issuer.toUpperCase()} · {c.note.toUpperCase()}</p>
+                </div>
+                <button
+                  onClick={() => setCertOpen(c)}
+                  className="mono min-h-[44px] shrink-0 rounded-full border border-[rgba(239,230,209,0.3)] px-5 text-[0.58rem] tracking-[0.16em] text-[var(--noor)] transition-colors hover:bg-[rgba(239,230,209,0.08)]"
+                >
+                  VIEW
+                </button>
               </div>
-              <button
-                onClick={() => setCertOpen(c)}
-                className="mono min-h-[44px] shrink-0 rounded-full border border-[rgba(239,230,209,0.3)] px-5 text-[0.58rem] tracking-[0.16em] text-[var(--noor)] transition-colors hover:bg-[rgba(239,230,209,0.08)]"
-              >
-                VIEW
-              </button>
-            </div>
-          ))}
+            ))
+          )}
         </div>
       )}
 
@@ -490,6 +619,15 @@ export default function ProfileScreen() {
       {/* the two quiet doors — one card, one invitation */}
       <ShareCardSheet open={!!cardSpec} onClose={() => setCardSpec(null)} spec={cardSpec} />
       <InviteSheet open={inviteOpen} onClose={() => setInviteOpen(false)} />
+      {photoSheet}
+      <CameraSheet open={camOpen} onClose={() => setCamOpen(false)} onCapture={(r) => void acceptPhoto(r)} label="Your photograph" />
+      {photoBusy && (
+        <div className="fixed inset-x-0 bottom-6 z-[60] flex justify-center" role="status">
+          <span className="glass glass--prism mono rounded-full px-5 py-3 text-[0.56rem] tracking-[0.16em] text-[var(--l-80)]">
+            KEEPING THE PHOTOGRAPH…
+          </span>
+        </div>
+      )}
 
       {/* certificate — a document held in light, not a dead link */}
       </div>
@@ -522,7 +660,6 @@ export default function ProfileScreen() {
                 </p>
                 <div className="mono mt-7 flex flex-wrap items-center justify-center gap-x-7 gap-y-2.5 text-[0.54rem] tracking-[0.18em] text-[var(--l-40)]">
                   <span>{certOpen.issuer.toUpperCase()}</span>
-                  <span>{certOpen.date.toUpperCase()}</span>
                   <span style={{ color: "var(--noor-deep)" }}>ID · {certId(certOpen.id, user?.name ?? "")}</span>
                 </div>
                 <span className="mx-auto mt-7 flex h-16 w-16 items-center justify-center rounded-full glow-warm" style={{ background: "rgba(239,230,209,0.08)" }} aria-hidden>

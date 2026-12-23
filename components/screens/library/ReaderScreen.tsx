@@ -51,9 +51,6 @@ const CHAPTER_POINTS = [
 
 type HL = { p: number; text: string; hue: string };
 
-/* the passage the tradition of this reader always keeps lit */
-const SEED_HIGHLIGHTS: HL[] = [{ p: 1, text: "Patterns were weighed before they were written.", hue: HUES[0].css }];
-
 function HighlightedText({ text, marks }: { text: string; marks: HL[] }) {
   if (marks.length === 0) return <>{text}</>;
   /* find first occurrence of each mark, lay segments in order */
@@ -92,12 +89,12 @@ export default function ReaderScreen({ id }: { id: string }) {
   const { toast, setNoorOpen, setNoorSeed, saved, toggleSave } = useIBAL();
   const item = LIBRARY.find((l) => l.id === id);
   const [hue, setHue] = useState(HUES[0]);
-  const [marks, setMarks] = useState<HL[]>(SEED_HIGHLIGHTS);
+  const [marks, setMarks] = useState<HL[]>([]);
   const [playing, setPlaying] = useState(false);
   const [tocOpen, setTocOpen] = useState(false);
   const [notes, setNotes] = useState<{ p: number; text: string }[]>([]);
   const [noteDraft, setNoteDraft] = useState("");
-  const [progress, setProgress] = useState(item?.progress ?? 12);
+  const [progress, setProgress] = useState(0);
   const [typeSize, setTypeSize] = useState(TYPE_SIZES[1]);
   const [focus, setFocus] = useState(false);
   const [picked, setPicked] = useState<string | null>(null); // last selected passage
@@ -107,14 +104,15 @@ export default function ReaderScreen({ id }: { id: string }) {
 
   const isAudio = item?.kind === "Audio";
 
-  /* reading progress is the book's own memory — it persists per work */
+  /* reading progress is the book's own memory — it persists per work,
+     starting at zero, growing only as you actually scroll */
   useEffect(() => {
     if (!item) return;
     try {
       const raw = localStorage.getItem(`ibal.reader.${item.id}`);
       if (raw) {
         const v = JSON.parse(raw);
-        if (typeof v?.progress === "number") setProgress(Math.max(v.progress, item.progress ?? 12));
+        if (typeof v?.progress === "number") setProgress(Math.max(0, v.progress));
         if (Array.isArray(v?.notes)) setNotes(v.notes.filter((n: unknown) => !!n));
       }
     } catch { /* first open */ }
@@ -133,7 +131,7 @@ export default function ReaderScreen({ id }: { id: string }) {
     if (!el || !item) return;
     const onScroll = () => {
       const max = el.scrollHeight - el.clientHeight;
-      if (max > 0) setProgress(Math.max(item.progress ?? 12, Math.round((el.scrollTop / max) * 88) + 8));
+      if (max > 0) setProgress(Math.max(0, Math.round((el.scrollTop / max) * 88) + 8));
     };
     el.addEventListener("scroll", onScroll, { passive: true });
     return () => el.removeEventListener("scroll", onScroll);

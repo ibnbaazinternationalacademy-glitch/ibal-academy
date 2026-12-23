@@ -218,7 +218,7 @@ export function Tabs({
   id: string;
 }) {
   return (
-    <div className="relative">
+    <div className="relative min-w-0 max-w-full">
       {/* scroll fades — a truncated tab is a lie; a fading edge invites the swipe */}
       <span aria-hidden className="pointer-events-none absolute right-0 top-0 z-10 h-full w-8 bg-gradient-to-l from-[var(--s-2)] to-transparent" />
       <span aria-hidden className="pointer-events-none absolute left-0 top-0 z-10 h-full w-8 bg-gradient-to-r from-[var(--s-2)] to-transparent" />
@@ -348,11 +348,15 @@ function hashSeed(s: string): number {
 }
 
 export function CoverArt({
-  seed, className = "", tall = false,
+  seed, className = "", tall = false, src, alt,
 }: {
   seed: string;
   className?: string;
   tall?: boolean;
+  /* a real photograph, properly licensed (CC0), when the content has one —
+     the generative field remains the honest fallback */
+  src?: string;
+  alt?: string;
 }) {
   const h = hashSeed(seed);
   const comp = h % 4;
@@ -360,10 +364,21 @@ export function CoverArt({
   const wy = 16 + ((h >> 3) % 30);
   return (
     <div aria-hidden="true" className={`relative overflow-hidden ${className}`}>
+      {src && (
+        <img
+          src={src}
+          alt={alt ?? ""}
+          loading="lazy"
+          className="absolute inset-0 h-full w-full object-cover"
+        />
+      )}
+      {src && <div className="absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(0,0,0,0.06), rgba(0,0,0,0.3))" }} />}
       <div
         className="absolute inset-0"
         style={{
-          background: `radial-gradient(52% 62% at ${wx}% ${wy}%, rgba(239,230,209,0.16), transparent 68%), radial-gradient(40% 50% at ${88 - wx}% ${92 - wy}%, rgba(183,169,216,0.07), transparent 70%), linear-gradient(180deg, var(--s-3), var(--s-void))`,
+          background: src
+            ? "radial-gradient(52% 62% at 30% 24%, rgba(239,230,209,0.10), transparent 68%)"
+            : `radial-gradient(52% 62% at ${wx}% ${wy}%, rgba(239,230,209,0.16), transparent 68%), radial-gradient(40% 50% at ${88 - wx}% ${92 - wy}%, rgba(183,169,216,0.07), transparent 70%), linear-gradient(180deg, var(--s-3), var(--s-void))`,
         }}
       />
       <div className="grain absolute inset-0" />

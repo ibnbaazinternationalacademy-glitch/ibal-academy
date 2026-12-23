@@ -1,4 +1,4 @@
-import type { Lesson } from "@/lib/data-core";
+import type { Lesson, Post, QuizQ } from "@/lib/data-core";
 
 export const TRANSCRIPT = [
   { t: "00:41", text: "We ended last week at the eleventh verse — the sky held back, the rain withheld. Today the sūrah turns the lens." },
@@ -10,8 +10,6 @@ export const TRANSCRIPT = [
   { t: "15:04", text: "Ibn Kathīr notes the agreement of the exegetes that the verse encompasses plants and animals before it addresses the human being." },
   { t: "18:40", text: "So the verse plants humility. You are made of the same mercy as the garden. Hold that for the rest of the week." },
 ];
-
-export type QuizQ = { q: string; options: string[]; correct: number; why: string };
 
 export const QUIZ: QuizQ[] = [
   {
@@ -50,12 +48,6 @@ export const QUIZ: QuizQ[] = [
   },
 ];
 
-/* ---- social -------------------------------------------------- */
-
-export type Post = {
-  id: string; author: string; time: string; body: string;
-  likes: number; comments: number; tag?: string;
-  media?: { kind: "art" | "audio" | "verse"; seed: string; label?: string; ar?: string };
-  lessonRef?: string;
-};
+/* the social post type lives in data-core — the single source of
+   truth. Nothing here re-declares it. */
 

@@ -84,7 +84,7 @@ function Toggle({ on, onToggle, label }: { on: boolean; onToggle: () => void; la
       aria-label={label}
       onClick={onToggle}
       className="relative h-6 w-10 shrink-0 rounded-full transition-colors"
-      style={{ background: on ? "rgba(239,230,209,0.85)" : "rgba(255,255,255,0.12)" }}
+      style={{ background: on ? "var(--noor)" : "var(--glass-fill-c)" }}
     >
       <span className={`absolute top-0.5 h-5 w-5 rounded-full transition-all ${on ? "left-[18px]" : "left-0.5"}`} style={{ background: on ? "var(--s-abyss)" : "rgba(255,255,255,0.6)" }} />
     </button>
@@ -290,8 +290,8 @@ function PromptsPanel({ onUse, onClose }: { onUse: (body: string) => void; onClo
         <button
           onClick={() => { if (body.trim()) { savePrompt(name, body); setName(""); setBody(""); toast("Saved to the library — it follows this room", "noor"); } }}
           disabled={!body.trim()}
-          className="mono flex min-h-[36px] items-center justify-center gap-2 rounded-full px-4 text-[0.54rem] tracking-[0.14em] text-[var(--s-abyss)] disabled:opacity-30"
-          style={{ background: "rgba(239,230,209,0.85)" }}
+          className="mono flex min-h-[36px] items-center justify-center gap-2 rounded-full px-4 text-[0.54rem] tracking-[0.14em] disabled:opacity-30"
+          style={{ background: "var(--accent-solid)", color: "var(--accent-solid-ink)" }}
         >
           <Plus size={12} strokeWidth={2} /> SAVE TO THE LIBRARY
         </button>

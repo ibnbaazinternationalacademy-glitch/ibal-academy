@@ -6,8 +6,10 @@ import { ROLE_DEFS, CATEGORY_META, can, type NotifCategory } from "@/lib/roles";
 import type { Role, Application } from "@/lib/store";
 import { BackButton, Row, SectionTitle, Sheet, Toggle } from "@/components/app/kit";
 import { THEMES, resolveTheme, type ThemeId } from "@/lib/themes";
+import { signUp, signInWithGoogle } from "@/lib/auth";
+import { play as playSound } from "@/lib/audio";
 import {
-  Bell, Globe, Landmark, Moon, Palette, ScrollText, ShieldCheck, Sparkles, Sunrise, User, Volume2, ALargeSmall, GraduationCap, Radio, Users, ShieldAlert, Building2, Clock, CheckCircle2, Check, SunMoon, LogOut,
+  Bell, Globe, Landmark, Moon, Palette, ScrollText, ShieldCheck, Sparkles, Sunrise, User, Volume2, ALargeSmall, GraduationCap, Radio, Users, ShieldAlert, Building2, Clock, CheckCircle2, Check, SunMoon, LogOut, Music4, VolumeX, Lightbulb, GraduationCap as GradIcon, Radio as RadioIcon, Mail,
 } from "lucide-react";
 
 /* ============================================================
@@ -37,12 +39,17 @@ const CATEGORY_KEYS_BY_ROLE: Record<Role, NotifCategory[]> = {
 };
 
 export default function SettingsScreen() {
-  const { user, toast, go, updateUser, signOut, reduceMotion, setReduceMotion, ambientOn, setAmbientOn, textLarge, setTextLarge, theme, setTheme, notifs, setNotifs, celebrateSound, setCelebrateSound, applications, submitApplication } = useIBAL();
+  const { user, toast, go, updateUser, signOut, reduceMotion, setReduceMotion, ambientOn, setAmbientOn, textLarge, setTextLarge, theme, setTheme, notifs, setNotifs, celebrateSound, setCelebrateSound, soundPrefs, setSoundPref, bindIdentity, applications, submitApplication } = useIBAL();
   const [toggles, setToggles] = useState<Record<string, boolean>>({
     quiet: true, arabicNumerals: true, audioVoice: true,
   });
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [signOutOpen, setSignOutOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [accEmail, setAccEmail] = useState("");
+  const [accPass, setAccPass] = useState("");
+  const [accBusy, setAccBusy] = useState(false);
+  const [accError, setAccError] = useState("");
   const [signOutWord, setSignOutWord] = useState("");
 
   const flip = (k: string, label: string) => {
@@ -142,7 +149,7 @@ export default function SettingsScreen() {
         <SectionTitle kicker="WHO IBAL SERVES" title="Account" />
         <div className="flex flex-col gap-2.5">
           <Row icon={User} title={user?.name ?? "—"} meta={`${(ROLE_DEFS[user?.role ?? "student"].label).toUpperCase()} · ${user?.arabicLevel.toUpperCase()}`} onClick={() => go("profile")} />
-          {user?.email && <Row icon={Globe} title={user.email} meta="ACCOUNT EMAIL · SIGNED IN" onClick={() => {}} />}
+          {user?.email && <Row icon={Globe} title={user.email} meta="ACCOUNT EMAIL · SIGNED IN" right={<span className="h-2 w-2 rounded-full" style={{ background: "var(--ok)", boxShadow: "0 0 10px rgba(157,184,162,0.7)" }} aria-hidden />} />}
           {user?.guest && (
             <div className="glass glass--veil rounded-[var(--r-md)] px-5.5 py-4.5">
               <p className="mono mb-2 text-[0.6rem] tracking-[0.16em] text-[var(--l-40)]">A BORROWED LAMP</p>
@@ -150,7 +157,7 @@ export default function SettingsScreen() {
                 You are exploring as a guest — your streak and notes live on this device only. Create an account and they travel with you.
               </p>
               <button
-                onClick={() => toast("Accounts open with the platform launch — your studies are already safe here", "noor")}
+                onClick={() => { setAccountOpen(true); setAccError(""); }}
                 className="mono mt-4 flex min-h-[44px] w-full items-center justify-center rounded-full text-[0.6rem] tracking-[0.16em] text-black transition-all"
                 style={{ background: "var(--l-100)" }}
               >
@@ -263,6 +270,53 @@ export default function SettingsScreen() {
             on={celebrateSound}
             onFlip={() => { setCelebrateSound(!celebrateSound); toast(celebrateSound ? "Celebrations keep their silence" : "A soft chime will answer the milestones", "noor"); }}
           />
+          {/* ---- THE IBAL SOUND — the designed identity, governed ----
+              Five switches, one voice. Turning a family on answers
+              with its own tone — the preview is the honest proof. */}
+          <SwitchRow
+            icon={soundPrefs.master ? Volume2 : VolumeX}
+            label="Master sound"
+            note={soundPrefs.master ? "THE PLATFORM SPEAKS · QUIET BY DESIGN" : "SILENCE, BY CHOICE"}
+            on={soundPrefs.master}
+            onFlip={() => {
+              const next = !soundPrefs.master;
+              setSoundPref("master", next);
+              if (next) setTimeout(() => playSound("theme"), 60);
+              toast(next ? "The IBAL sound is on — quiet, purposeful" : "The platform keeps its silence", "noor");
+            }}
+          />
+          {soundPrefs.master && (
+            <>
+              <SwitchRow
+                icon={Lightbulb}
+                label="System tones"
+                note="OPENING · NAVIGATION · THEMES · NOOR"
+                on={soundPrefs.system}
+                onFlip={() => { const v = !soundPrefs.system; setSoundPref("system", v); if (v) setTimeout(() => playSound("noor"), 60); }}
+              />
+              <SwitchRow
+                icon={GradIcon}
+                label="Learning tones"
+                note="LESSONS · QUIZ · ACHIEVEMENTS"
+                on={soundPrefs.learning}
+                onFlip={() => { const v = !soundPrefs.learning; setSoundPref("learning", v); if (v) setTimeout(() => playSound("lesson.done"), 60); }}
+              />
+              <SwitchRow
+                icon={RadioIcon}
+                label="Live classroom tones"
+                note="JOINING · MICROPHONE · HANDS · THE CLASS BEGINS"
+                on={soundPrefs.live}
+                onFlip={() => { const v = !soundPrefs.live; setSoundPref("live", v); if (v) setTimeout(() => playSound("live.join"), 60); }}
+              />
+              <SwitchRow
+                icon={Bell}
+                label="Notification tones"
+                note="THE BELL · REACTIONS · MESSAGES"
+                on={soundPrefs.notify}
+                onFlip={() => { const v = !soundPrefs.notify; setSoundPref("notify", v); if (v) setTimeout(() => playSound("notif"), 60); }}
+              />
+            </>
+          )}
         </div>
       </section>
 
@@ -341,6 +395,88 @@ export default function SettingsScreen() {
             }}
           >
             SIGN OUT
+          </button>
+        </div>
+      </Sheet>
+
+      {/* ---- the account door — a guest becomes an account, the
+          studies stay on the desk. Real signUp against the cloud;
+          when the cloud is not connected, the sheet says so. ---- */}
+      <Sheet open={accountOpen} onClose={() => { setAccountOpen(false); setAccError(""); }} title="Create your account">
+        <div className="flex flex-col gap-5 pb-4">
+          <p className="text-[0.86rem] leading-[1.7] text-[var(--l-60)]">
+            The same lamp, now yours on every device. Your streak, notes and studies stay exactly where they are.
+          </p>
+          <div className="flex flex-col gap-3">
+            <input
+              value={accEmail}
+              onChange={(e) => setAccEmail(e.target.value)}
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              placeholder="you@example.com"
+              aria-label="Email"
+              className="h-12 rounded-[var(--r-md)] bg-[var(--l-03)] px-4 text-[0.92rem] text-[var(--l-100)] placeholder:text-[var(--l-20)] outline-none ring-1 ring-[var(--l-10)] focus:ring-[var(--l-20)]"
+            />
+            <input
+              value={accPass}
+              onChange={(e) => setAccPass(e.target.value)}
+              type="password"
+              autoComplete="new-password"
+              placeholder="At least six quiet characters"
+              aria-label="Password"
+              className="h-12 rounded-[var(--r-md)] bg-[var(--l-03)] px-4 text-[0.92rem] text-[var(--l-100)] placeholder:text-[var(--l-20)] outline-none ring-1 ring-[var(--l-10)] focus:ring-[var(--l-20)]"
+            />
+          </div>
+          {accError && <p className="text-[0.8rem] leading-[1.6] text-[var(--live)]">{accError}</p>}
+          <button
+            disabled={accBusy}
+            onClick={async () => {
+              if (accBusy) return;
+              if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(accEmail.trim())) { setAccError("A real email is the key."); return; }
+              if (accPass.length < 6) { setAccError("Six quiet characters is the smallest password."); return; }
+              setAccError(""); setAccBusy(true);
+              try {
+                const r = await signUp(accEmail, accPass);
+                if (!r.ok) { setAccError(r.error); return; }
+                if (r.needsEmailConfirm) {
+                  setAccountOpen(false);
+                  toast("One letter is on its way — confirm it and the account travels everywhere", "noor");
+                } else {
+                  setAccountOpen(false);
+                  toast("The account is real — your studies travel with you now", "noor");
+                }
+              } catch {
+                setAccError("The road to the platform faltered — try again.");
+              } finally {
+                setAccBusy(false);
+              }
+            }}
+            className="mono flex min-h-[46px] items-center justify-center rounded-full text-[0.6rem] tracking-[0.16em] text-black transition-all"
+            style={{ background: "var(--l-100)", opacity: accBusy ? 0.55 : 1 }}
+          >
+            {accBusy ? "ONE MOMENT…" : "CREATE THE ACCOUNT"}
+          </button>
+          <div className="flex items-center gap-3">
+            <div className="hairline flex-1" />
+            <span className="mono text-[0.56rem] tracking-[0.14em] text-[var(--l-20)]">OR</span>
+            <div className="hairline flex-1" />
+          </div>
+          <button
+            disabled={accBusy}
+            onClick={async () => {
+              if (accBusy) return;
+              setAccBusy(true); setAccError("");
+              try {
+                const r = await signInWithGoogle();
+                if (!r.ok) setAccError(r.error);
+              } finally {
+                setAccBusy(false);
+              }
+            }}
+            className="mono flex min-h-[46px] items-center justify-center rounded-full text-[0.6rem] tracking-[0.16em] text-[var(--l-100)] ring-1 ring-[var(--l-10)] transition-all hover:bg-[var(--l-06)]"
+          >
+            CONTINUE WITH GOOGLE
           </button>
         </div>
       </Sheet>

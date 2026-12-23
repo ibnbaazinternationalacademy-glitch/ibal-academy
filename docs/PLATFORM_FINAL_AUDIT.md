@@ -99,3 +99,15 @@
 ## 10. Verdict
 
 The platform passes its own gates with evidence at every line of this file. The remaining risk lives **outside** the codebase: the Vercel deployment is blocked by token/account status (`DEPLOYMENT_REPORT.md`), not by anything in the build.
+
+---
+
+## 11. Addendum — Product Excellence sprint (23 Dec 2026)
+
+Re-audited after the glass/brand/readability sprint (`docs/PRODUCT_EXCELLENCE_REPORT.md` for the full ledger):
+
+- **Route sweep, production build, 20 routes, seeded student:** zero errors, zero overflow, purpose-naming h1 on every route (reproduced 23 Dec, evidence in the sprint report).
+- **Mobile 375px:** zero overflow under full sweep rules; dock glass occludes; landing picker wraps clean.
+- **Glass occlusion law:** every glass variant + chrome surface now occludes in all ten themes; verified over scrolled content and under modal overlays in both families.
+- **Contrast:** light-scale floors raised to AA-passing values in all four families; accent-solid surfaces tokenized (invisible-ink bug in light themes fixed — Noor onboarding CTA, library chips, composer send, ops toggles, voice bubbles, landing chips).
+- **Build:** 206 kB First Load JS, unchanged. tsc clean.

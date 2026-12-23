@@ -179,9 +179,6 @@ export const RAIL: Record<Role, RailGroup[]> = {
       { route: "social", icon: "Users", label: "Circle" },
       { route: "messages", icon: "MessagesSquare", label: "Messages" },
     ]},
-    { label: "Intelligence", items: [
-      { route: "noor", icon: "Orbit", label: "Noor AI" },
-    ]},
     { label: "Utilities", items: [
       { route: "tools", icon: "Clock", label: "Tools" },
     ]},
@@ -201,9 +198,6 @@ export const RAIL: Record<Role, RailGroup[]> = {
       { route: "social", icon: "Users", label: "Circle" },
       { route: "messages", icon: "MessagesSquare", label: "Messages" },
     ]},
-    { label: "Intelligence", items: [
-      { route: "noor", icon: "Orbit", label: "Noor AI" },
-    ]},
     { label: "Utilities", items: [
       { route: "tools", icon: "Clock", label: "Tools" },
     ]},
@@ -222,9 +216,6 @@ export const RAIL: Record<Role, RailGroup[]> = {
       { route: "social", icon: "Users", label: "Circle" },
       { route: "messages", icon: "MessagesSquare", label: "Messages" },
     ]},
-    { label: "Intelligence", items: [
-      { route: "noor", icon: "Orbit", label: "Noor AI" },
-    ]},
     { label: "Utilities", items: [
       { route: "tools", icon: "Clock", label: "Tools" },
     ]},
@@ -241,9 +232,6 @@ export const RAIL: Record<Role, RailGroup[]> = {
       { route: "social", icon: "Users", label: "Circle" },
       { route: "messages", icon: "MessagesSquare", label: "Messages" },
     ]},
-    { label: "Intelligence", items: [
-      { route: "noor", icon: "Orbit", label: "Noor AI" },
-    ]},
     { label: "Utilities", items: [
       { route: "tools", icon: "Clock", label: "Tools" },
     ]},
@@ -259,23 +247,14 @@ export const RAIL: Record<Role, RailGroup[]> = {
       { route: "social", icon: "Users", label: "Circle" },
       { route: "messages", icon: "MessagesSquare", label: "Messages" },
     ]},
-    { label: "Intelligence", items: [
-      { route: "noor", icon: "Orbit", label: "Noor AI" },
-    ]},
     { label: "Utilities", items: [
       { route: "tools", icon: "Clock", label: "Tools" },
     ]},
   ],
   admin: [
-    { label: "Platform", items: [
-      { route: "ops", icon: "ShieldCheck", label: "Operations" },
-    ]},
     { label: "Community", items: [
       { route: "social", icon: "Users", label: "Circle" },
       { route: "messages", icon: "MessagesSquare", label: "Messages" },
-    ]},
-    { label: "Intelligence", items: [
-      { route: "noor", icon: "Orbit", label: "Noor AI" },
     ]},
     { label: "Utilities", items: [
       { route: "tools", icon: "Clock", label: "Tools" },

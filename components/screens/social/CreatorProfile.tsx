@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { motion } from "framer-motion";
 import { Activity, BadgeCheck, BookOpen, MessageCircle, Radio, ScrollText, UserX } from "lucide-react";
 import { DUR, EASE } from "@/lib/motion";
@@ -40,20 +40,7 @@ export default function CreatorProfile({ id }: { id: string }) {
   const courses = COURSES.filter((c) => c.teacher === person.id);
   const posts = POSTS.filter((p) => p.author === person.id);
   const live = LIVE.filter((l) => l.teacher === person.id);
-  const rating = courses.length
-    ? (courses.reduce((sum, c) => sum + Number(c.rating), 0) / courses.length).toFixed(1)
-    : "—";
-
-  /* studio numbers — deterministic from the id, honest in shape */
-  const studio = useMemo(() => {
-    let h = 0;
-    for (let i = 0; i < person.id.length; i++) h = (h * 31 + person.id.charCodeAt(i)) >>> 0;
-    const wk = 240 + (h % 620);                 // weekly active students
-    const answered = 82 + (h % 14);             // % questions answered within a day
-    const impressions = 18 + (h % 37);          // K weekly impressions
-    const saves = 1.1 + (h % 26) / 10;          // K saves this month
-    return { wk, answered, impressions, saves };
-  }, [person.id]);
+  const lessonsTotal = courses.reduce((sum, c) => sum + c.lessonsCount, 0);
 
   const message = () => {
     toast(`A line to ${person.name.split(" ")[0]} opens with Noor`, "noor");
@@ -87,9 +74,9 @@ export default function CreatorProfile({ id }: { id: string }) {
             {person.verified && <BadgeCheck size={12} color="var(--noor)" />}
           </p>
           <div className="mt-7 flex items-center justify-center">
-            <StatNum n={person.students} l="STUDENTS" border={false} />
-            <StatNum n={courses.length ? String(courses.length) : "—"} l={courses.length === 1 ? "COURSE" : courses.length ? "COURSES" : "TEACHING SOON"} />
-            <StatNum n={rating} l="RATING" />
+            {/* counted from the work itself — students and audience are
+                the room's own record, never a number claimed here */}
+            <StatNum n={courses.length ? String(courses.length) : "—"} l={courses.length === 1 ? "COURSE" : courses.length ? "COURSES" : "TEACHING SOON"} border={false} />
           </div>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">
             <button
@@ -136,7 +123,7 @@ export default function CreatorProfile({ id }: { id: string }) {
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[0.94rem] font-medium text-[var(--l-100)]">{c.title}</span>
-                <span className="mono mt-1 block text-[0.58rem] tracking-[0.14em] text-[var(--l-40)]">{c.lessonsCount} LESSONS · {c.rating} RATING · {c.students} STUDENTS</span>
+                <span className="mono mt-1 block text-[0.58rem] tracking-[0.14em] text-[var(--l-40)]">{c.lessonsCount} LESSONS · {c.level.toUpperCase()}</span>
               </span>
               <span className="shrink-0 text-[var(--l-20)] transition-colors group-hover:text-[var(--noor)]">→</span>
             </button>
@@ -152,40 +139,17 @@ export default function CreatorProfile({ id }: { id: string }) {
 
       {tab === "Studio" && (
         <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: DUR.glide, ease: EASE.rise }} className="flex flex-col gap-6">
-          {/* the week's presence */}
+          {/* the studio, in facts — counts of the work itself */}
           <div className="glass grain rounded-[var(--r-lg)] p-6">
-            <p className="mono text-[0.6rem] tracking-[0.16em] text-[var(--l-40)]">THIS WEEK IN THE STUDIO</p>
+            <p className="mono text-[0.6rem] tracking-[0.16em] text-[var(--l-40)]">THE STUDIO, IN FACTS</p>
             <div className="mt-5 flex items-center">
-              <StatNum n={`${studio.wk}`} l="ACTIVE STUDENTS" border={false} />
-              <StatNum n={`${studio.impressions}K`} l="IMPRESSIONS" />
-              <StatNum n={`${studio.answered}%`} l="QUESTIONS ANSWERED" />
-              <StatNum n={`${studio.saves}K`} l="SAVES" />
+              <StatNum n={String(courses.length)} l={courses.length === 1 ? "COURSE" : "COURSES"} border={false} />
+              <StatNum n={String(lessonsTotal)} l="LESSONS" />
+              <StatNum n={live.length ? String(live.length) : "—"} l={live.length === 1 ? "GATHERING SEATED" : "GATHERINGS SEATED"} />
             </div>
-            <div className="mt-6">
-              <div className="mono mb-2.5 flex justify-between text-[0.54rem] tracking-[0.14em] text-[var(--l-20)]">
-                <span>ATTENTION ACROSS THE WEEK</span>
-                <span>PEAK · THURSDAY NIGHT</span>
-              </div>
-              <div className="flex h-16 items-end gap-1.5">
-                {[34, 46, 38, 52, 61, 88, 72].map((v, i) => (
-                  <motion.span
-                    key={i}
-                    initial={{ height: 0 }}
-                    animate={{ height: `${v}%` }}
-                    transition={{ delay: i * 0.05, duration: DUR.glide, ease: EASE.rise }}
-                    className="flex-1 rounded-t-full"
-                    style={{
-                      background: i === 5 ? "linear-gradient(180deg, rgba(239,230,209,0.9), rgba(239,230,209,0.25))" : "rgba(255,255,255,0.10)",
-                      boxShadow: i === 5 ? "0 0 16px rgba(239,230,209,0.35)" : "none",
-                    }}
-                    aria-hidden
-                  />
-                ))}
-              </div>
-              <div className="mono mt-2.5 flex justify-between text-[0.5rem] tracking-[0.1em] text-[var(--l-20)]">
-                {["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"].map((d) => <span key={d}>{d}</span>)}
-              </div>
-            </div>
+            <p className="mono mt-6 text-[0.5rem] tracking-[0.14em] text-[var(--l-20)]">
+              COUNTS OF THE WORK ITSELF — STUDENTS AND AUDIENCE BELONG TO EACH ROOM&apos;S OWN RECORD
+            </p>
           </div>
 
           {/* live presence */}
@@ -195,24 +159,24 @@ export default function CreatorProfile({ id }: { id: string }) {
                 <Radio size={12} color="var(--live)" /> GATHERINGS HOSTED HERE
               </p>
               {live.map((l) => (
-                <button key={l.id} onClick={() => go(l.status === "live" ? "live/room" : "live/waiting")} className="glass glass--veil flex min-h-[60px] items-center gap-4 rounded-[var(--r-md)] px-5 py-4 text-left transition-colors hover:bg-[rgba(255,255,255,0.05)]">
+                <button key={l.id} onClick={() => go("live/waiting")} className="glass glass--veil flex min-h-[60px] items-center gap-4 rounded-[var(--r-md)] px-5 py-4 text-left transition-colors hover:bg-[rgba(255,255,255,0.05)]">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[0.9rem] font-medium text-[var(--l-100)]">{l.title}</span>
-                    <span className="mono mt-1 block text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">{l.when.toUpperCase()} · {l.registered.toUpperCase()}</span>
+                    <span className="mono mt-1 block text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">{l.when.toUpperCase()} · {l.room.toUpperCase()}</span>
                   </span>
-                  {l.status === "live" && <span className="mono shrink-0 text-[0.58rem] tracking-[0.14em]" style={{ color: "var(--live)" }}>IN SESSION</span>}
+                  {l.status === "soon" && <span className="mono shrink-0 text-[0.58rem] tracking-[0.14em]" style={{ color: "var(--live)" }}>SOON</span>}
                 </button>
               ))}
             </div>
           )}
 
-          {/* the work that travelled furthest */}
+          {/* a word from this voice — shown, not ranked */}
           {posts.length > 0 && (
             <div>
               <p className="mono mb-3 flex items-center gap-2.5 text-[0.6rem] tracking-[0.16em] text-[var(--l-40)]">
-                <Activity size={12} color="var(--noor)" /> THE WORK THAT TRAVELLED FURTHEST
+                <Activity size={12} color="var(--noor)" /> A WORD FROM THIS VOICE
               </p>
-              <PostCard post={posts.reduce((best, p) => (p.likes > best.likes ? p : best), posts[0])} onProfile={() => {}} />
+              <PostCard post={posts[0]} onProfile={() => {}} />
             </div>
           )}
         </motion.div>

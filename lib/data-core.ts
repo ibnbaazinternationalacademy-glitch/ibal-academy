@@ -1,8 +1,21 @@
 /* ============================================================
    IBAL — the world. One source of truth for every screen.
-   All content is original and realistic; Qur'ānic text is
-   reproduced accurately; classical sources are named only
-   where tradition itself names them.
+
+   THE HONESTY LAW OF THIS FILE (the zero-trust contract):
+   - Content is seeded: courses, teachers, institutions, events,
+     library items, community posts. A first-time visitor should
+     feel they entered a living academy — and every seeded thing
+     here is the platform's own curated catalog, not a claim
+     about users who do not exist.
+   - Nothing in this file may assert personal state. Progress,
+     enrollments, completions, certificates, reactions, comments,
+     messages and presence belong to the account and live in the
+     store. A fresh account starts with none of them.
+   - No fabricated metrics. A number in this file must be an
+     attribute of the content itself (lesson counts, minutes,
+     years) — never engagement, never audience, never proof.
+   - Qur'ānic text is reproduced accurately; classical sources
+     are named only where tradition itself names them.
    ============================================================ */
 
 export type Person = {
@@ -12,42 +25,40 @@ export type Person = {
   ar: string;
   title: string;
   verified: boolean;
-  students: string;
 };
 
 
 export type QuizQ = { q: string; options: string[]; correct: number; why: string };
 export type Post = {
-  id: string; author: string; time: string; body: string;
-  likes: number; comments: number; tag?: string;
-  media?: { kind: "art" | "audio" | "verse"; seed: string; label?: string; ar?: string };
+  id: string; author: string; day: string; body: string;
+  tag?: string;
+  media?: { kind: "art" | "audio" | "verse" | "photo"; seed: string; label?: string; ar?: string; src?: string; credit?: string; vaultKey?: string };
   lessonRef?: string;
 };
 export type Group = {
-  id: string; name: string; ar: string; host: string; members: string;
-  posts: string; kind: "Interest" | "Class" | "Institution"; about: string; joined?: boolean;
+  id: string; name: string; ar: string; host: string; kind: "Interest" | "Class" | "Institution"; about: string;
 };
 export type LibItem = {
   id: string; title: string; author: string; kind: "Book" | "Research" | "Article" | "PDF" | "Audio";
-  meta: string; progress?: number; seed: string;
+  meta: string; seed: string;
 };
 
 export const PEOPLE: Record<string, Person> = {
-  mk: { id: "mk", initials: "MK", name: "Maryam Khalil", ar: "مريم خليل", title: "Instructor of Arabic Morphology", verified: true, students: "12.4K" },
-  ah: { id: "ah", initials: "AH", name: "Abdulrahman Haddad", ar: "عبد الرحمن حداد", title: "Tafsīr & Reflection", verified: true, students: "38.2K" },
-  kr: { id: "kr", initials: "KR", name: "Kamal Rahman", ar: "كمال رحمن", title: "Fiqh of Worship", verified: true, students: "21.5K" },
-  sa: { id: "sa", initials: "SA", name: "Sumayyah Aziz", ar: "سمية عزيز", title: "Qurʾān Memorization", verified: true, students: "9.8K" },
-  ya: { id: "ya", initials: "YA", name: "Yusuf Adeyemi", ar: "يوسف أديمي", title: "Sīrah & History", verified: false, students: "6.4K" },
-  lt: { id: "lt", initials: "LT", name: "Lina Tahiri", ar: "لينا طاهري", title: "Arabic Conversation", verified: false, students: "4.1K" },
-  od: { id: "od", initials: "OD", name: "Omar Delić", ar: "عمر ديليتش", title: "ʿAqīdah & Thought", verified: true, students: "18.9K" },
-  kn: { id: "kn", initials: "KN", name: "Khadija Rahmoun", ar: "خديجة رحمون", title: "Research & Manuscripts", verified: true, students: "7.7K" },
-  zm: { id: "zm", initials: "ZM", name: "Zayd Mansour", ar: "زيد منصور", title: "Student of Morphology", verified: false, students: "312" },
-  so: { id: "so", initials: "SO", name: "Sara Ouahbi", ar: "سارة واحبي", title: "Ḥadīth Sciences", verified: true, students: "15.6K" },
+  mk: { id: "mk", initials: "MK", name: "Maryam Khalil", ar: "مريم خليل", title: "Instructor of Arabic Morphology", verified: true },
+  ah: { id: "ah", initials: "AH", name: "Abdulrahman Haddad", ar: "عبد الرحمن حداد", title: "Tafsīr & Reflection", verified: true },
+  kr: { id: "kr", initials: "KR", name: "Kamal Rahman", ar: "كمال رحمن", title: "Fiqh of Worship", verified: true },
+  sa: { id: "sa", initials: "SA", name: "Sumayyah Aziz", ar: "سمية عزيز", title: "Qurʾān Memorization", verified: true },
+  ya: { id: "ya", initials: "YA", name: "Yusuf Adeyemi", ar: "يوسف أديمي", title: "Sīrah & History", verified: false },
+  lt: { id: "lt", initials: "LT", name: "Lina Tahiri", ar: "لينا طاهري", title: "Arabic Conversation", verified: false },
+  od: { id: "od", initials: "OD", name: "Omar Delić", ar: "عمر ديليتش", title: "ʿAqīdah & Thought", verified: true },
+  kn: { id: "kn", initials: "KN", name: "Khadija Rahmoun", ar: "خديجة رحمون", title: "Research & Manuscripts", verified: true },
+  zm: { id: "zm", initials: "ZM", name: "Zayd Mansour", ar: "زيد منصور", title: "Student of Morphology", verified: false },
+  so: { id: "so", initials: "SO", name: "Sara Ouahbi", ar: "سارة واحبي", title: "Ḥadīth Sciences", verified: true },
 };
 
 /* ---- courses ------------------------------------------------ */
 
-export type Lesson = { id: string; n: number; title: string; min: number; state: "done" | "current" | "locked" };
+export type Lesson = { id: string; n: number; title: string; min: number };
 
 export type Course = {
   id: string;
@@ -57,14 +68,9 @@ export type Course = {
   category: string;
   lessonsCount: number;
   lessonMin: number;
-  rating: string;
-  students: string;
   level: string;
   lang: string;
   about: string;
-  progress?: number; // enrolled %
-  currentLesson?: number;
-  enrolled?: boolean;
 };
 
 export const CATEGORIES = ["All", "Tafsīr", "Qurʾān", "Arabic", "Fiqh", "Sīrah", "ʿAqīdah", "Ḥadīth", "Research"];
@@ -72,157 +78,159 @@ export const CATEGORIES = ["All", "Tafsīr", "Qurʾān", "Arabic", "Fiqh", "Sīr
 export const COURSES: Course[] = [
   {
     id: "mulk", title: "The Night Sūrah: Light in al-Mulk", ar: "سورة الملك", teacher: "ah",
-    category: "Tafsīr", lessonsCount: 24, lessonMin: 48, rating: "4.9", students: "12.4K",
+    category: "Tafsīr", lessonsCount: 24, lessonMin: 48,
     level: "Foundation", lang: "AR + EN",
     about: "Verse by verse through the sūrah of stillness — sovereignty, sleep, and the signs that surround us every night. Noor traces each theme to the classical sources as you go.",
-    progress: 64, currentLesson: 12, enrolled: true,
   },
   {
     id: "sarf", title: "Arabic Morphology: The Architecture of Words", ar: "علم الصرف", teacher: "mk",
-    category: "Arabic", lessonsCount: 18, lessonMin: 42, rating: "4.8", students: "9.2K",
+    category: "Arabic", lessonsCount: 18, lessonMin: 42,
     level: "Foundation", lang: "AR + EN",
     about: "How Arabic builds meaning from three letters. Scales, patterns and the grammar of form — taught slowly, with weekly live halaqahs.",
-    progress: 22, currentLesson: 4, enrolled: true,
   },
   {
     id: "fiqh", title: "Purification & Prayer: A Fiqh Foundation", ar: "فقه الطهارة والصلاة", teacher: "kr",
-    category: "Fiqh", lessonsCount: 16, lessonMin: 38, rating: "4.9", students: "18.6K",
+    category: "Fiqh", lessonsCount: 16, lessonMin: 38,
     level: "All levels", lang: "AR + EN",
     about: "The daily acts of worship, understood rather than memorised. Evidence first, difference second, practice always.",
   },
   {
     id: "seerah", title: "The Life of the Prophet ﷺ — Year by Year", ar: "السيرة النبوية", teacher: "ya",
-    category: "Sīrah", lessonsCount: 30, lessonMin: 55, rating: "4.8", students: "22.1K",
+    category: "Sīrah", lessonsCount: 30, lessonMin: 55,
     level: "All levels", lang: "EN",
     about: "Thirteen years of Makkah, ten of Madinah — the story told in its own chronology, with the geography and the sources in view.",
   },
   {
     id: "hifz", title: "Ḥifẓ Method: Memorize with Understanding", ar: "منهج الحفظ", teacher: "sa",
-    category: "Qurʾān", lessonsCount: 12, lessonMin: 26, rating: "4.9", students: "7.4K",
+    category: "Qurʾān", lessonsCount: 12, lessonMin: 26,
     level: "Foundation", lang: "AR + EN",
     about: "A memorization system built on review rhythm, not repetition alone. Works for one juzʾ or thirty.",
   },
   {
     id: "aqidah", title: "Creed through Questions", ar: "العقيدة سؤالاً وجواباً", teacher: "od",
-    category: "ʿAqīdah", lessonsCount: 14, lessonMin: 44, rating: "4.7", students: "9.8K",
+    category: "ʿAqīdah", lessonsCount: 14, lessonMin: 44,
     level: "Intermediate", lang: "EN",
     about: "The questions people actually ask, taken seriously and answered from the tradition's own reasoning.",
   },
   {
     id: "tajwid", title: "Tajwīd Studio: Read as Revealed", ar: "استوديو التجويد", teacher: "sa",
-    category: "Qurʾān", lessonsCount: 20, lessonMin: 32, rating: "4.8", students: "11.2K",
+    category: "Qurʾān", lessonsCount: 20, lessonMin: 32,
     level: "Foundation", lang: "AR + EN",
     about: "Recitation practice with Noor listening beside you — articulation points, rhythm, and confidence.",
   },
   {
     id: "research", title: "Research Methods for Islamic Studies", ar: "مناهج البحث", teacher: "kn",
-    category: "Research", lessonsCount: 10, lessonMin: 50, rating: "4.9", students: "5.1K",
+    category: "Research", lessonsCount: 10, lessonMin: 50,
     level: "Intermediate", lang: "EN",
     about: "From a question to a paper: source criticism, manuscript basics, and honest citation.",
   },
 ];
 
+/* the al-Mulk lesson list — the platform's own curriculum for the
+   course. Nothing here is a claim about a reader: whether a
+   lesson is done, in progress, or ahead of you is decided by the
+   account's real record (store.lessonDone), never by this table. */
+/* real course covers — properly licensed CC0 photographs from The
+   Metropolitan Museum of Art's Open Access collection (see
+   docs/SEED_MEDIA.md). A course whose content speaks of manuscripts,
+   prayer and the heavens is covered by the objects themselves. */
+export const COURSE_COVERS: Record<string, string> = {
+  mulk: "/seed/manuscript-2.jpg",
+  sarf: "/seed/calligraphy-1.jpg",
+  fiqh: "/seed/mosque-2.jpg",
+  seerah: "/seed/madrasa-1.jpg",
+  hifz: "/seed/manuscript-1.jpg",
+  aqidah: "/seed/geometry-1.jpg",
+  tajwid: "/seed/mosque-1.jpg",
+  research: "/seed/library-1.jpg",
+};
+
+export const INSTITUTION_BANNER = "/seed/mosque-2.jpg";
+
 export const MULK_LESSONS: Lesson[] = [
-  { id: "l10", n: 10, title: "The Opening Oath", min: 46, state: "done" },
-  { id: "l11", n: 11, title: "Creation's Night Sky", min: 51, state: "done" },
-  { id: "l12", n: 12, title: "Water as a Sign of Life", min: 48, state: "current" },
-  { id: "l13", n: 13, title: "The Fruit and the Palm", min: 44, state: "locked" },
-  { id: "l14", n: 14, title: "Layered Darknesses", min: 47, state: "locked" },
-  { id: "l15", n: 15, title: "The Debate of the Disputers", min: 52, state: "locked" },
-  { id: "l16", n: 16, title: "The Final Address", min: 45, state: "locked" },
+  { id: "l1", n: 1, title: "Blessed Is the One", min: 44 },
+  { id: "l2", n: 2, title: "Death and Its Delay", min: 47 },
+  { id: "l3", n: 3, title: "The Beautiful Names", min: 46 },
+  { id: "l4", n: 4, title: "Who Created Death and Life", min: 48 },
+  { id: "l5", n: 5, title: "Seven Heavens in Layers", min: 45 },
+  { id: "l6", n: 6, title: "The Lamp and the Olive", min: 49 },
+  { id: "l7", n: 7, title: "Lordship vs Ownership", min: 44 },
+  { id: "l8", n: 8, title: "The Ground That Shakes", min: 46 },
+  { id: "l9", n: 9, title: "The Steadfast in Promise", min: 47 },
+  { id: "l10", n: 10, title: "The Opening Oath", min: 46 },
+  { id: "l11", n: 11, title: "Creation's Night Sky", min: 51 },
+  { id: "l12", n: 12, title: "Water as a Sign of Life", min: 48 },
+  { id: "l13", n: 13, title: "The Fruit and the Palm", min: 44 },
+  { id: "l14", n: 14, title: "Layered Darknesses", min: 47 },
+  { id: "l15", n: 15, title: "The Debate of the Disputers", min: 52 },
+  { id: "l16", n: 16, title: "The Final Address", min: 45 },
 ];
 
+/* ---- community posts — the seeded circle ----------------------
+   Real writing by the seed faculty: lesson reflections, study
+   methods, announcements. No engagement is asserted — likes and
+   comments accumulate only from real hands, in the store. ---- */
 export const POSTS: Post[] = [
   {
-    id: "po1", author: "mk", time: "2H", likes: 128, comments: 24, tag: "halaqah",
+    id: "po1", author: "mk", day: "This week", tag: "halaqah",
     body: "We memorised three lines tonight and I understood, for the first time, why the sūrah opens with light. Noor gathered tonight's session into notes while we spoke — the summary is attached below.",
     media: { kind: "audio", seed: "mk1", label: "Reflection — 0:48" },
   },
   {
-    id: "po2", author: "ya", time: "5H", likes: 342, comments: 56, tag: "seerah",
+    id: "po2", author: "ya", day: "This week", tag: "seerah",
     body: "Year Three of the Call: the small night gathers. What strikes me each retelling is how few people were in the room — and how the room never closed.",
     media: { kind: "art", seed: "seerah-night", label: "Dār al-Arqam · a reconstruction" },
   },
   {
-    id: "po3", author: "sa", time: "1D", likes: 96, comments: 12, tag: "hifz",
+    id: "po3", author: "sa", day: "This week", tag: "hifz",
     body: "The fifteen-minute night rule: review yesterday's page before you sleep and the page stops running away from you. Noor now nudges me at the time I actually review — not the time I plan to.",
   },
   {
-    id: "po4", author: "od", time: "1D", likes: 211, comments: 48, tag: "aqidah",
+    id: "po4", author: "od", day: "This week", tag: "aqidah",
     body: "A question from Thursday's class worth keeping: what does ʿubūdiyyah mean beyond worship? We traced it through the names. Full answer in Lesson 9.",
     lessonRef: "aqidah",
   },
   {
-    id: "po5", author: "lt", time: "2D", likes: 154, comments: 18, tag: "arabic",
+    id: "po5", author: "lt", day: "Last week", tag: "arabic",
     body: "Today's pair that confuses everyone: خَافَ (to fear) and خَافَضَ (to lower). One letter moves meaning by a whole valley. Save this card.",
-    media: { kind: "verse", seed: "lt5", ar: "خَافَ · خَافَضَ", label: "Morphology card · 14 saved" },
+    media: { kind: "verse", seed: "lt5", ar: "خَافَ · خَافَضَ", label: "Morphology card" },
   },
   {
-    id: "po6", author: "kr", time: "2D", likes: 76, comments: 9, tag: "fiqh",
+    id: "po6", author: "kr", day: "Last week", tag: "fiqh",
     body: "Tonight after ʿishāʾ: Zakāh Q&A, live. Bring your own numbers — we calculate three real cases together, slowly.",
     lessonRef: "live",
   },
   {
-    id: "po7", author: "kn", time: "3D", likes: 88, comments: 9, tag: "research",
+    id: "po7", author: "kn", day: "Last week", tag: "research",
     body: "Fragment of the week: a Maghribī mushaf leaf, eighth century, where the copyist corrected his own vowel twice. Manuscripts have moods too.",
-    media: { kind: "art", seed: "manuscript", label: "Fragment study · Library" },
+    media: { kind: "photo", seed: "manuscript-1", src: "/seed/manuscript-1.jpg", credit: "Wikimedia Commons · public domain", label: "Fragment study · Library" },
   },
   {
-    id: "po8", author: "ah", time: "4D", likes: 264, comments: 33, tag: "tafsir",
+    id: "po8", author: "ah", day: "Last week", tag: "tafsir",
     body: "“Light upon light.” Some nights the verse is description; some nights it is instruction. Lesson 12 sits in between.",
     lessonRef: "mulk",
   },
-];
-
-export const STORIES = [
-  { id: "s1", author: "mk", label: "Halaqah notes" },
-  { id: "s2", author: "sa", label: "Ḥifẓ sprint" },
-  { id: "s3", author: "ya", label: "Sīrah night" },
-  { id: "s4", author: "lt", label: "Word of the day" },
-  { id: "s5", author: "od", label: "Class recap" },
-  { id: "s6", author: "kn", label: "Fragment" },
-  { id: "s7", author: "kr", label: "Tonight live" },
-  { id: "s8", author: "zm", label: "My review" },
-];
-
-export const COMMENTS = [
-  { id: "cm1", author: "zm", time: "1H", body: "Same realisation last winter. Noor's source notes took me to the tafsīr of al-Qurṭubī — worth reading after tonight.", likes: 18 },
-  { id: "cm2", author: "so", time: "34M", body: "The session summary saved me — I had to leave early. The way it kept everyone's names is beautiful.", likes: 7 },
-  { id: "cm3", author: "ya", time: "12M", body: "Adding this to the Sīrah circle resources. The connection to the verses of light is real.", likes: 3 },
-];
-
-export const HASHTAGS = [
-  { tag: "#tafsir", posts: "2.4K" },
-  { tag: "#hifz", posts: "1.8K" },
-  { tag: "#arabic", posts: "3.1K" },
-  { tag: "#seerah", posts: "1.2K" },
-  { tag: "#fiqh", posts: "980" },
-  { tag: "#reflection", posts: "4.6K" },
-];
-
-export const REELS = [
-  { id: "r1", author: "sa", caption: "Thirty seconds on the rhythm of review — why the night beats the morning.", tag: "ḤIFẓ · 0:32", likes: 1843, comments: 92, summary: ["Review before sleep anchors the day — the mind repeats it in the night.", "Ten fresh minutes beat forty tired ones; end while the heart is willing.", "Pair every new page with the page before it — chains, not islands."] },
-  { id: "r2", author: "mk", caption: "One pattern, three meanings. The scale كَتَبَ · كِتَاب · كَاتِب in half a minute.", tag: "ARABIC · 0:28", likes: 2211, comments: 148, summary: ["The verb carries the act, the noun its fruit, the participle its doer.", "One root, three rooms — recognise the shared letters and the meanings follow.", "Drill: take any root you know and build its three rooms aloud."] },
-  { id: "r3", author: "ya", caption: "The valley of Ṭāʾif, told from the stones' point of view.", tag: "SĪRAH · 0:41", likes: 3120, comments: 203, summary: ["The stones remember what the narrators soften — mercy entered a hostile valley.", "The angel of the mountains offered destruction; the Prophet ﷺ chose hope instead.", "Sometimes endurance, not victory, is the story's turning point."] },
-  { id: "r4", author: "kn", caption: "What a single vowel correction in an old mushaf tells us about its copyist.", tag: "RESEARCH · 0:36", likes: 968, comments: 41, summary: ["A corrected vowel is a reader's fingerprint — care made visible.", "Copyists marked doubt honestly; the tradition corrected out loud, not in hiding.", "Manuscripts are conversations across centuries, not silent objects."] },
 ];
 
 /* ---- live ---------------------------------------------------- */
 
 export type LiveSession = {
   id: string; title: string; teacher: string; when: string;
-  status: "live" | "soon" | "later"; registered: string; room: string;
+  status: "soon" | "later"; room: string;
   note: string;
 };
 
+/* The platform's seeded schedule. No room pretends to be running:
+   a room is LIVE only when a real host opens it — that state
+   lives in lib/liveBus, measured, never declared here. */
 export const LIVE: LiveSession[] = [
-  { id: "lv1", title: "Halaqah — Arabic Morphology", teacher: "mk", when: "LIVE · 14:22", status: "live", registered: "34 gathered", room: "Hall of Letters", note: "Weekly morphology circle — scales of the verb, forms V and VI tonight." },
-  { id: "lv2", title: "Fiqh of Zakāh — Open Q&A", teacher: "kr", when: "Tonight · 20:30", status: "soon", registered: "214 registered", room: "Hall of Practice", note: "Three real cases calculated together. Bring your own numbers." },
-  { id: "lv3", title: "Tafsīr Circle: Sūrah al-Burūj", teacher: "ah", when: "Tomorrow · 18:00", status: "later", registered: "96 registered", room: "Hall of Reflection", note: "The sūrah of the burned sky-road — story, structure, and the oath that opens it." },
-  { id: "lv4", title: "Sīrah Night: The Year of Sorrow", teacher: "ya", when: "Friday · 21:00", status: "later", registered: "312 registered", room: "Main Hall", note: "The tenth year of the Call, read slowly, with the sources in view." },
+  { id: "lv2", title: "Fiqh of Zakāh — Open Q&A", teacher: "kr", when: "Tonight · 20:30", status: "soon", room: "Hall of Practice", note: "Three real cases calculated together. Bring your own numbers." },
+  { id: "lv3", title: "Tafsīr Circle: Sūrah al-Burūj", teacher: "ah", when: "Tomorrow · 18:00", status: "later", room: "Hall of Reflection", note: "The sūrah of the burned sky-road — story, structure, and the oath that opens it." },
+  { id: "lv4", title: "Sīrah Night: The Year of Sorrow", teacher: "ya", when: "Friday · 21:00", status: "later", room: "Main Hall", note: "The tenth year of the Call, read slowly, with the sources in view." },
+  { id: "lv1", title: "Halaqah — Arabic Morphology", teacher: "mk", when: "Weekly · Thu 20:00", status: "later", room: "Hall of Letters", note: "Weekly morphology circle — scales of the verb, forms V and VI this week." },
 ];
 
-/* ---- host platform: scheduled events, hands, session truth ---- */
+/* ---- host platform: scheduled events, session truth ---- */
 
 export type HostEvent = {
   id: string;
@@ -232,50 +240,13 @@ export type HostEvent = {
   when: string;         // display
   startsIn: number;     // minutes until the door opens (for countdown)
   audience: "everyone" | "institution" | "followers";
-  registered: number;
-  remindeds: number;
   note: string;
 };
 
 export const HOST_EVENTS: HostEvent[] = [
-  { id: "he1", title: "Fiqh of Zakāh — Open Q&A", host: "kr", room: "Hall of Practice", when: "Tonight · 20:30", startsIn: 38, audience: "everyone", registered: 214, remindeds: 187, note: "Three real cases calculated together. Bring your own numbers." },
-  { id: "he2", title: "Tafsīr Circle: Sūrah al-Burūj", host: "ah", room: "Hall of Reflection", when: "Tomorrow · 18:00", startsIn: 1290, audience: "institution", registered: 96, remindeds: 74, note: "The sūrah of the burned sky-road — story, structure, and the oath that opens it." },
-  { id: "he3", title: "Sīrah Night: The Year of Sorrow", host: "ya", room: "Main Hall", when: "Friday · 21:00", startsIn: 5140, audience: "followers", registered: 312, remindeds: 205, note: "The tenth year of the Call, read slowly, with the sources in view." },
-];
-
-/* the raised hands, seen from the host's chair */
-export const HOST_HANDS = [
-  { id: "zm", n: "Zayd Mansour", note: "Wants to read his translation", min: 2 },
-  { id: "so", n: "Sara Ouahbi", note: "Question on the salam exchange", min: 1 },
-];
-
-/* what a session leaves behind — the honest numbers, kept once */
-export const SESSION_STATS = {
-  title: "Halaqah — Arabic Morphology",
-  duration: 46,
-  registered: 34,
-  attended: 29,
-  peak: 27,
-  avgMinutes: 38,
-  reactions: 214,
-  questions: 12,
-  polls: 1,
-  replaySaved: 19,
-  timeline: [12, 22, 26, 27, 25, 24, 22, 21], // concurrent, per 6-minute band
-  attendees: [
-    { id: "zm", n: "Zayd Mansour", min: 46, spoke: true },
-    { id: "so", n: "Sara Ouahbi", min: 44, spoke: false },
-    { id: "ya", n: "Yusuf Adeyemi", min: 41, spoke: true },
-    { id: "lt", n: "Lina Tahiri", min: 39, spoke: false },
-    { id: "od", n: "Omar Delić", min: 31, spoke: false },
-  ],
-};
-
-export const LIVE_CHAT = [
-  { id: "c1", who: "zm", text: "Salaam — is the recording kept for the week?" },
-  { id: "c2", who: "so", text: "Yes, replay appears within the hour. Chapters too." },
-  { id: "c3", who: "ya", text: "The form VI example at 14:02 — could you repeat it?" },
-  { id: "c4", who: "lt", text: "Noor pinned the scale to the class notes 🌓" },
+  { id: "he1", title: "Fiqh of Zakāh — Open Q&A", host: "kr", room: "Hall of Practice", when: "Tonight · 20:30", startsIn: 38, audience: "everyone", note: "Three real cases calculated together. Bring your own numbers." },
+  { id: "he2", title: "Tafsīr Circle: Sūrah al-Burūj", host: "ah", room: "Hall of Reflection", when: "Tomorrow · 18:00", startsIn: 1290, audience: "institution", note: "The sūrah of the burned sky-road — story, structure, and the oath that opens it." },
+  { id: "he3", title: "Sīrah Night: The Year of Sorrow", host: "ya", room: "Main Hall", when: "Friday · 21:00", startsIn: 5140, audience: "followers", note: "The tenth year of the Call, read slowly, with the sources in view." },
 ];
 
 /* ---- messaging ------------------------------------------------ */
@@ -368,14 +339,12 @@ export const INVITE_AUDIENCES: InviteAudience[] = [
   },
 ];
 
-/* ---- the laboratory bench — every message kind in one room,
-       shown in the design lab so nothing reaches production
-       before it has been held and turned over ------------------- */
+/* ---- library — the platform's reading room --------------------- */
 
 export const LIBRARY: LibItem[] = [
-  { id: "b1", title: "The Invariance of Meaning", author: "M. al-Amin", kind: "Book", meta: "Morphology primer · 240 pages", progress: 62, seed: "lib1" },
-  { id: "b2", title: "Tafsīr al-Mulk: A Reader's Companion", author: "IBAL Press", kind: "PDF", meta: "Study guide · 96 pages", progress: 24, seed: "lib2" },
-  { id: "a1", title: "Sīrah Audio — The Year of Sorrow", author: "Yusuf Adeyemi", kind: "Audio", meta: "Episode 9 · 42 min", progress: 40, seed: "lib3" },
+  { id: "b1", title: "The Invariance of Meaning", author: "M. al-Amin", kind: "Book", meta: "Morphology primer · 240 pages", seed: "lib1" },
+  { id: "b2", title: "Tafsīr al-Mulk: A Reader's Companion", author: "IBAL Press", kind: "PDF", meta: "Study guide · 96 pages", seed: "lib2" },
+  { id: "a1", title: "Sīrah Audio — The Year of Sorrow", author: "Yusuf Adeyemi", kind: "Audio", meta: "Episode 9 · 42 min", seed: "lib3" },
   { id: "r1", title: "The Maghribī Mushaf Fragments", author: "Khadija Rahmoun", kind: "Research", meta: "Paper · 18 pages", seed: "lib4" },
   { id: "b3", title: "Nouns, Verbs, Light", author: "Maryam Khalil", kind: "Book", meta: "Introduction to ṣarf · 180 pages", seed: "lib5" },
   { id: "ar1", title: "Reflection as Method", author: "Omar Delić", kind: "Article", meta: "Essay · 12 min read", seed: "lib6" },
@@ -392,76 +361,12 @@ export const NOOR_TOOLS = [
   { id: "ayah", label: "Explain āyah 34 in Arabic", icon: "lang" },
 ];
 
-export const NOOR_ANSWERS: Record<string, { text: string; sources: string[] }> = {
-  default: {
-    text: "I have gathered three passages on this. In verse 12 the sūrah sets water before resurrection — the softer miracle first. al-Ṭabarī holds the literal and the figurative readings together; Ibn Kathīr records the exegetes' agreement that the verse spans all living things; al-Qurṭubī adds the reflection that mercy, like rain, precedes the growth it causes.",
-    sources: ["AL-ṬABARĪ", "AL-QURṬUBĪ", "IBN KATHĪR"],
-  },
-  summarize: {
-    text: "Lesson 12 traces water as the sign of life in al-Mulk 12. Three movements: the verse's grammar (made from water, not given water), the two classical registers of meaning, and the argument it sets up for the Resurrection. Your notes from last time connect here — I kept the thread.",
-    sources: ["LESSON 12", "YOUR NOTES", "CLASS RECORDING"],
-  },
-  plan: {
-    text: "Here is a calm week. Monday: finish Lesson 12 (48 min). Tuesday: morphology halaqah — I will take notes. Wednesday: review night, al-Mulk 1–5, fifteen minutes before sleep. Thursday: office hours with your two questions. Friday: Sīrah Night, no notes required — listen. Saturday: quiz. Sunday: rest; I will keep the streak for you.",
-    sources: ["YOUR GOALS", "LIVE SCHEDULE", "ḤIFẒ PLAN"],
-  },
-  quiz: {
-    text: "A four-question quiz from Lesson 12 is ready — grammar, readings, argument, scope. It grows harder if the first two land. I will wait after each question, and I will not tell you the answer before you have guessed.",
-    sources: ["LESSON 12", "CLASS NOTES"],
-  },
-  doc: {
-    text: "I have read the 24-page deck. It covers the ten scales with examples and three exam-style exercises at the end. Two things stand out: the form VII section contradicts the deck on page 9 — the deck is right; and the exercises are harder than the course quiz, which is a good sign.",
-    sources: ["DECK · 24 PAGES", "COURSE SYLLABUS"],
-  },
-  research: {
-    text: "Across the classical corpus, water-as-sign appears in three distinct argument traditions. I have shortlisted six passages, each with the page, the edition, and one sentence on why it matters. The fragment from al-Qurṭubī is the one most course quizzes draw from.",
-    sources: ["6 PASSAGES", "3 EDITIONS", "2 MANUSCRIPTS"],
-  },
-  ayah: {
-    text: "آية ٣٤ في سورة الملك تتحدث عن العذاب الذي يسبق أن يُلمَس به الذين جحدوا. الكلام فيها وجيز والمعنى واسع — والفرق بين الجحد والكفر شأنه درس كامل. هل أفتح لك تفسير الطبري على هذه الآية؟",
-    sources: ["TAFSĪR AL-ṬABARĪ", "GRAMMAR NOTES"],
-  },
-};
-
-/* ---- notifications & messages -------------------------------- */
-
-export const NOTIFS = [
-  { id: "n1", kind: "noor", title: "Noor kept your streak", body: "Fifteen minutes of review logged while you slept. al-Mulk 1–5 now stands at three of five.", time: "07:12" },
-  { id: "n2", kind: "live", title: "Halaqah starts in 30 minutes", body: "Arabic Morphology — Hall of Letters. Your seat is held for ten minutes after it opens.", time: "19:30" },
-  { id: "n3", kind: "social", title: "Zayd Mansour replied to you", body: "“Thursday after Maghrib works. I will bring the deck you shared.”", time: "2H" },
-  { id: "n4", kind: "learn", title: "Certificate unlocked", body: "Tajwīd Foundation — completed with distinction. It is waiting in your profile.", time: "1D" },
-  { id: "n5", kind: "social", title: "Maryam Khalil posted in Morphology Circle", body: "“Form V — when does تـ actually add reflexivity?” Three replies since.", time: "2H" },
-  { id: "n6", kind: "learn", title: "Assignment 2 feedback ready", body: "Ustadh Kamal left four annotations. The rubric moved you from Good to Excellent on evidence.", time: "1D" },
-];
-
-export const MESSAGES = [
-  { id: "m1", who: "zm", snippet: "Shall we review lesson 12 before Thursday?", time: "2M", unread: true },
-  { id: "m2", who: "lt", snippet: "Noor's notes from the halaqah are attached.", time: "1H", unread: false },
-  { id: "m3", who: "ah", snippet: "Jazakallahu khayran — see you in class.", time: "3H", unread: false },
-];
-
 /* ---- classroom ----------------------------------------------- */
 
-export const TEACHER_COURSES = [
-  { id: "tc1", title: "Arabic Morphology — Cohort 7", students: 86, progress: 71, next: "Live halaqah · tonight 20:00" },
-  { id: "tc2", title: "Arabic Foundations — Weekend", students: 154, progress: 58, next: "Assignment 2 closes Friday" },
-  { id: "tc3", title: "Reading Room: al-Jāḥiẓ", students: 61, progress: 83, next: "Weekly text posts Saturday" },
-];
-
-export const ASSIGNMENTS = [
-  { id: "as1", title: "Assignment 2 — Scales in Context", due: "Friday", submitted: 64, of: 86, graded: 41 },
-  { id: "as2", title: "Reading response — al-Jāḥiẓ letter", due: "Next Tue", submitted: 12, of: 61, graded: 0 },
-];
-
 export const STUDENT_TASKS = [
-  { id: "st1", label: "Quiz — Lesson 12 (al-Mulk)", meta: "Learn · 4 questions", due: "Today", done: false },
-  { id: "st2", label: "Assignment 2 — Scales in Context", meta: "Classroom · 800 words", due: "Friday", done: false },
-  { id: "st3", label: "Review al-Mulk 1–5", meta: "Qurʾān · 15 min", due: "Tonight", done: true },
-];
-
-export const TEACHER_QUESTIONS = [
-  { id: "q1", who: "zm", text: "Is form VII always middle-voice, or can it take a direct object?" },
-  { id: "q2", who: "so", text: "Could we extend the assignment deadline one day for cohort 7?" },
+  { id: "st1", label: "Quiz — Lesson 12 (al-Mulk)", meta: "Learn · 4 questions", due: "Today" },
+  { id: "st2", label: "Assignment 2 — Scales in Context", meta: "Classroom · 800 words", due: "Friday" },
+  { id: "st3", label: "Review al-Mulk 1–5", meta: "Qurʾān · 15 min", due: "Tonight" },
 ];
 
 /* ---- institution --------------------------------------------- */
@@ -469,24 +374,18 @@ export const TEACHER_QUESTIONS = [
 export const INSTITUTION = {
   id: "inst", name: "Bayt al-ʿUlūm Institute", ar: "بيت العلوم", est: "Est. 1998",
   about: "A teaching institute for Arabic and the classical sciences — small cohorts, long patience, and teachers who answer questions after class.",
-  stats: [["2,400", "STUDENTS"], ["34", "TEACHERS"], ["18", "COURSES"], ["4", "EVENTS"]],
   courses: ["sarf", "fiqh", "aqidah", "research"],
   events: [
     { id: "ie1", title: "Open lecture: How to read a manuscript", when: "Sun · 18:00" },
     { id: "ie2", title: "Cohort 8 applications close", when: "Jan 12" },
   ],
-  admin: {
-    pending: 5, newStudents: 38, completion: 78, attendance: 91,
-    requests: [
-      { id: "rq1", who: "Faisal N.", what: "Applied — Arabic Foundations" },
-      { id: "rq2", who: "Hana S.", what: "Applied — Morphology Cohort 8" },
-      { id: "rq3", who: "Bilal K.", what: "Teacher verification" },
-    ],
-  },
 };
 
 /* ---- profile -------------------------------------------------- */
 
+/* achievements are declared, never earned here — the profile
+   decides, from the account's own record, which of these have
+   actually been reached and which are still ahead of you. */
 export const ACHIEVEMENTS = [
   { id: "ac1", label: "Twelve nights", note: "12-day streak" },
   { id: "ac2", label: "First light", note: "First certificate" },
@@ -494,26 +393,6 @@ export const ACHIEVEMENTS = [
   { id: "ac4", label: "Thirty lessons", note: "30 lessons done" },
   { id: "ac5", label: "Gathered", note: "10 halaqahs" },
   { id: "ac6", label: "Voice", note: "First post" },
-];
-
-export const CERTIFICATES = [
-  { id: "cert1", title: "Tajwīd Foundation", issuer: "Nūr Academy", date: "November 2026", note: "Completed with distinction" },
-  { id: "cert2", title: "Arabic Morphology I", issuer: "Bayt al-ʿUlūm Institute", date: "December 2026", note: "Cohort 7 · Grade: Excellent" },
-];
-
-/* ---- the circle's light · this week's class board ---------------
-   Cohort 7's shared week — other hands' minutes are the world's
-   state, as conversations and posts are. Your own row is never
-   seeded: it is computed from the record of days you made. */
-export const CIRCLE_WEEK: { id: string; minutes: number }[] = [
-  { id: "mk", minutes: 342 },
-  { id: "kn", minutes: 318 },
-  { id: "od", minutes: 296 },
-  { id: "ya", minutes: 244 },
-  { id: "lt", minutes: 231 },
-  { id: "sa", minutes: 208 },
-  { id: "ah", minutes: 189 },
-  { id: "kr", minutes: 154 },
 ];
 
 export const INTEREST_OPTIONS = [
@@ -537,9 +416,6 @@ export const SEMINAR: {
   startsAt: number;          // real epoch — the countdown tells the truth
   dateLabel: string;
   timeLabel: string;
-  seatsExpected: number;
-  institutions: string;
-  languages: string;
   speakers: SeminarSpeaker[];
   schedule: SeminarSlot[];
   footer: string;
@@ -550,9 +426,6 @@ export const SEMINAR: {
   startsAt: Date.now() + 4 * 86400000 + 5 * 3600000, // four days out, evening
   dateLabel: "Saturday evening",
   timeLabel: "19:00 — 21:00 · your local hour",
-  seatsExpected: 1200,
-  institutions: "14",
-  languages: "3",
   speakers: [
     { id: "mk", role: "Teacher of tafsīr", topic: "Reading al-Mulk as a nightly companion — what the sūrah asks of its reader." },
     { id: "kr", role: "Institution founder", topic: "Why institutions are moving their circles online — and what must not be lost." },
@@ -576,9 +449,33 @@ export function greetingFor(h: number): string {
   return "A calm night";
 }
 
-/* ============================================================
-   THE PLATFORM'S OWN RECORDS — operations center data.
-   Users, institutions, the moderation queue, security signals
-   and the health of the whole house. Every action taken on
-   these records is written to the audit trail.
-   ============================================================ */
+/* ---- shorts — sixty honest seconds -----------------------------
+   Teaching moments as short cards. No view counts, no fabricated
+   engagement — the words are the content. ---- */
+export const REELS = [
+  { id: "r1", author: "sa", caption: "Thirty seconds on the rhythm of review — why the night beats the morning.", tag: "ḤIFẓ · 0:32", summary: ["Review before sleep anchors the day — the mind repeats it in the night.", "Ten fresh minutes beat forty tired ones; end while the heart is willing.", "Pair every new page with the page before it — chains, not islands."] },
+  { id: "r2", author: "mk", caption: "One pattern, three meanings. The scale كَتَبَ · كِتَاب · كَاتِب in half a minute.", tag: "ARABIC · 0:28", summary: ["The verb carries the act, the noun its fruit, the participle its doer.", "One root, three rooms — recognise the shared letters and the meanings follow.", "Drill: take any root you know and build its three rooms aloud."] },
+  { id: "r3", author: "ya", caption: "The valley of Ṭāʾif, told from the stones' point of view.", tag: "SĪRAH · 0:41", summary: ["The stones remember what the narrators soften — mercy entered a hostile valley.", "The angel of the mountains offered destruction; the Prophet ﷺ chose hope instead.", "Sometimes endurance, not victory, is the story's turning point."] },
+  { id: "r4", author: "kn", caption: "What a single vowel correction in an old mushaf tells us about its copyist.", tag: "RESEARCH · 0:36", summary: ["A corrected vowel is a reader's fingerprint — care made visible.", "Copyists marked doubt honestly; the tradition corrected out loud, not in hiding.", "Manuscripts are conversations across centuries, not silent objects."] },
+];
+
+/* ---- study circles — seeded gathering places --------------------
+   The rooms exist; their people arrive through real joining.
+   Member counts belong to the room's own record, not to seed. ---- */
+export type SeedGroup = {
+  id: string; name: string; ar: string; host: string;
+  kind: "Interest" | "Class" | "Institution"; about: string;
+};
+
+export const GROUPS: SeedGroup[] = [
+  { id: "g1", name: "Morphology Circle", ar: "حلقة الصرف", host: "mk", kind: "Interest", about: "The scales of the verb, studied slowly — examples welcome, jargon optional." },
+  { id: "g2", name: "Ḥifẓ Partners", ar: "رفقاء الحفظ", host: "sa", kind: "Interest", about: "Memorization partners who review together on a steady rhythm." },
+  { id: "g3", name: "Sīrah Readers", ar: "قراء السيرة", host: "ya", kind: "Interest", about: "The life of the Prophet ﷺ, year by year, with the geography in view." },
+  { id: "g4", name: "Bayt al-ʿUlūm Cohorts", ar: "بيت العلوم", host: "kr", kind: "Institution", about: "The institute's classrooms and their weekly gatherings." },
+  { id: "g5", name: "Manuscript Notes", ar: "دفاتر المخطوطات", host: "kn", kind: "Interest", about: "Reading fragments honestly — what the leaf says, what it cannot." },
+];
+
+/* topics — the circle's living subjects. A topic exists because
+   people write under it; a count would be a claim about hands
+   that have not arrived yet. */
+export const TAGS = ["#tafsir", "#hifz", "#arabic", "#seerah", "#fiqh", "#reflection"];

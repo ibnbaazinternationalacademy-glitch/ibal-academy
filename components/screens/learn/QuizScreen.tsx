@@ -16,7 +16,7 @@ import { celebrate } from "@/lib/celebrate";
    ============================================================ */
 
 export default function QuizScreen() {
-  const { go, toast, setNoorOpen } = useIBAL();
+  const { go, toast, setNoorOpen, recordQuizScore } = useIBAL();
   const [idx, setIdx] = useState(0);
   const [picked, setPicked] = useState<number | null>(null);
   const [answers, setAnswers] = useState<number[]>([]);
@@ -38,6 +38,9 @@ export default function QuizScreen() {
     if (idx + 1 >= QUIZ.length) {
       setDone(true);
       const s = nextAnswers.reduce((acc, a, i) => acc + (a === QUIZ[i].correct ? 1 : 0), 0);
+      /* the honest record — the best score is kept, the daily ledger
+         receives its five minutes, and the toast tells the truth */
+      recordQuizScore("l12", s, QUIZ.length);
       toast(`${s} of ${QUIZ.length} — kept in your record`, "noor");
       const p = Math.round((s / QUIZ.length) * 100);
       if (p >= 75) {
@@ -49,7 +52,7 @@ export default function QuizScreen() {
             "Every answer stands in your record with its explanation beside it — kept by Noor, ready for revision night.",
           ],
           actions: [
-            { label: "See the record", onClick: () => {}, primary: true },
+            { label: "See the record", onClick: () => go("classroom"), primary: true },
             { label: "Back to lesson", onClick: () => go("learn/lesson/mulk") },
           ],
           share: {
