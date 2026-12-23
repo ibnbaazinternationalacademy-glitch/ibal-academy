@@ -17,7 +17,7 @@ import { INTEREST_OPTIONS, ARABIC_LEVELS } from "@/lib/data";
 import Landing from "@/components/screens/entry/Landing";
 import {
   signUp, signIn, sendRecoveryLetter, signInWithGoogle,
-  isCloudConfigured,
+  isCloudConfigured, currentIdentity,
 } from "@/lib/auth";
 
 /* ============================================================
@@ -147,6 +147,15 @@ export default function EntryFlowV2({
      creates and verifies real accounts; cloud off means an honest local
      study, and the copy says so instead of pretending */
   const cloudOn = useMemo(() => isCloudConfigured(), []);
+  /* a returning device carries a remembered session — the door greets
+     the hand by name instead of asking for the key again */
+  const [sessionName, setSessionName] = useState<string | null>(null);
+  useEffect(() => {
+    if (!cloudOn) return;
+    currentIdentity().then((id) => {
+      if (id) setSessionName(id.name || id.email || "the platform's own");
+    });
+  }, [cloudOn]);
   const [intent, setIntent] = useState<Intent>("student");
   const [instName, setInstName] = useState("");
   const [instSize, setInstSize] = useState("circle");
@@ -334,7 +343,9 @@ export default function EntryFlowV2({
             <Scene key="auth" step="auth" embedded={embedded} onBack={goBack}>
               <div className="mx-auto max-w-[400px]">
                 <h1 className={ty.h2}>
-                  {authMode === "signin" ? "Return to your studies" : "Begin with a name"}
+                  {sessionName
+                    ? "Welcome back"
+                    : authMode === "signin" ? "Return to your studies" : "Begin with a name"}
                 </h1>
                 <div className="mt-8 flex flex-col gap-5">
                   {authMode === "signup" && <Field label="NAME" placeholder="Your name, or the one you study under" value={name} onChange={setName} />}
@@ -358,6 +369,11 @@ export default function EntryFlowV2({
                       if (pass.length < 6) { setAuthError("Six quiet characters for the password."); return; }
                       if (authMode === "signup" && name.trim().length < 2) { setAuthError("Your name — even one word — opens the account."); return; }
                       setAuthError("");
+                      if (sessionName) {
+                        /* the platform already knows this hand */
+                        set("role");
+                        return;
+                      }
                       if (!cloudOn) {
                         /* honest local study — no cloud, no pretending */
                         if (authMode === "signin") finish();
@@ -381,7 +397,11 @@ export default function EntryFlowV2({
                       }
                     }}
                   >
-                    {authBusy ? "One moment…" : authMode === "signin" ? "Sign in" : "Continue"}
+                    {authBusy
+                      ? "One moment…"
+                      : sessionName
+                        ? `Continue as ${sessionName.split(" ")[0]}`
+                        : authMode === "signin" ? "Sign in" : "Continue"}
                   </Button>
                   {cloudOn && (
                     <>

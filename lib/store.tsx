@@ -842,30 +842,24 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
   /* ---- the cloud door --------------------------------------------
      When Supabase Auth carries a live session (signup, sign in,
      Google, or a returning visit with a remembered session), the
-     identity the platform verified becomes the user's identity:
-     the guest becomes an account, the studies stay on the desk. */
+     identity the platform verified becomes the user's identity —
+     but only when there are studies on the desk already: the guest
+     becomes an account, a returning hand is recognized. A lamp
+     with no studies yet is still in the First Light; the journey
+     itself binds the identity when it finishes, preferences intact. */
   const bindIdentity = useCallback((id: SessionIdentity) => {
     setUser((u) => {
-      if (u && u.id === id.id) {
+      if (!u) return u; // the journey will bind — no studies to carry yet
+      if (u.id === id.id) {
         return { ...u, email: id.email ?? u.email, guest: false };
       }
-      const name =
-        id.name?.trim() || u?.name?.trim() ||
-        (id.email ? id.email.split("@")[0] : "") || "Idris Karim";
+      /* a returning account, or a guest claiming their account:
+         the name and studies stay, the platform's identity takes over */
       return {
+        ...u,
         id: id.id,
-        email: id.email,
+        email: id.email ?? u.email,
         guest: false,
-        name,
-        initials: name.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "IB",
-        ar: u?.ar ?? "",
-        role: u?.role ?? "student",
-        interests: u?.interests ?? [],
-        arabicLevel: u?.arabicLevel ?? "reading",
-        goalMinutes: u?.goalMinutes ?? 30,
-        institution: u?.institution ?? null,
-        intention: u?.intention ?? "understand",
-        avatarKey: u?.avatarKey ?? null,
       };
     });
   }, []);
