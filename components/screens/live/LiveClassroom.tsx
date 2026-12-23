@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowUp, BarChart3, Camera, CheckCircle2, ChevronLeft, ChevronRight, FileText, Hand,
@@ -11,7 +11,7 @@ import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { play as playSound } from "@/lib/audio";
 import { can } from "@/lib/roles";
-import { PEOPLE } from "@/lib/data";
+import { LIVE, PEOPLE } from "@/lib/data";
 import { Avatar } from "@/components/ui/controls";
 import type { ReactionKey } from "@/components/lumen/ReactionBar";
 import { chromeMotion, ImmersiveSheet, useImmersiveChrome } from "@/components/lumen/immersive/immersive";
@@ -71,10 +71,21 @@ const POLL_SEED: HostPoll = {
 
 const AMBIENT_WORDS: ReactionKey[] = ["amin", "loved", "beneficial", "beautiful"];
 
-export default function LiveClassroom() {
+export default function LiveClassroom({ id }: { id?: string }) {
   const { go, user, toast, setNoorOpen, setNoorSeed } = useIBAL();
   const isHost = can(user?.role, "host.live");
   const link = useLinkQuality();
+
+  /* ---- the session this door belongs to ------------------------
+     Every route into the room carries its session. The room's
+     identity, its bus channel and its kept history all follow
+     from it — no session is shown another session's gathering. */
+  const session = id ? LIVE.find((s) => s.id === id) : undefined;
+  /* the one gathering whose kept history the platform holds is the
+     featured weekly halaqah — every other room stays quiet until
+     its own host opens it. */
+  const featured = session?.id === "lv1";
+  const teacher = session ? PEOPLE[session.teacher] : null;
 
   /* ---- the real transport ----------------------------------------
      When a room is open on the bus, this room is REAL: presence is
@@ -95,14 +106,19 @@ export default function LiveClassroom() {
   const chatCountRef = useRef(0);
   const lastSendRef = useRef(0);
   const firesRef = useRef(0);
+  /* the room's ending tells the truth: real reactions fired, real
+     notes kept — the counters walk home from their panels */
+  const notesCountRef = useRef(0);
+  const onNotesCount = useCallback((n: number) => { notesCountRef.current = n; }, []);
 
   useEffect(() => {
     const handle = joinLive(
-      "main-hall",
+      /* one bus channel per session — two gatherings never share a hall */
+      session ? `live:${session.id}` : "live:open-hall",
       { name: user?.name ?? "A hand", isHost },
       /* the host opens the room only when the desk told it to */
       isHost && typeof sessionStorage !== "undefined" && sessionStorage.getItem("ibal.openRoom") === "1"
-        ? { title: "The open hall", host: user?.name ?? "The host", hostId: "me", slowMode: false, pinned: null, poll: null }
+        ? { title: session?.title ?? "The open hall", host: user?.name ?? "The host", hostId: "me", slowMode: false, pinned: null, poll: null }
         : null,
       {
         onState: (s) => {
@@ -137,7 +153,7 @@ export default function LiveClassroom() {
       busRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [session?.id]);
 
   /* the host's honest recorder — the session becomes a replay.
      Pause and resume rest the recorder without ending the session;
@@ -173,22 +189,24 @@ export default function LiveClassroom() {
 
   /* the host's side of the room — quiet authority, one drawer */
   const [hostOpen, setHostOpen] = useState(false);
-  const [seats, setSeats] = useState<StageSeat[]>(SEATS_SEED);
-  const [hands, setHands] = useState<HostHand[]>(HANDS_SEED);
+  const [seats, setSeats] = useState<StageSeat[]>(featured ? SEATS_SEED : []);
+  const [hands, setHands] = useState<HostHand[]>(featured ? HANDS_SEED : []);
   const [slowMode, setSlowMode] = useState(false);
-  const [poll, setPoll] = useState<HostPoll>(POLL_SEED);
+  const [poll, setPoll] = useState<HostPoll>(featured ? POLL_SEED : { q: "", options: [], votes: [0, 0, 0], open: false });
   /* presence is counted from real heartbeats when the room is open —
-     never a random walk. Without a live session the seeded gathering
-     is the room's kept history, and says so. */
-  const audience = roomOpen ? peers.length + 1 : 34;
+     never a random walk. A closed room shows only the truth: the
+     featured gathering keeps its recorded house; any other room
+     holds whoever is actually inside — one hand, arriving. */
+  const audience = roomOpen ? peers.length + 1 : featured ? 34 : 1;
 
   const [mic, setMic] = useState(true);
   const [cam, setCam] = useState(false);
   const [share, setShare] = useState(false);
   const [hand, setHand] = useState(false);
-  const [waitCount, setWaitCount] = useState(3);
-  /* the clock follows the room's real beginning */
-  const [elapsed, setElapsed] = useState(roomState?.startedAt ? Math.round((Date.now() - roomState.startedAt) / 1000) : 862);
+  const [waitCount, setWaitCount] = useState(featured ? 3 : 0);
+  /* the clock follows the room's real beginning — a closed room that
+     keeps a history shows the history's clock; an empty room has none */
+  const [elapsed, setElapsed] = useState(roomState?.startedAt ? Math.round((Date.now() - roomState.startedAt) / 1000) : featured ? 862 : 0);
   const [panel, setPanel] = useState<PanelKey | null>(null);   /* mobile sheet */
   const [deskTab, setDeskTab] = useState<PanelKey>("chat");     /* desktop companion */
   const [deskRight, setDeskRight] = useState(true);
@@ -198,7 +216,7 @@ export default function LiveClassroom() {
   const [ending, setEnding] = useState(false);
 
   /* chat */
-  const [chat, setChat] = useState<ChatMsg[]>(CHAT_SEED);
+  const [chat, setChat] = useState<ChatMsg[]>(featured ? CHAT_SEED : []);
   const [chatDraft, setChatDraft] = useState("");
   const chatRef = useRef<HTMLDivElement>(null);
 
@@ -318,6 +336,11 @@ export default function LiveClassroom() {
             );
           })}
         </AnimatePresence>
+        {!allChat.length && (
+          <p className="mono py-8 text-center text-[0.56rem] tracking-[0.18em] text-[var(--l-20)]">
+            THE ROOM HOLDS NO WORDS YET — THE FIRST ARE YOURS
+          </p>
+        )}
       </div>
       <div className="mt-3 flex items-center gap-2.5 border-t border-[var(--l-06)] pt-3">
         <input
@@ -341,8 +364,9 @@ export default function LiveClassroom() {
     </div>
   );
 
-  /* the poll rides with the queue — the room asked, the room answers */
-  const pollCard = poll ? (
+  /* the poll rides with the queue — the room asked, the room answers.
+     A room with no poll shows none — an empty question is a lie. */
+  const pollCard = poll && poll.q ? (
     <div className="mb-4">
       <span className="kicker !text-[0.56rem]">POLL · OPEN TO THE ROOM</span>
       <p className="mt-3 text-[0.92rem] leading-[1.6] text-[var(--l-100)]">{poll.q}</p>
@@ -400,7 +424,7 @@ export default function LiveClassroom() {
     <div className="flex min-h-0 flex-1 flex-col">
       {/* the room's own notes — nothing is seeded; every line is written
           by a real hand while the room meets */}
-      <LiveNotes notes={[]} elapsed={elapsed} height="flex-1" onToast={(t, tone) => toast(t, tone)} />
+      <LiveNotes notes={[]} elapsed={elapsed} height="flex-1" onToast={(t, tone) => toast(t, tone)} onCount={onNotesCount} />
     </div>
   );
 
@@ -444,7 +468,7 @@ export default function LiveClassroom() {
           {hand && <Hand size={13} color="var(--noor)" aria-label="Your hand is raised" />}
           {!mic && <MicOff size={13} color="var(--l-20)" aria-label="You are muted" />}
         </div>
-        <p className="mono py-2 text-center text-[0.5rem] tracking-[0.16em] text-[var(--l-20)]">+{audience - seats.length - 1} QUIET LISTENERS</p>
+        <p className="mono py-2 text-center text-[0.5rem] tracking-[0.16em] text-[var(--l-20)]">+{Math.max(0, audience - seats.length - 1)} QUIET LISTENERS</p>
       </div>
     </div>
   );
@@ -477,8 +501,8 @@ export default function LiveClassroom() {
   /* ---- the room's honest identity ------------------------------
      The bus's state is the truth of who stands on the stage: the
      host who opened the room, or the gathering this room keeps.
-     The featured session (Maryam's halaqah) is the room's own
-     history — shown only while the bus carries nothing yet. */
+     A room with no bus state and no kept history carries its own
+     session's teacher — never another session's gathering. */
   const stage = (() => {
     const st = roomState;
     if (st) {
@@ -495,13 +519,26 @@ export default function LiveClassroom() {
         pinned: st.pinned,
       };
     }
-    const t = PEOPLE["mk"];
+    /* the featured weekly halaqah is the room's kept history —
+       its teacher, its title, its pinned word */
+    if (featured) {
+      const t = PEOPLE["mk"];
+      return {
+        name: t.name,
+        initials: t.initials,
+        title: session?.title ?? "Halaqah — Arabic Morphology",
+        sub: `TEACHING · ${session ? session.when.toUpperCase() : "THE SCALES OF THE VERB"}`,
+        pinned: { who: "Maryam K.", text: "The scale everyone asks about — تَفَاعَلَ — is pinned to your notes at 14:02." } as { who: string; text: string },
+      };
+    }
+    /* this session's own teacher, or the quiet open hall */
+    const t = teacher ?? null;
     return {
-      name: t.name,
-      initials: t.initials,
-      title: "Halaqah — Arabic Morphology",
-      sub: "TEACHING · THE SCALES OF THE VERB",
-      pinned: { who: "Maryam K.", text: "The scale everyone asks about — تَفَاعَلَ — is pinned to your notes at 14:02." } as { who: string; text: string },
+      name: t?.name ?? "The open hall",
+      initials: t?.initials ?? "IB",
+      title: session?.title ?? "The open hall",
+      sub: t ? `TEACHING · ${session!.when.toUpperCase()}` : "WAITING FOR ITS HOST",
+      pinned: null,
     };
   })();
 
@@ -537,10 +574,22 @@ export default function LiveClassroom() {
       {/* the room's words rising through the stage */}
       <ReactionLayer pulse={pulse} />
 
-      {/* rec — the one permanent lamp */}
+      {/* rec — the one permanent lamp, honest to the room's state:
+          red only when the room truly breathes; amber for the kept
+          history of the featured gathering; a quiet lamp otherwise */}
       <span className="absolute left-4 top-4 z-10 flex items-center gap-2.5 rounded-full px-3.5 py-2.5 lg:left-5 lg:top-5" style={{ background: "rgba(0,0,0,0.4)", backdropFilter: "blur(10px)" }}>
-        <span className="h-1.5 w-1.5 rounded-full" style={{ background: "var(--live)", boxShadow: "0 0 8px var(--live)", animation: "breathe 2.4s ease-in-out infinite" }} aria-hidden />
-        <span className="mono text-[0.54rem] tracking-[0.16em] text-[var(--live)]">LIVE · {mmss}</span>
+        <span
+          className="h-1.5 w-1.5 rounded-full"
+          style={{
+            background: roomOpen ? "var(--live)" : "var(--l-40)",
+            boxShadow: roomOpen ? "0 0 8px var(--live)" : "none",
+            animation: roomOpen ? "breathe 2.4s ease-in-out infinite" : "none",
+          }}
+          aria-hidden
+        />
+        <span className="mono text-[0.54rem] tracking-[0.16em]" style={{ color: roomOpen ? "var(--live)" : "var(--l-40)", letterSpacing: "0.16em" }}>
+          {roomOpen ? `LIVE · ${mmss}` : featured ? `KEPT · ${mmss}` : "QUIET ROOM"}
+        </span>
       </span>
 
       {/* presentation mode — the quiet label */}
@@ -865,10 +914,10 @@ export default function LiveClassroom() {
       <LiveEnding
         open={ending}
         onClose={() => { setEnding(false); go("live"); }}
-        title={roomState?.title ?? "Halaqah — Arabic Morphology"}
-        minutes={Math.max(1, Math.round(elapsed / 60))}
-        points={Math.max(9, firesRef.current)}
-        notes={3}
+        title={roomState?.title ?? session?.title ?? "The gathering"}
+        minutes={Math.round(elapsed / 60)}
+        points={firesRef.current}
+        notes={notesCountRef.current}
         onReplay={() => { setEnding(false); go("live/replay"); }}
         onToast={(t, tone) => toast(t, tone)}
       />

@@ -84,7 +84,7 @@ export default function LiveScreen() {
                 {reminders[l.id] ? <Bell size={14} color="var(--noor)" /> : <BellOff size={14} color="var(--l-40)" />}
               </button>
               <button
-                onClick={() => (l.status === "soon" ? go("live/waiting") : toast(`${l.when} — the seat is yours`, "noor"))}
+                onClick={() => (l.status === "soon" ? go("live/waiting/" + l.id) : toast(`${l.when} — the seat is yours`, "noor"))}
                 className="mono min-h-[44px] shrink-0 rounded-full px-5 text-[0.6rem] tracking-[0.16em] text-[var(--noor)] transition-colors hover:bg-[var(--hover-veil)]"
                 style={{ boxShadow: "inset 0 0 0 1px var(--edge-a)" }}
               >

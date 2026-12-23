@@ -125,8 +125,8 @@ function renderScreen(route: string, param: string | undefined) {
   if (route.startsWith("learn/course")) return <CourseDetail id={param ?? "mulk"} />;
   if (route.startsWith("learn/lesson")) return <LessonScreen id={param ?? "mulk"} />;
   if (route.startsWith("learn/quiz")) return <QuizScreen />;
-  if (route.startsWith("live/waiting")) return <WaitingRoom />;
-  if (route.startsWith("live/room")) return <LiveClassroom />;
+  if (route.startsWith("live/waiting")) return <WaitingRoom id={param} />;
+  if (route.startsWith("live/room")) return <LiveClassroom id={param} />;
   if (route.startsWith("live/replay")) return <ReplayScreen />;
   if (route.startsWith("messages/thread")) return <MessagesTwoPane><ThreadScreen id={param} /></MessagesTwoPane>;
   if (route.startsWith("groups/detail")) return <GroupDetail id={param ?? "g1"} />;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import { Check, Mic, MicOff, Video, VideoOff, Wifi } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
@@ -10,31 +10,26 @@ import { can } from "@/lib/roles";
 import { LIVE, PEOPLE } from "@/lib/data";
 import { Avatar } from "@/components/ui/controls";
 import { BackButton, Toggle } from "@/components/app/kit";
-import CountdownRing from "@/components/lumen/live/CountdownRing";
 import ConnectionDot, { useLinkQuality } from "@/components/lumen/live/ConnectionDot";
 
 /* ============================================================
    WAITING ROOM — arrival as a form of politeness.
-   The ring empties toward the door; the teacher is introduced
-   like a host, not a thumbnail; the tech check happens quietly
-   below. When the light runs out, the door opens itself —
-   and entering early is always allowed.
+   The teacher is introduced like a host, not a thumbnail; the
+   tech check happens quietly below. The door's hour is told as
+   it truly is, and entering early is always allowed.
    ------------------------------------------------------------
    BORN IN /design (Live Laboratory) · PROMOTED TO PRODUCTION
    ============================================================ */
 
-const TOTAL = 45;
-
-export default function WaitingRoom() {
+export default function WaitingRoom({ id }: { id?: string }) {
   const { go, toast, user } = useIBAL();
-  const session = LIVE[0];
+  /* the route carries its session — the waiting room belongs to
+     the gathering you actually chose, never a fixed default */
+  const session = (id ? LIVE.find((s) => s.id === id) : undefined) ?? LIVE[0];
   const teacher = PEOPLE[session.teacher];
   const link = useLinkQuality();
   const [mic, setMic] = useState(true);
   const [cam, setCam] = useState(false);
-  const [countdown, setCountdown] = useState(TOTAL);
-  const [doorOpen, setDoorOpen] = useState(false);
-  const [seated, setSeated] = useState(24);
   const isHost = can(user?.role, "host.live");
 
   /* ---- the honest device check ----------------------------------
@@ -89,32 +84,13 @@ export default function WaitingRoom() {
     asking: { line: "The browser will ask when the room opens", on: false },
   };
 
-  /* the room fills gently while you wait */
-  useEffect(() => {
-    const iv = setInterval(() => {
-      if (document.hidden) return;
-      setSeated((s) => Math.min(29, s + (Math.random() > 0.4 ? 1 : 0)));
-    }, 5200);
-    return () => clearInterval(iv);
-  }, []);
-
-  useEffect(() => {
-    if (countdown <= 0) return;
-    const t = setTimeout(() => setCountdown((c) => Math.max(0, c - 1)), 1000);
-    return () => clearTimeout(t);
-  }, [countdown]);
-
-  useEffect(() => {
-    if (countdown === 0 && !doorOpen) {
-      setDoorOpen(true);
-      toast("The door is open — the room awaits", "noor");
-    }
-  }, [countdown, doorOpen, toast]);
+  /* the room fills when the host opens it — presence is the bus's
+     truth, never a random walk invented for the wait */
 
   const enter = () => {
     playSound("live.join"); // the door of the room opens
     toast("Entering the room — salaam", "noor");
-    go("live/room");
+    go("live/room/" + session.id);
   };
 
   const checks = useMemo(() => [
@@ -139,12 +115,15 @@ export default function WaitingRoom() {
         <div aria-hidden className="absolute inset-x-0 top-0 h-44" style={{ background: "radial-gradient(70% 100% at 50% 0%, rgba(239,230,209,0.09), transparent 75%)" }} />
 
         <div className="relative flex flex-col items-center">
-          <CountdownRing
-            remaining={countdown}
-            total={TOTAL}
-            label={doorOpen ? "Open" : String(countdown)}
-            sub={doorOpen ? "THE DOOR IS OPEN" : "SECONDS TO THE DOOR"}
-          />
+          {/* the door's hour — told as it is, never a theater countdown */}
+          <div
+            className="flex h-[118px] w-[118px] flex-col items-center justify-center rounded-full"
+            style={{ boxShadow: "inset 0 0 0 1.5px rgba(239,230,209,0.28), 0 0 46px -10px rgba(239,230,209,0.35)" }}
+            aria-label="The door's hour"
+          >
+            <p className="mono text-[0.5rem] tracking-[0.22em] text-[var(--l-20)]">THE DOOR</p>
+            <p className="serif mt-1.5 text-[1.05rem] leading-tight text-[var(--l-100)]">{session.when}</p>
+          </div>
 
           {/* the host — introduced like a person */}
           <div className="mt-8 flex flex-col items-center">
@@ -158,14 +137,7 @@ export default function WaitingRoom() {
 
           <div className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
             <ConnectionDot quality={link} />
-            <span className="mono flex items-center gap-2 text-[0.54rem] tracking-[0.16em] text-[var(--l-20)]">
-              <span className="relative flex h-1.5 w-1.5">
-                <span className="absolute inline-flex h-full w-full rounded-full opacity-60" style={{ background: "var(--ok)", animation: "pulse-ring 1.8s ease-out infinite" }} />
-                <span className="relative inline-flex h-1.5 w-1.5 rounded-full" style={{ background: "var(--ok)" }} />
-              </span>
-              {seated} ALREADY SEATED INSIDE
-            </span>
-            <span className="mono text-[0.54rem] tracking-[0.16em] text-[var(--l-20)]">SEAT HELD FOR 10 MIN</span>
+            <span className="mono text-[0.54rem] tracking-[0.16em] text-[var(--l-20)]">THE ROOM SEATS WHEN THE DOOR OPENS</span>
             <span className="mono text-[0.54rem] tracking-[0.16em] text-[var(--l-20)]">RECORDING KEPT FOR THE COHORT</span>
           </div>
         </div>
@@ -191,35 +163,17 @@ export default function WaitingRoom() {
         </div>
       </section>
 
-      {/* the door — it opens itself, and it opens early for you */}
+      {/* the door — it opens when its hour comes, and it opens early for you */}
       <div className="relative">
-        <AnimatePresence>
-          {doorOpen && (
-            <motion.span
-              aria-hidden
-              initial={{ opacity: 0.9, scale: 0.9 }}
-              animate={{ opacity: 0, scale: 1.7 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 1.4, ease: EASE.breathe }}
-              className="pointer-events-none absolute inset-0 rounded-full"
-              style={{ boxShadow: "0 0 0 2px rgba(239,230,209,0.5), 0 0 60px 8px rgba(239,230,209,0.3)" }}
-            />
-          )}
-        </AnimatePresence>
         <motion.button
-          onClick={isHost ? () => { toast("The doors are open — the room is yours", "live"); go("live/room"); } : enter}
-          animate={doorOpen ? { scale: [1, 1.015, 1] } : { scale: 1 }}
-          transition={{ duration: 2.6, repeat: doorOpen ? Infinity : 0, ease: "easeInOut" }}
-          className={`relative w-full rounded-full py-4.5 text-[0.92rem] font-medium text-black transition-all duration-300 hover:scale-[1.01] active:scale-[0.99] ${doorOpen ? "glow-warm" : ""}`}
-          style={{ background: isHost ? "var(--live)" : "var(--l-100)", boxShadow: isHost ? "0 0 54px -8px rgba(226,138,118,0.75)" : doorOpen ? "0 0 54px -8px rgba(239,230,209,0.75)" : "0 0 34px -12px rgba(239,230,209,0.4)" }}
+          onClick={isHost ? () => { toast("The doors are open — the room is yours", "live"); go("live/room/" + session.id); } : enter}
+          whileTap={{ scale: 0.985 }}
+          className="relative w-full rounded-full py-4.5 text-[0.92rem] font-medium text-black transition-all duration-300 hover:scale-[1.01] active:scale-[0.99]"
+          style={{ background: isHost ? "var(--live)" : "var(--l-100)", boxShadow: isHost ? "0 0 54px -8px rgba(226,138,118,0.75)" : "0 0 34px -12px rgba(239,230,209,0.4)" }}
         >
           {isHost ? (
             <span className="inline-flex items-center gap-2.5">
               <Check size={15} /> Open the doors — begin the gathering
-            </span>
-          ) : doorOpen ? (
-            <span className="inline-flex items-center gap-2.5">
-              <Check size={15} /> The door is open — enter when ready
             </span>
           ) : (
             "Enter early — you will be seated quietly"

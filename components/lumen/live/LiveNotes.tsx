@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Copy, NotebookPen, Send, X } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
@@ -32,16 +32,21 @@ export default function LiveNotes({
   onSeek,
   height,
   onToast,
+  onCount,
 }: {
   notes?: LiveNote[];
   elapsed: number;               // current position — stamps new notes
   onSeek?: (t: number) => void;  // provided in replay; tap a stamp to travel
   height?: string;
   onToast?: (text: string, tone?: "ok" | "noor" | "live") => void;
+  onCount?: (n: number) => void; // the room's ending tells the truth about how many notes were kept
 }) {
   const say = (t: string, tone: "ok" | "noor" | "live" = "ok") => onToast?.(t, tone);
-  const [items, setItems] = useState<LiveNote[]>(seed ?? NOTES_SEED);
+  const [items, setItems] = useState<LiveNote[]>(seed ?? []);
   const [draft, setDraft] = useState("");
+
+  /* the count walks home to the parent — the ending never invents it */
+  useEffect(() => { onCount?.(items.length); }, [items, onCount]);
 
   const submit = () => {
     const t = draft.trim();
