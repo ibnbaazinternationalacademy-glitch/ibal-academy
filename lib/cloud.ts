@@ -1323,28 +1323,23 @@ export async function registerForSession(sessionId: string): Promise<boolean> {
   const { data: sess } = await db.auth.getSession();
   const myId = sess.session?.user?.id;
   if (!myId) return false;
-  const { error } = await db.from("live_registrations").insert({ session_id: sessionId, user_id: myId });
-  return !error || /duplicate/i.test(error.message);
+  /* the seat is idempotent — the host's own opening and the seat's
+     pull can both arrive; the unique law absorbs the second politely,
+     and the console stays clean */
+  const { error } = await db.from("live_registrations")
+    .upsert({ session_id: sessionId, user_id: myId }, { onConflict: "session_id,user_id", ignoreDuplicates: true });
+  return !error;
 }
 
 export async function markMyAttendance(sessionId: string, minutes: number, spoke?: boolean): Promise<boolean> {
   const db = await supabase();
   if (!db || !isServerId(sessionId)) return false;
-  const { data: mine } = await db.from("live_attendance").select("id, minutes, spoke").eq("session_id", sessionId).maybeSingle();
-  if (mine) {
-    const { error } = await db.from("live_attendance").update({
-      minutes: (mine.minutes ?? 0) + Math.max(0, Math.floor(minutes)),
-      spoke: spoke || mine.spoke,
-    }).eq("id", mine.id);
-    return !error;
-  }
-  const { data: sess } = await db.auth.getSession();
-  const myId = sess.session?.user?.id;
-  if (!myId) return false;
-  const { error } = await db.from("live_attendance").insert({
-    session_id: sessionId, user_id: myId, minutes: Math.max(0, Math.floor(minutes)), spoke: !!spoke,
+  /* the database keeps the sum — two honest closings of one evening
+     accumulate, never collide, never leave a 409 in the console */
+  const { error } = await db.rpc("record_attendance", {
+    p_session: sessionId, p_minutes: Math.max(0, Math.floor(minutes)), p_spoke: !!spoke,
   });
-  return !error || /duplicate/i.test(error.message);
+  return !error;
 }
 
 export async function persistLiveChat(sessionId: string, body: string, elapsedS: number): Promise<boolean> {

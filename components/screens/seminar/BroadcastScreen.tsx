@@ -125,6 +125,9 @@ export default function BroadcastScreen({
      it, the words persist into it, the replay lands on its shelf */
   const sessionRef = useRef<string | null>(null);
   const joinedAtRef = useRef<number>(0);
+  /* the host's heartbeat stopped mid-evening — the room says so instead
+     of promising a stream nobody is sending */
+  const [hostSilent, setHostSilent] = useState(false);
 
   const roomOpen = roomState?.status === "open";
   const iAmHost = roomState ? roomState.hostId === busRef.current?.id : false;
@@ -190,6 +193,11 @@ export default function BroadcastScreen({
           if (ev.t === "sig-offer") subRef.current?.offer(ev.from, ev.sdp);
         },
         onRTT: (ms) => setRtt(ms),
+        onStale: () => {
+          /* the host vanished — never an eternal CONNECTING */
+          setHostSilent(true);
+          setRoomState(null);
+        },
       },
     );
     busRef.current = handle;
@@ -445,12 +453,15 @@ export default function BroadcastScreen({
   const endLive = async () => {
     if (recSession) await stopRecording(true);
     stopScreenShare();
-    /* the ledger closes with the hall — minutes counted, seat held */
-    if (sessionRef.current) {
+    /* the ledger closes with the hall — the seat's id is captured and
+       dropped from the ref FIRST, so the leaving-host cleanup can never
+       write the same evening twice; the database accumulates anyway */
+    const sid = sessionRef.current;
+    sessionRef.current = null;
+    if (sid) {
       const minutes = joinedAtRef.current ? Math.round((Date.now() - joinedAtRef.current) / 60000) : 0;
-      await markMyAttendance(sessionRef.current, minutes, chatCountRef.current > 0);
-      await endLiveSession(sessionRef.current);
-      sessionRef.current = null;
+      await markMyAttendance(sid, minutes, chatCountRef.current > 0);
+      await endLiveSession(sid);
     }
     busRef.current?.end();
     rigStop();
@@ -536,6 +547,7 @@ export default function BroadcastScreen({
         onDoor={() => go("seminar")}
         live={roomState?.status === "open"}
         listening={roomState === null}
+        silent={hostSilent}
       />
     );
   }
@@ -915,20 +927,24 @@ function BarButton({
   );
 }
 
-function ClosedRoom({ standalone, onDoor, live, listening }: { standalone: boolean; onDoor: () => void; live: boolean; listening: boolean }) {
+function ClosedRoom({ standalone, onDoor, live, listening, silent }: { standalone: boolean; onDoor: () => void; live: boolean; listening: boolean; silent?: boolean }) {
   return (
     <div className="flex min-h-[70vh] flex-col items-center justify-center gap-5 px-6 text-center">
       <div className="anim-breathe flex h-[84px] w-[84px] items-center justify-center rounded-full text-[1.2rem] text-[var(--l-80)]" style={{ background: "linear-gradient(180deg, var(--s-4), var(--s-2))", boxShadow: "0 0 0 1px rgba(239,230,209,0.28), 0 0 60px -8px rgba(239,230,209,0.4)" }}>
         IB
       </div>
       <div>
-        <p className="kicker !text-[0.56rem] text-[var(--l-40)]">{listening ? "LISTENING FOR THE HALL…" : live ? "THE HALL IS OPEN" : "THE HALL IS QUIET"}</p>
-        <h2 className="serif mt-3 text-[1.5rem] text-[var(--l-100)]">{listening ? "The hall is answering" : "The seminar opens tonight · 19:00"}</h2>
+        <p className="kicker !text-[0.56rem] text-[var(--l-40)]">{silent ? "THE HOST'S CONNECTION FELL" : listening ? "LISTENING FOR THE HALL…" : live ? "THE HALL IS OPEN" : "THE HALL IS QUIET"}</p>
+        <h2 className="serif mt-3 text-[1.5rem] text-[var(--l-100)]">{silent ? "The hall went quiet" : listening ? "The hall is answering" : "The seminar opens tonight · 19:00"}</h2>
         <p className="mt-3 max-w-[46ch] text-[0.9rem] leading-[1.7] text-[var(--l-40)]">
-          {listening ? "A heartbeat of silence, then the room's own answer arrives." : "The host has not opened the room yet. The seminar page holds the evening's shape, your seat, and the moment the lamp turns red."}
+          {silent
+            ? "The broadcast stopped mid-evening — the room's own heartbeat tells it truly. The gathering holds its minutes; the host may open the hall again."
+            : listening
+              ? "A heartbeat of silence, then the room's own answer arrives."
+              : "The host has not opened the room yet. The seminar page holds the evening's shape, your seat, and the moment the lamp turns red."}
         </p>
       </div>
-      {standalone && !listening && (
+      {standalone && (
         <button onClick={onDoor} className="mono flex min-h-[52px] items-center justify-center rounded-full px-7 text-[0.62rem] tracking-[0.16em] text-black" style={{ background: "var(--l-100)" }}>
           GO TO THE SEMINAR PAGE
         </button>

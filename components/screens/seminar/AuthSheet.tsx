@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ChevronRight, Eye, EyeOff, X } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { signIn, signUp, currentIdentity } from "@/lib/auth";
+import { pullOwnProfile } from "@/lib/cloud";
 import { useIBAL } from "@/lib/store";
 import type { User } from "@/lib/store";
 
@@ -51,14 +52,19 @@ export default function AuthSheet({
     }
     const id = await currentIdentity();
     if (id) {
+      /* the server's own row speaks first: the role the platform granted
+         (teacher opens the hall) and the name it keeps — the inputs only
+         fill what the server does not know yet */
+      const prof = await pullOwnProfile().catch(() => null);
+      const nm = prof?.name ?? id.name ?? name.trim() ?? em.split("@")[0];
       const u: User = {
         id: id.id,
         email: id.email,
         guest: false,
-        name: id.name ?? name.trim() ?? em.split("@")[0],
-        initials: (id.name ?? name.trim() ?? em.slice(0, 2)).split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase(),
+        name: nm,
+        initials: nm.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase(),
         ar: "",
-        role: "student",
+        role: (prof?.role as User["role"]) ?? "student",
         interests: [],
         arabicLevel: "reading",
         goalMinutes: 30,

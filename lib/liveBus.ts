@@ -148,6 +148,10 @@ export type LiveHandlers = {
   onBlock?: (target: string) => void;
   onReport?: (r: BusReport) => void;
   onEnded?: () => void;
+  /* the host's heartbeat stopped — the room was open and now no
+     announce has crossed STALE_MS: the honest answer is silence,
+     never an eternal CONNECTING */
+  onStale?: () => void;
 };
 
 const CH = "ibal-live";
@@ -188,9 +192,23 @@ export function listenRoom(room: string, onState: (s: RoomState | null) => void)
   /* the newest truth this listener holds — older epochs never
      overwrite it (the epoch law, same as a joined room) */
   let last: RoomState | null = null;
+  /* THE STALENESS LAW — an open hall exists only while its host's
+     heartbeat carries it (every 2.2s the state re-announces). A
+     state that stops arriving is a host whose browser died: the
+     lamp goes dark, the door stops walking strangers into a
+     room nobody is broadcasting. */
+  let lastAt = 0;
+  const watchdog = setInterval(() => {
+    if (last && Date.now() - lastAt > STALE_MS) {
+      last = null;
+      lastAt = 0;
+      onState(null);
+    }
+  }, HEARTBEAT_MS);
   const newer = (s: RoomState) => {
     if (last && s.startedAt < last.startedAt) return;
     last = s;
+    lastAt = Date.now();
     onState(s);
   };
   ch.onmessage = (e: MessageEvent) => {
@@ -220,7 +238,11 @@ export function listenRoom(room: string, onState: (s: RoomState | null) => void)
       off = () => { try { db.removeChannel(rch); } catch { /* already gone */ } };
     } catch { /* the local leg alone still lights the lamp on this device */ }
   })();
-  return () => { off?.(); try { ch.close(); } catch { /* already closed */ } };
+  return () => {
+    clearInterval(watchdog);
+    off?.();
+    try { ch.close(); } catch { /* already closed */ }
+  };
 }
 
 /* join a room. `openState` — pass it only as the host opening a room;
@@ -249,7 +271,19 @@ export function joinLive(
   const blocked = new Set<string>();
   const isAuthority = (by: string) => !!state && state.hostId === by;
   let heart: ReturnType<typeof setInterval> | null = null;
+  /* THE STALENESS WATCHDOG — the room's state rides the host's own
+     heartbeat (re-announced every 2.2s). When an open hall stops
+     announcing, its host's connection died: after a grace window the
+     room tells the truth (onStale) instead of promising a stream
+     nobody is sending — an eternal CONNECTING is a lie. */
+  let lastStateAt = 0;
+  let staleFired = false;
   let endedEpoch = -1;
+  const staleWatch = setInterval(() => {
+    if (state?.status === "open" && lastStateAt > 0 && Date.now() - lastStateAt > STALE_MS + 2000) {
+      if (!staleFired) { staleFired = true; h.onStale?.(); }
+    }
+  }, HEARTBEAT_MS);
   let eidSeq = 0;
 
   const emitPresence = () => {
@@ -282,6 +316,8 @@ export function joinLive(
            history within one heartbeat */
         if (state && ev.state.startedAt < state.startedAt) return;
         state = ev.state;
+        lastStateAt = Date.now();
+        if (state.status === "open") staleFired = false;
         h.onState?.(state);
         if (state.status === "ended" && endedEpoch !== state.startedAt) {
           endedEpoch = state.startedAt;
@@ -562,6 +598,7 @@ export function joinLive(
     ping: () => post({ t: "ping", from: id, at: Date.now() } satisfies BusEvent),
     leave: () => {
       if (heart) clearInterval(heart);
+      clearInterval(staleWatch);
       (ch as unknown as { stopAnnounce?: () => void }).stopAnnounce?.();
       post({ t: "presence-bye", id } satisfies BusEvent);
       cloud?.close();

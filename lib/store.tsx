@@ -1131,7 +1131,21 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     let alive = true;
     currentIdentity().then(async (id) => {
       if (!alive) return;
-      if (id) bindIdentity(id);
+      if (id) {
+        bindIdentity(id);
+        /* THE SERVER'S OWN TRUTH ABOUT THE HAND — the role the platform
+           granted travels with the session: chosen never, lost never.
+           A teacher signing in anywhere opens the hall; a student
+           stays a learner; the owner's SQL speaks through this row. */
+        const prof = await pullOwnProfile().catch(() => null);
+        if (alive && prof?.role) {
+          setUser((u) =>
+            u && u.id === id.id
+              ? { ...u, role: prof.role as User["role"], name: prof.name ?? u.name, initials: prof.initials ?? u.initials }
+              : u,
+          );
+        }
+      }
       off = await onAuthChange((next) => {
         if (next) bindIdentity(next);
         else setUser((u) => (u && !u.guest ? null : u));

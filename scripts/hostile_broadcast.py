@@ -99,8 +99,19 @@ def main():
         check("door: public seminar renders for a stranger (no onboarding gate)",
               hp.get_by_text("The Light of Understanding").first.is_visible())
 
-        # the host signs in through the door's own sheet
-        hp.get_by_text("SIGN IN — YOUR VOICE FOR THE EVENING").first.click()
+        # the host signs in through the door's own sheet (a re-render can
+        # detach the button between check and click — wait, then retry)
+        for _ in range(4):
+            try:
+                cand = hp.get_by_text("SIGN IN — YOUR VOICE FOR THE EVENING")
+                clicked = False
+                for i in range(cand.count()):
+                    if cand.nth(i).is_visible():
+                        cand.nth(i).click(timeout=6000); clicked = True; break
+                if clicked: break
+                hp.wait_for_timeout(1200)
+            except Exception:
+                hp.wait_for_timeout(1200)
         hp.wait_for_selector("input[type=email]", timeout=8000)
         hp.fill("input[type=email]", HOST_EMAIL)
         hp.fill("input[type=password]", HOST_PASS)
@@ -252,7 +263,7 @@ def main():
         # ---------- second go-live — the camera must come back ---------------
         # honesty: LIVE · must PERSIST across three heartbeats — a stale
         # 'ended' announce from the first gathering must not win the room back
-        hp.get_by_text("THE SEMINAR PAGE").last.click()
+        hp.get_by_text("THE SEMINAR PAGE", exact=True).last.click()
         hp.wait_for_timeout(2500)
         live2 = None
         if hp.get_by_text("GO LIVE — OPEN THE HALL").count():
