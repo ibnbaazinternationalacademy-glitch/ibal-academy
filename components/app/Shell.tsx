@@ -10,6 +10,7 @@ import {
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL, baseRoute } from "@/lib/store";
 import { RAIL as ROLE_RAIL, ROLE_DEFS, can, type RailItem } from "@/lib/roles";
+import { listenRoom } from "@/lib/liveBus";
 import NoorDot from "@/components/noor/NoorOrb";
 import { Avatar } from "@/components/ui/controls";
 import SearchOverlay, { NotificationsSheet } from "./Overlays";
@@ -224,6 +225,11 @@ export default function Shell() {
 
   const keepersTools = can(role, "platform.audit") || can(role, "moderation.view");
 
+  /* the seminar's lamp — passive listen, no presence, no heartbeat:
+     the rail lights a red dot only when a real host is live */
+  const [seminarLive, setSeminarLive] = useState(false);
+  useEffect(() => listenRoom("live:seminar", (s) => setSeminarLive(s?.status === "open")), []);
+
   return (
     <>
       {/* ---- desktop header — a thin line of self and signals ---- */}
@@ -377,6 +383,7 @@ export default function Shell() {
                   onSelect={go}
                   onPin={() => togglePin(it.route)}
                   pinned={pins.includes(it.route)}
+                  live={it.route === "seminar" && seminarLive}
                 />
               ))}
             </RailSection>
@@ -573,7 +580,7 @@ function RailSection({ label, collapsed, children }: { label: string; collapsed:
 /* one rail row — icon, name, active light, tooltip, pin; shared by
    the Home row and every role-declared item */
 function RailItemBtn({
-  item, icon: Icon, active, collapsed, settling, onSelect, pinned, onPin, onUnpin,
+  item, icon: Icon, active, collapsed, settling, onSelect, pinned, onPin, onUnpin, live,
 }: {
   item: RailItem;
   icon: React.ComponentType<{ size?: number; strokeWidth?: number; color?: string; className?: string }>;
@@ -584,6 +591,7 @@ function RailItemBtn({
   pinned?: boolean;
   onPin?: () => void;
   onUnpin?: () => void;
+  live?: boolean;  /* a real broadcast is running behind this door */
 }) {
   return (
     <div className="group relative">
@@ -606,6 +614,9 @@ function RailItemBtn({
         )}
         <Icon size={15} strokeWidth={1.6} color={active ? "var(--noor)" : "var(--l-40)"} className="relative shrink-0" />
         {!collapsed && <span className="relative min-w-0 flex-1 truncate text-[0.84rem] font-medium">{item.label}</span>}
+        {live && (
+          <span className="absolute right-3 top-1/2 h-1.5 w-1.5 -translate-y-1/2 rounded-full" style={{ background: "var(--live)", boxShadow: "0 0 8px var(--live)", animation: "breathe 2.4s ease-in-out infinite" }} aria-hidden />
+        )}
         {/* the tooltip — collapsed is still navigation */}
         {collapsed && (
           <span

@@ -1,0 +1,499 @@
+"use client";
+
+/* ============================================================
+   THE BROADCAST RIG — one camera, one microphone, owned once.
+
+   THE CAMERA-DEATH BUG THIS MODULE KILLS:
+   getUserMedia streams were previously owned by whoever asked
+   last — a preview here, a recorder there, a component that
+   unmounted and stopped every track on its way out. The next
+   asker received a track already dead and the preview went
+   black forever. The rig is the single owner: it holds the
+   MediaStream at module scope (never inside React state,
+   never inside a component that can unmount), releases it
+   only on an explicit stop, and re-acquires cleanly on every
+   start — start/stop/restart, page transitions, go-live and
+   end-live, as many times as the host wishes.
+
+   On top of the rig stands the WebRTC leg: the host's stream
+   is published to every viewer over RTCPeerConnection, with
+   signaling carried by the live bus. Public STUN only — no
+   TURN is configured on this platform yet, so a symmetric
+   NAT may hold a pair back; that limit is stated, not hidden.
+   ============================================================ */
+
+import type { SignalEvent } from "@/lib/liveBus";
+
+const ICE_SERVERS: RTCIceServer[] = [
+  { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
+];
+
+/* ---- the rig's state, told honestly --------------------------- */
+
+export type RigStatus = "idle" | "starting" | "live" | "error";
+
+export type RigState = {
+  status: RigStatus;
+  error: string | null;
+  hasVideo: boolean;
+  hasAudio: boolean;
+  videoOn: boolean;          // camera track enabled
+  micOn: boolean;            // mic track enabled
+  facing: "user" | "environment";
+  sharing: boolean;           // screen share replaces the camera's video
+  label: string;             // the camera's own name, when the browser tells it
+};
+
+type RigListener = (s: RigState) => void;
+
+let rigStream: MediaStream | null = null;
+let screenStream: MediaStream | null = null;   // held only while sharing
+let cameraTrack: MediaStreamTrack | null = null;
+let micTrack: MediaStreamTrack | null = null;
+let status: RigStatus = "idle";
+let lastError: string | null = null;
+let facing: "user" | "environment" = "user";
+let videoOn = true;
+let micOn = true;
+let cameraLabel = "";
+const listeners = new Set<RigListener>();
+/* the publisher's replacer — when the camera track is swapped
+   (switch / share), every sender must carry the new track */
+let trackReplacer: ((kind: "video" | "audio", track: MediaStreamTrack | null) => void) | null = null;
+
+function state(): RigState {
+  return {
+    status,
+    error: lastError,
+    hasVideo: !!cameraTrack,
+    hasAudio: !!micTrack,
+    videoOn,
+    micOn,
+    facing,
+    sharing: !!screenStream,
+    label: cameraLabel,
+  };
+}
+
+function emit() {
+  const s = state();
+  listeners.forEach((l) => l(s));
+}
+
+export function subscribeRig(l: RigListener): () => void {
+  listeners.add(l);
+  l(state());
+  return () => listeners.delete(l);
+}
+
+export function rigSnapshot(): RigState {
+  return state();
+}
+
+export function rigStreamRef(): MediaStream | null {
+  return rigStream;
+}
+
+function watchTrack(t: MediaStreamTrack, kind: "video" | "audio") {
+  t.addEventListener("ended", () => {
+    /* the device itself went away — the rig says so instead of
+       pretending a dead preview is alive */
+    if (kind === "video" && cameraTrack === t) cameraTrack = null;
+    if (kind === "audio" && micTrack === t) micTrack = null;
+    if (!cameraTrack && !micTrack) {
+      rigStream = null;
+      status = "idle";
+      lastError = "the camera or microphone went away";
+    }
+    emit();
+  });
+}
+
+async function acquire(facingMode: "user" | "environment"): Promise<MediaStream> {
+  const secure = typeof window !== "undefined" && (window.isSecureContext ?? true);
+  if (!secure || !navigator.mediaDevices?.getUserMedia) {
+    throw new Error("This page cannot reach a camera — it must be served over HTTPS");
+  }
+  return navigator.mediaDevices.getUserMedia({
+    video: {
+      facingMode: facingMode,
+      width: { ideal: 1280 },
+      height: { ideal: 720 },
+      frameRate: { ideal: 24, max: 30 },
+    },
+    audio: {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+    },
+  });
+}
+
+/* ---- start: idempotent, restart-safe -------------------------- */
+
+export async function rigStart(opts?: { facing?: "user" | "environment" }): Promise<MediaStream | null> {
+  if (status === "live" && rigStream) {
+    /* already live with the same facing — hand back the same stream */
+    if (!opts?.facing || opts.facing === facing) return rigStream;
+    /* asked for the other camera — switch to it */
+    const ok = await rigSwitchCamera();
+    return ok ? rigStream : null;
+  }
+  status = "starting";
+  lastError = null;
+  emit();
+  try {
+    const want = opts?.facing ?? facing;
+    const stream = await acquire(want);
+    /* a previous life's tracks, if any, are already stopped —
+       this rig never leaks two cameras at once */
+    const v = stream.getVideoTracks()[0] ?? null;
+    const a = stream.getAudioTracks()[0] ?? null;
+    cameraTrack = v;
+    micTrack = a;
+    if (v) watchTrack(v, "video");
+    if (a) watchTrack(a, "audio");
+    cameraLabel = v?.label ?? "";
+    facing = want;
+    videoOn = !!v;
+    micOn = !!a;
+    rigStream = stream;
+    status = "live";
+    emit();
+    return stream;
+  } catch (e) {
+    status = "error";
+    lastError = humanMediaError(e);
+    emit();
+    return null;
+  }
+}
+
+/* ---- stop: every track dies, the light goes out ---------------- */
+
+export function rigStop() {
+  cameraTrack?.stop();
+  micTrack?.stop();
+  stopScreenShare();
+  cameraTrack = null;
+  micTrack = null;
+  rigStream = null;
+  status = "idle";
+  lastError = null;
+  emit();
+}
+
+/* ---- mute / camera-off: the track stays, the feed rests --------- */
+
+export function rigSetMic(on: boolean) {
+  micOn = on;
+  if (micTrack) micTrack.enabled = on;
+  emit();
+}
+
+export function rigSetVideo(on: boolean) {
+  videoOn = on;
+  if (cameraTrack) cameraTrack.enabled = on;
+  emit();
+}
+
+/* ---- switch camera: acquire the other face, replace, release --- */
+
+export async function rigSwitchCamera(): Promise<boolean> {
+  const next: "user" | "environment" = facing === "user" ? "environment" : "user";
+  try {
+    const stream = await acquire(next);
+    const v = stream.getVideoTracks()[0] ?? null;
+    if (!v) {
+      stream.getTracks().forEach((t) => t.stop());
+      return false;
+    }
+    const old = cameraTrack;
+    /* the publisher's senders take the new track before the old
+       one rests — the stream never blinks for the viewers */
+    trackReplacer?.("video", v);
+    cameraTrack = v;
+    watchTrack(v, "video");
+    cameraLabel = v.label ?? "";
+    facing = next;
+    videoOn = true;
+    if (rigStream) {
+      if (old) rigStream.removeTrack(old);
+      rigStream.addTrack(v);
+    } else {
+      rigStream = stream;
+    }
+    old?.stop();
+    if (micTrack && stream.getAudioTracks()[0]) {
+      /* the new ask carried its own audio — keep one mic live */
+      stream.getAudioTracks().forEach((t) => t.stop());
+    } else if (!micTrack && stream.getAudioTracks()[0]) {
+      micTrack = stream.getAudioTracks()[0];
+      watchTrack(micTrack, "audio");
+      micOn = true;
+    }
+    if (!rigStream.getAudioTracks().length && micTrack) rigStream.addTrack(micTrack);
+    emit();
+    return true;
+  } catch {
+    emit();
+    return false;
+  }
+}
+
+/* ---- screen share: replace the video, keep the camera in reserve */
+
+export async function rigShareScreen(): Promise<boolean> {
+  if (screenStream) return true;
+  try {
+    const stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: { ideal: 24, max: 30 } },
+      audio: false, /* the room's voice stays on the mic, not the screen */
+    });
+    const v = stream.getVideoTracks()[0] ?? null;
+    if (!v) {
+      stream.getTracks().forEach((t) => t.stop());
+      return false;
+    }
+    screenStream = stream;
+    v.addEventListener("ended", () => { stopScreenShare(); });
+    trackReplacer?.("video", v);
+    if (rigStream) {
+      if (cameraTrack) rigStream.removeTrack(cameraTrack);
+      rigStream.addTrack(v);
+    }
+    emit();
+    return true;
+  } catch {
+    return false; /* the hand declined the share — the camera keeps the stage */
+  }
+}
+
+export function stopScreenShare() {
+  if (!screenStream) return;
+  const v = screenStream.getVideoTracks()[0] ?? null;
+  screenStream.getTracks().forEach((t) => t.stop());
+  screenStream = null;
+  if (rigStream && v) {
+    rigStream.removeTrack(v);
+    if (cameraTrack) rigStream.addTrack(cameraTrack);
+  }
+  trackReplacer?.("video", cameraTrack); /* the camera returns to the stage */
+  emit();
+}
+
+/* the publisher registers here — every sender follows track swaps */
+export function onRigTrackReplaced(fn: ((kind: "video" | "audio", track: MediaStreamTrack | null) => void) | null) {
+  trackReplacer = fn;
+}
+
+function humanMediaError(e: unknown): string {
+  const name = e instanceof Error ? e.name : "";
+  const msg = e instanceof Error ? e.message : String(e);
+  const m = msg.toLowerCase();
+  if (m.includes("permission") || m.includes("denied") || name === "NotAllowedError")
+    return "The camera or microphone was declined — allow it in the browser's address bar and try again";
+  if (m.includes("notfound") || name === "NotFoundError")
+    return "No camera or microphone was found on this device";
+  if (m.includes("notreadable") || name === "NotReadableError")
+    return "Another app is holding the camera — close it and try again";
+  if (m.includes("overconstrained") || name === "OverconstrainedError")
+    return "This camera cannot serve the stream asked of it — the next attempt falls back";
+  return "The camera could not start — " + msg;
+}
+
+/* ============================================================
+   THE PUBLISHER — the host's stream, fanned to every viewer.
+
+   One RTCPeerConnection per viewer; the host is the only
+   offerer, so there is no glare. Track swaps (camera switch,
+   screen share) ride replaceTrack — no renegotiation needed.
+   ============================================================ */
+
+export type PublisherStats = {
+  viewers: number;          // peers with a connection that carries bytes
+  sending: boolean;         // at least one pc is "connected"
+  kbps: number;             // measured outbound video bitrate
+  rttMs: number | null;     // candidate pair round trip
+};
+
+type Peer = { pc: RTCPeerConnection; offerSent: boolean; bytesPrev: number; tsPrev: number; kbpsNow?: number };
+
+export type PublisherHandle = {
+  addPeer: (viewerId: string) => void;
+  accept: (viewerId: string, sdp: string) => void;
+  ice: (viewerId: string, cand: unknown) => void;
+  stats: () => PublisherStats;
+  close: () => void;
+};
+
+export function startPublisher(
+  send: (ev: SignalEvent) => void,
+  onStats?: (s: PublisherStats) => void,
+): PublisherHandle | null {
+  const stream = rigStream;
+  if (!stream) return null;
+  const peers = new Map<string, Peer>();
+  let statTimer: ReturnType<typeof setInterval> | null = null;
+
+  const mkPc = (viewerId: string): Peer => {
+    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    const peer: Peer = { pc, offerSent: false, bytesPrev: 0, tsPrev: 0 };
+    peers.set(viewerId, peer);
+    stream.getTracks().forEach((t) => {
+      try { pc.addTrack(t, stream); } catch { /* the track left mid-handshake */ }
+    });
+    pc.onicecandidate = (e) => {
+      if (e.candidate) send({ t: "sig-ice", room: "", to: viewerId, from: "", cand: e.candidate.toJSON() });
+    };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === "failed" || pc.connectionState === "closed") {
+        peers.delete(viewerId);
+        try { pc.close(); } catch { /* already closed */ }
+      }
+    };
+    return peer;
+  };
+
+  const handle = {
+    addPeer: (viewerId: string) => {
+      const peer = peers.get(viewerId) ?? mkPc(viewerId);
+      if (peer.offerSent) return;
+      peer.offerSent = true;
+      peer.pc.createOffer().then(async (offer) => {
+        await peer.pc.setLocalDescription(offer);
+        send({ t: "sig-offer", room: "", to: viewerId, from: "", sdp: peer.pc.localDescription?.sdp ?? "" });
+      }).catch(() => { peers.delete(viewerId); });
+    },
+    accept: (viewerId: string, sdp: string) => {
+      const peer = peers.get(viewerId);
+      if (!peer) return;
+      peer.pc.setRemoteDescription({ type: "answer", sdp }).catch(() => {
+        peers.delete(viewerId);
+      });
+    },
+    ice: (viewerId: string, cand: unknown) => {
+      const peer = peers.get(viewerId);
+      if (!peer || !cand) return;
+      try { peer.pc.addIceCandidate(cand as RTCIceCandidateInit); } catch { /* stale candidate */ }
+    },
+    stats: (): PublisherStats => {
+      let kbps = 0;
+      let connected = 0;
+      for (const p of peers.values()) {
+        if (p.pc.connectionState === "connected") connected++;
+        kbps += p.kbpsNow ?? 0;
+      }
+      return { viewers: connected, sending: connected > 0, kbps: Math.round(kbps), rttMs: null };
+    },
+    close: () => {
+      if (statTimer) clearInterval(statTimer);
+      peers.forEach((p) => { try { p.pc.close(); } catch { /* already closed */ } });
+      peers.clear();
+    },
+  } as PublisherHandle & { stats: () => PublisherStats };
+
+  /* measured bitrate — bytesSent deltas per second, real numbers */
+  (async () => {
+    statTimer = setInterval(async () => {
+      let kbps = 0, connected = 0, rtt: number | null = null;
+      for (const p of peers.values()) {
+        try {
+          const now = performance.now();
+          const s = await p.pc.getStats();
+          let bytes = 0;
+          s.forEach((r) => {
+            const rr = r as unknown as Record<string, unknown>;
+            if (rr.type === "outbound-rtp" && rr.kind === "video") {
+              bytes += Number(rr.bytesSent ?? 0);
+              if (typeof rr.roundTripTime === "number") rtt = Math.min(rtt ?? 999, rr.roundTripTime * 1000);
+            }
+          });
+          const dt = (now - (p.tsPrev || now)) / 1000;
+          if (p.tsPrev && dt > 0.5) {
+            p.kbpsNow = Math.max(0, (bytes - p.bytesPrev) * 8 / 1000 / dt);
+            p.bytesPrev = bytes;
+            p.tsPrev = now;
+          } else {
+            p.bytesPrev = bytes;
+            p.tsPrev = now;
+          }
+          if (p.pc.connectionState === "connected") connected++;
+          kbps += p.kbpsNow ?? 0;
+        } catch { /* stats refused mid-close */ }
+      }
+      onStats?.({ viewers: connected, sending: connected > 0, kbps: Math.round(kbps), rttMs: rtt });
+    }, 2000);
+  })();
+
+  /* every sender follows the rig's track swaps */
+  onRigTrackReplaced((kind, track) => {
+    peers.forEach((p) => {
+      p.pc.getSenders().forEach((s) => {
+        if (s.track?.kind === kind && track) {
+          s.replaceTrack(track).catch(() => { /* the peer left mid-swap */ });
+        }
+      });
+    });
+  });
+
+  return handle;
+}
+
+/* ============================================================
+   THE SUBSCRIBER — a viewer's single connection to the host.
+   ============================================================ */
+
+export type SubscriberHandle = {
+  offer: (from: string, sdp: string) => void;
+  ice: (from: string, cand: unknown) => void;
+  connectionState: () => RTCPeerConnectionState | "new";
+  close: () => void;
+};
+
+export function attachSubscriber(
+  myId: string,
+  send: (ev: SignalEvent) => void,
+  onStream: (stream: MediaStream | null) => void,
+  onState?: (st: RTCPeerConnectionState) => void,
+): SubscriberHandle {
+  let pc: RTCPeerConnection | null = null;
+
+  const ensureClosed = () => {
+    if (pc) { try { pc.close(); } catch { /* already closed */ } pc = null; onStream(null); }
+  };
+
+  return {
+    offer: (from, sdp) => {
+      if (pc) {
+        /* a late second offer while one lives — replace cleanly */
+        ensureClosed();
+      }
+      pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+      pc.ontrack = (e) => {
+        const [remote] = e.streams;
+        if (remote) onStream(remote);
+      };
+      pc.onicecandidate = (e) => {
+        if (e.candidate) send({ t: "sig-ice", room: "", to: from, from: myId, cand: e.candidate.toJSON() });
+      };
+      pc.onconnectionstatechange = () => {
+        onState?.(pc?.connectionState ?? "new");
+        if (pc && (pc.connectionState === "failed" || pc.connectionState === "closed")) {
+          onStream(null);
+        }
+      };
+      pc.setRemoteDescription({ type: "offer", sdp }).then(async () => {
+        const answer = await pc!.createAnswer();
+        await pc!.setLocalDescription(answer);
+        send({ t: "sig-answer", room: "", to: from, from: myId, sdp: pc!.localDescription?.sdp ?? "" });
+      }).catch(() => { ensureClosed(); });
+    },
+    ice: (from, cand) => {
+      if (!pc || !cand) return;
+      try { pc.addIceCandidate(cand as RTCIceCandidateInit); } catch { /* stale candidate */ }
+    },
+    connectionState: () => pc?.connectionState ?? "new",
+    close: ensureClosed,
+  };
+}

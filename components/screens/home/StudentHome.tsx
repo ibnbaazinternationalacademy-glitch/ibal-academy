@@ -200,7 +200,7 @@ export default function StudentHome() {
       <motion.button
         whileHover={{ y: -3 }}
         transition={{ duration: DUR.swift, ease: EASE.glide }}
-        onClick={() => go("live/waiting")}
+        onClick={() => go(nextGathering.id === "seminar" ? "seminar" : "live/waiting")}
         className="glass glass--veil grain flex min-h-[72px] w-full items-center gap-5 rounded-[var(--r-lg)] p-5.5 text-left"
       >
         <span className="relative flex h-2.5 w-2.5 shrink-0">

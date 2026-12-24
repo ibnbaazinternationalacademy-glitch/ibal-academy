@@ -159,6 +159,7 @@ const LINEAGE: Record<string, string | null> = {
   "quran/surah": "quran", profile: "home", "profile/settings": "profile",
   institution: "home", messages: null, "messages/thread": "messages",
   ops: null, terminal: null, tools: null, invite: null, seminar: null, noor: null,
+  "live/room/seminar": "seminar", /* the broadcast room returns to its door */
 };
 
 const ROOTS = ["home", "social", "learn", "quran"];
@@ -284,6 +285,10 @@ type Ctx = {
   playQueueIndex: (i: number) => void;
   closeMedia: () => void;
   updateUser: (patch: Partial<User>) => void;
+  /* a hand that signs in on the public seminar page arrives
+     without walking the onboarding journey — the account is real,
+     the room stays exactly where it is */
+  arrivePublic: (u: User) => void;
   /* the cloud door — a verified session binds to the lamp */
   bindIdentity: (id: SessionIdentity) => void;
   signOut: () => void;
@@ -1251,6 +1256,12 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     setUser((u) => (u ? { ...u, ...safe } : u));
   }, []);
 
+  /* the public door's auth — a real account arrives mid-room; no
+     route changes, no journey walked, the seminar stays on screen */
+  const arrivePublic = useCallback((u: User) => {
+    setUser((cur) => cur ?? u);
+  }, []);
+
   /* ---- applications: intent becomes authority only through review ---- */
   const submitApplication = useCallback((kind: ApplicationKind, opts?: { institutionName?: string | null; note?: string }) => {
     const app: Application = {
@@ -1453,6 +1464,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       soundPrefs, setSoundPref,
       nowPlaying, playMedia, toggleMedia, seekMedia, tickMedia, playQueueIndex, closeMedia,
       updateUser,
+      arrivePublic,
       bindIdentity,
       signOut,
       applications, submitApplication, reviewApplication,

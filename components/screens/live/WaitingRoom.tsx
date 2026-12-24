@@ -94,7 +94,9 @@ export default function WaitingRoom({ id }: { id?: string }) {
   const enter = () => {
     playSound("live.join"); // the door of the room opens
     toast("Entering the room — salaam", "noor");
-    go("live/room/" + session.id);
+    /* the seminar's room is the public broadcast — its door is the
+       seminar page itself */
+    go(session.id === "seminar" ? "seminar" : "live/room/" + session.id);
   };
 
   const checks = useMemo(() => [

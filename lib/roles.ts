@@ -209,6 +209,7 @@ export const RAIL: Record<Role, RailGroup[]> = {
       { route: "learn", icon: "BookOpen", label: "Courses" },
     ]},
     { label: "Gather", items: [
+      { route: "seminar", icon: "Sparkles", label: "Seminar" },
       { route: "live", icon: "Radio", label: "Live" },
       { route: "groups", icon: "UsersRound", label: "Groups" },
     ]},
@@ -226,6 +227,7 @@ export const RAIL: Record<Role, RailGroup[]> = {
       { route: "classroom", icon: "GraduationCap", label: "Classes" },
     ]},
     { label: "Gather", items: [
+      { route: "seminar", icon: "Sparkles", label: "Seminar" },
       { route: "live", icon: "Radio", label: "Live" },
     ]},
     { label: "Community", items: [
@@ -241,6 +243,7 @@ export const RAIL: Record<Role, RailGroup[]> = {
       { route: "ops", icon: "ShieldCheck", label: "Moderation" },
     ]},
     { label: "Gather", items: [
+      { route: "seminar", icon: "Sparkles", label: "Seminar" },
       { route: "live", icon: "Radio", label: "Live" },
     ]},
     { label: "Community", items: [
@@ -252,6 +255,10 @@ export const RAIL: Record<Role, RailGroup[]> = {
     ]},
   ],
   admin: [
+    { label: "Gather", items: [
+      { route: "seminar", icon: "Sparkles", label: "Seminar" },
+      { route: "live", icon: "Radio", label: "Live" },
+    ]},
     { label: "Community", items: [
       { route: "social", icon: "Users", label: "Circle" },
       { route: "messages", icon: "MessagesSquare", label: "Messages" },

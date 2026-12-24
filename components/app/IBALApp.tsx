@@ -101,6 +101,7 @@ const ThreadScreen = Lazy(() => import("@/components/screens/chat/ThreadScreen")
 const OpsScreen = Lazy(() => import("@/components/screens/ops/OpsScreen"));
 const TerminalScreen = Lazy(() => import("@/components/screens/ops/TerminalScreen"));
 const SeminarScreen = Lazy(() => import("@/components/screens/seminar/SeminarScreen"));
+const BroadcastScreen = Lazy(() => import("@/components/screens/seminar/BroadcastScreen"));
 const ToolsScreen = Lazy(() => import("@/components/screens/tools/ToolsScreen"));
 const InviteScreen = Lazy(() => import("@/components/screens/growth/InviteScreen"));
 const NoorWorkspace = Lazy(() => import("@/components/screens/noor/NoorWorkspace"));
@@ -120,6 +121,9 @@ function BootVeil() {
 }
 
 function renderScreen(route: string, param: string | undefined) {
+  /* the public broadcast — the seminar's own room, edge to edge */
+  if (route === "live/room/seminar") return <BroadcastScreen standalone />;
+  if (route === "seminar") return <SeminarScreen />;
   if (route.startsWith("social/profile")) return <CreatorProfile id={param ?? "mk"} />;
   if (route.startsWith("social/reels")) return <ReelsScreen />;
   if (route.startsWith("learn/course")) return <CourseDetail id={param ?? "mulk"} />;
@@ -169,6 +173,11 @@ const WIDE_ROUTES = new Set([
    one of them: a conversation fills the room, never floats in a
    centered column (Discord's law, Telegram's law) */
 const FULL_ROUTES = new Set(["messages", "messages/thread", "noor"]);
+
+/* the public routes — a guest with a shared link enters the
+   seminar and its live room directly: no onboarding gate stands
+   between a stranger and the stream */
+const isPublicRoute = (r: string) => r === "seminar" || r.startsWith("live/room/seminar");
 
 /* routes that own every pixel — the immersive rooms are
    edge-to-edge (reels, the live room, the thread carry their
@@ -258,7 +267,11 @@ function Root() {
   }, [onboarded]);
 
   if (!hydrated) return <BootVeil />;
-  if (!onboarded)
+
+  /* the door a stranger walks in from — the seminar is public;
+   a guest arrives straight into the room the link names */
+  const publicGuest = !onboarded && isPublicRoute(route);
+  if (!onboarded && !publicGuest)
     return (
       <>
         <Ambient />
@@ -272,13 +285,15 @@ function Root() {
   return (
     <>
       <Ambient />
-      <Shell />
+      {publicGuest ? null : <Shell />}
       <main
         className={`relative z-10 transition-[padding] duration-[420ms] ${
-          CHROMELESS.some((c) => route.startsWith(c))
+          publicGuest
             ? "pt-0"
-            : "pt-[max(20px,env(safe-area-inset-top))] lg:pt-14"
-        } ${FOCUS.some((c) => route.startsWith(c)) ? "" : "lg:pl-[var(--rail-w,220px)]"}`}
+            : CHROMELESS.some((c) => route.startsWith(c))
+              ? "pt-0"
+              : "pt-[max(20px,env(safe-area-inset-top))] lg:pt-14"
+        } ${publicGuest || FOCUS.some((c) => route.startsWith(c)) ? "" : "lg:pl-[var(--rail-w,220px)]"}`}
         style={{ transitionTimingFunction: "cubic-bezier(0.16, 1, 0.3, 1)" }}
       >
         <AnimatePresence mode="popLayout" initial={false}>

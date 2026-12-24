@@ -97,7 +97,7 @@ export default function LiveClassroom({ id }: { id?: string }) {
       { name: user?.name ?? "A hand", isHost },
       /* the host opens the room only when the desk told it to */
       isHost && typeof sessionStorage !== "undefined" && sessionStorage.getItem("ibal.openRoom") === "1"
-        ? { title: session?.title ?? "The open hall", host: user?.name ?? "The host", hostId: "me", slowMode: false, pinned: null, poll: null }
+        ? { title: session?.title ?? "The open hall", host: user?.name ?? "The host", hostId: "me", streaming: false, slowMode: false, pinned: null, poll: null }
         : null,
       {
         onState: (s) => {
@@ -484,7 +484,7 @@ export default function LiveClassroom({ id }: { id?: string }) {
   const stage = (() => {
     const st = roomState;
     if (st) {
-      const mine = st.hostId === "me";
+      const mine = st.hostId === busRef.current?.id; /* the host's own id — the room's truth */
       const name = mine ? (user?.name ?? "The host") : st.host;
       const initials = mine
         ? (user?.initials ?? name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase())

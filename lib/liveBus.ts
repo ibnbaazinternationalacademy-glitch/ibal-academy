@@ -23,11 +23,12 @@ export type RoomState = {
   room: string;
   title: string;
   host: string;
-  hostId: string;
+  hostId: string;        // the host's presence id on the bus
   status: "open" | "ended";
   startedAt: number;
   endedAt?: number;
   slowMode: boolean;
+  streaming: boolean;   // the host is publishing camera/mic — a real stream exists
   pinned: { who: string; text: string } | null;
   poll: { q: string; options: string[]; open: boolean } | null;
 };
@@ -63,6 +64,17 @@ export type BusHand = {
 
 export type BusReaction = { id: string; room: string; key: string };
 
+export type BusReport = {
+  room: string;
+  from: string;        // presence id
+  name: string;
+  kind: "chat" | "stream";
+  text: string;
+  at: number;
+};
+
+export type BusMute = { room: string; target: string; until: number; by: string };
+
 type BusEvent =
   | { t: "state"; state: RoomState }
   | { t: "chat"; msg: BusChat }
@@ -77,7 +89,24 @@ type BusEvent =
   | { t: "hand-state"; room: string; id: string; state: BusHand["state"] }
   | { t: "poll-vote"; room: string; idx: number; voter: string }
   | { t: "ping"; from: string; at: number }
-  | { t: "pong"; to: string; at: number };
+  | { t: "pong"; to: string; at: number }
+  /* WebRTC signaling — the stream's offer/answer/ICE travel the same
+     two legs as every other word in the room */
+  | { t: "sig-hello"; room: string; from: string }
+  | { t: "sig-offer"; room: string; to: string; from: string; sdp: string }
+  | { t: "sig-answer"; room: string; to: string; from: string; sdp: string }
+  | { t: "sig-ice"; room: string; to: string; from: string; cand: unknown }
+  /* moderation — the host's authority, applied room-wide */
+  | { t: "mod-mute"; room: string; target: string; until: number; by: string }
+  | { t: "mod-block"; room: string; target: string; by: string }
+  | { t: "mod-unblock"; room: string; target: string; by: string }
+  | { t: "report"; report: BusReport };
+
+export type SignalEvent =
+  | { t: "sig-hello"; room: string; from: string }
+  | { t: "sig-offer"; room: string; to: string; from: string; sdp: string }
+  | { t: "sig-answer"; room: string; to: string; from: string; sdp: string }
+  | { t: "sig-ice"; room: string; to: string; from: string; cand: unknown };
 
 export type LiveHandle = {
   id: string;
@@ -91,6 +120,15 @@ export type LiveHandle = {
   votePoll: (idx: number) => void;
   deleteChat: (id: string) => void;
   patchState: (patch: Partial<RoomState>) => void;
+  /* WebRTC and moderation events — the host mutes and blocks by
+     name; viewers report; the signaling carries the stream */
+  signal: (ev: SignalEvent) => void;
+  mute: (target: string, minutes: number) => void;
+  block: (target: string) => void;
+  report: (kind: "chat" | "stream", text: string) => void;
+  /* the host opens the room after arriving — the room's truth is
+     created, announced, and the host's own id becomes its hostId */
+  open: (init: Omit<RoomState, "room" | "startedAt" | "status">) => void;
   end: () => void;
   ping: () => void;
   leave: () => void;
@@ -105,6 +143,10 @@ export type LiveHandlers = {
   onHand?: (hands: BusHand[]) => void;
   onPollVote?: (idx: number) => void;
   onRTT?: (ms: number) => void;
+  onSignal?: (ev: SignalEvent) => void;
+  onMute?: (m: { target: string; until: number }) => void;
+  onBlock?: (target: string) => void;
+  onReport?: (r: BusReport) => void;
   onEnded?: () => void;
 };
 
@@ -135,6 +177,44 @@ function seenBefore(eid: string | undefined): boolean {
   return false;
 }
 
+/* ---- passive listen — the rail's LIVE lamp ----------------------
+   Watches a room's state without joining it: no presence, no
+   heartbeats, no chat — the viewer count stays honest. Used by
+   the shell to light the seminar lamp when the hall is open. */
+export function listenRoom(room: string, onState: (s: RoomState | null) => void): () => void {
+  if (!isBrowser()) return () => {};
+  const ch = new BroadcastChannel(CH);
+  let off: (() => void) | null = null;
+  ch.onmessage = (e: MessageEvent) => {
+    const w = e.data as BusWire;
+    if (!w || w.t !== "state" || w.state.room !== room) return;
+    onState(w.state);
+  };
+  (async () => {
+    try {
+      const { isCloudConfigured, supabase } = await import("@/lib/supabase");
+      if (!isCloudConfigured()) return;
+      const db = await supabase();
+      if (!db) return;
+      const rch = db.channel(`ibal-live-room:${room}`);
+      await new Promise<void>((resolve) => {
+        const t = setTimeout(resolve, 4000);
+        rch
+          .on("broadcast", { event: "ev" }, ({ payload }: { payload: BusWire }) => {
+            if (!payload || payload.t !== "state" || payload.state.room !== room) return;
+            onState(payload.state);
+          })
+          .subscribe((status: string) => {
+            if (status === "SUBSCRIBED") { clearTimeout(t); resolve(); }
+            else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") { clearTimeout(t); resolve(); }
+          });
+      });
+      off = () => { try { db.removeChannel(rch); } catch { /* already gone */ } };
+    } catch { /* the local leg alone still lights the lamp on this device */ }
+  })();
+  return () => { off?.(); try { ch.close(); } catch { /* already closed */ } };
+}
+
 /* join a room. `openState` — pass it only as the host opening a room;
    joiners pass nothing and receive the state from the bus. */
 export function joinLive(
@@ -152,6 +232,14 @@ export function joinLive(
   const qaLog = new Map<string, BusQA>();
   const handLog = new Map<string, BusHand>();
   const pollVotes = new Map<number, Set<string>>();
+  /* moderation — mutes and blocks issued by the room's host. The
+     host's identity is the state's hostId, so a random hand cannot
+     silence another hand: only the id that opened the room (or the
+     id it named) carries this authority on the bus. Cooperative
+     enforcement — the host's own client also deletes what arrives. */
+  const mutedUntil = new Map<string, number>();
+  const blocked = new Set<string>();
+  const isAuthority = (by: string) => !!state && state.hostId === by;
   let heart: ReturnType<typeof setInterval> | null = null;
   let ended = false;
   let eidSeq = 0;
@@ -193,6 +281,8 @@ export function joinLive(
         return;
       case "chat":
         if (ev.msg.room !== room) return;
+        if (blocked.has(ev.msg.who)) return;      /* a blocked hand is not heard */
+        if ((mutedUntil.get(ev.msg.who) ?? 0) > ev.msg.at) return; /* a muted hand waits */
         chatLog.set(ev.msg.id, ev.msg);
         h.onChat?.(ev.msg);
         return;
@@ -250,6 +340,44 @@ export function joinLive(
         return;
       case "pong":
         if (ev.to === id) h.onRTT?.(Date.now() - ev.at);
+        return;
+      /* ---- the stream's signaling — routed to the WebRTC layer ---- */
+      case "sig-hello":
+        if (ev.room !== room || ev.from === id) return;
+        h.onSignal?.({ t: "sig-hello", room, from: ev.from });
+        return;
+      case "sig-offer":
+        if (ev.room !== room || ev.to !== id) return;
+        h.onSignal?.({ t: "sig-offer", room, to: id, from: ev.from, sdp: ev.sdp });
+        return;
+      case "sig-answer":
+        if (ev.room !== room || ev.to !== id) return;
+        h.onSignal?.({ t: "sig-answer", room, to: id, from: ev.from, sdp: ev.sdp });
+        return;
+      case "sig-ice":
+        if (ev.room !== room || ev.to !== id) return;
+        h.onSignal?.({ t: "sig-ice", room, to: id, from: ev.from, cand: ev.cand });
+        return;
+      /* ---- moderation — the host's authority, verified by hostId ---- */
+      case "mod-mute":
+        if (ev.room !== room || !isAuthority(ev.by)) return;
+        mutedUntil.set(ev.target, ev.until);
+        h.onMute?.({ target: ev.target, until: ev.until });
+        return;
+      case "mod-block":
+        if (ev.room !== room || !isAuthority(ev.by)) return;
+        blocked.add(ev.target);
+        peers.delete(ev.target);
+        emitPresence();
+        h.onBlock?.(ev.target);
+        return;
+      case "mod-unblock":
+        if (ev.room !== room || !isAuthority(ev.by)) return;
+        blocked.delete(ev.target);
+        return;
+      case "report":
+        if (ev.report.room !== room) return;
+        h.onReport?.(ev.report);
         return;
     }
   };
@@ -321,6 +449,9 @@ export function joinLive(
 
   if (openState) {
     state = { ...openState, room, startedAt: Date.now(), status: "open" };
+    /* the opening hand's own id is the room's hostId — the one id
+       whose moderation the room obeys */
+    if (me.isHost) state.hostId = id;
     post({ t: "state", state } satisfies BusEvent);
     h.onState?.(state);
   }
@@ -368,6 +499,31 @@ export function joinLive(
       chatLog.delete(cid);
       post({ t: "chat-delete", room, id: cid } satisfies BusEvent);
     },
+    /* signaling carries the room the handle lives in — the wire
+       form always names its room, so no foreign room hears it */
+    signal: (ev) => post({ ...ev, room } satisfies SignalEvent as BusEvent),
+    mute: (target, minutes) => {
+      const until = Date.now() + minutes * 60000;
+      mutedUntil.set(target, until);
+      post({ t: "mod-mute", room, target, until, by: id } satisfies BusEvent);
+      h.onMute?.({ target, until });
+    },
+    block: (target) => {
+      blocked.add(target);
+      peers.delete(target);
+      emitPresence();
+      post({ t: "mod-block", room, target, by: id } satisfies BusEvent);
+      h.onBlock?.(target);
+    },
+    report: (kind, text) => {
+      const report: BusReport = { room, from: id, name: me.name, kind, text, at: Date.now() };
+      post({ t: "report", report } satisfies BusEvent);
+    },
+    open: (init) => {
+      state = { ...init, hostId: id, room, startedAt: Date.now(), status: "open" };
+      post({ t: "state", state } satisfies BusEvent);
+      h.onState?.(state);
+    },
     patchState: (patch) => {
       if (!state) return;
       state = { ...state, ...patch };
@@ -408,9 +564,13 @@ export type RecSession = {
   paused: () => boolean;
 };
 
-export async function startRecording(name: string): Promise<RecSession | null> {
+export async function startRecording(name: string, existing?: MediaStream): Promise<RecSession | null> {
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 }, audio: true });
+    /* a stream already live (the broadcast rig) is recorded as-is —
+       never a second getUserMedia, which mobile browsers refuse or
+       which kills the camera the room is already holding */
+    const stream = existing ?? await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 }, audio: true });
+    const ownsStream = !existing; /* the rig's tracks belong to the rig */
     const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9,opus") ? "video/webm;codecs=vp9,opus" : "video/webm";
     const rec = new MediaRecorder(stream, { mimeType: mime });
     const chunks: BlobPart[] = [];
@@ -473,7 +633,7 @@ export async function startRecording(name: string): Promise<RecSession | null> {
     return {
       stop: () => new Promise((resolve) => {
         rec.onstop = async () => {
-          stream.getTracks().forEach((t) => t.stop());
+          if (ownsStream) stream.getTracks().forEach((t) => t.stop());
           const blob = new Blob(chunks, { type: "video/webm" });
           if (!blob.size) return resolve(null);
           const key = vaultKey("rec");
@@ -484,7 +644,7 @@ export async function startRecording(name: string): Promise<RecSession | null> {
         rec.stop();
       }),
       cancel: () => {
-        stream.getTracks().forEach((t) => t.stop());
+        if (ownsStream) stream.getTracks().forEach((t) => t.stop());
         try { rec.stop(); } catch { /* not running */ }
       },
       pause: () => {
