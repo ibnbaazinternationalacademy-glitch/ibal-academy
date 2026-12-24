@@ -3,7 +3,7 @@
 import {
   createContext, useContext, useEffect, useMemo, useRef, useState, useCallback,
 } from "react";
-import type { Post, Msg } from "@/lib/data-core";
+import type { Post, Msg, Conversation } from "@/lib/data-core";
 import type { ReactionKey } from "@/components/lumen/ReactionBar";
 import type { Role, NotifCategory, ApplicationKind } from "@/lib/roles";
 import { ROLES, ROLE_MIGRATION, NOTIF_CATEGORIES, can } from "@/lib/roles";
@@ -12,6 +12,12 @@ import {
   currentIdentity, onAuthChange, signOut as cloudSignOut,
   isCloudConfigured, type SessionIdentity,
 } from "@/lib/auth";
+import {
+  syncProfile, pullFeed, pullInbox, pushPost, deletePost, pushComment,
+  setServerReaction, setServerFollow, pushMessage, pullMessages,
+  subscribeThread as subscribeThreadChannel, pushApplication, ensureDM,
+  pullOwnProfile, setServerLike, isServerId, type Person,
+} from "@/lib/cloud";
 import {
   play as playSound, bindFirstGesture, setSoundPrefs as pushSoundPrefs,
   DEFAULT_SOUND_PREFS, type SoundPrefs,
@@ -223,6 +229,21 @@ type Ctx = {
   myPosts: Post[];
   addPost: (p: Post) => void;
   removeMyPost: (id: string) => void;
+  /* the circle's real voices — words other hands wrote, carried by the
+     server; empty when the platform has not spoken yet */
+  feedPosts: Post[];
+  /* real people behind real handles — the server's own roster */
+  people: Record<string, Person>;
+  /* conversations the server keeps — direct rooms between real hands */
+  serverConvs: Conversation[];
+  cloudSyncing: boolean;
+  refreshCloud: () => Promise<void>;
+  /* begin a direct conversation with a real person — the server
+     finds the room two hands already share, or opens one */
+  startDM: (peerId: string) => Promise<string | null>;
+  /* a thread's live delivery — incoming words arrive as they are
+     written; the durable rows arrive on open regardless */
+  subscribeThread: (convId: string, onIncoming: (m: Msg) => void) => () => void;
   /* the notification center — records, not a single read flag */
   notifItems: NotifItem[];
   unreadNotifs: number;
@@ -283,7 +304,9 @@ type Ctx = {
   chatDrafts: Record<string, string>;
   setChatDraft: (convId: string, text: string) => void;
   chatExtra: Record<string, ChatExtra[]>;
-  pushChatMsg: (convId: string, msg: ChatExtra) => void;
+  /** returns the server's own row when the words truly reached the
+      platform (null: local only — the receipt must not be upgraded) */
+  pushChatMsg: (convId: string, msg: ChatExtra) => Promise<Msg | null>;
   /* toasts */
   toasts: Toast[];
   toast: (text: string, tone?: Toast["tone"]) => void;
@@ -329,8 +352,13 @@ const DEFAULT_USER: User = {
 export type TeacherCourse = { id: string; title: string; createdAt: number; note: string };
 /* an announcement is written once and stays written */
 export type Announcement = { id: string; text: string; to: string[]; at: number };
-/* comments are real speech: yours, attached to a real post, kept */
-export type PostComment = { id: string; postId: string; body: string; at: number };
+/* comments are real speech: yours, attached to a real post, kept —
+   and carrying their own author, so another hand's words never
+   render under your name */
+export type PostComment = {
+  id: string; postId: string; body: string; at: number;
+  authorId?: string; authorName?: string; authorInitials?: string; mine?: boolean;
+};
 
 /* a fresh identity — the id must exist before anything references it */
 function newUserId(): string {
@@ -347,6 +375,15 @@ function seedNotifs(_role: Role): NotifItem[] {
 }
 
 const DEFAULT_STREAK: Streak = { current: 0, best: 0, lastActive: "" };
+
+/* a clock stamp for the inbox row — derived from the record's own time */
+function dayStamp(iso: string): string {
+  const d = new Date(iso);
+  const today = new Date();
+  const sameDay = d.toDateString() === today.toDateString();
+  if (sameDay) return `${String(d.getHours() % 12 || 12).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  return d.toLocaleDateString([], { month: "short", day: "numeric" });
+}
 
 /* routes a role may be pointed to from its bell — deny by default.
    ops and institution require their capabilities; every student-safe
@@ -390,6 +427,12 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
      account is enrolled in nothing */
   const [enrolled, setEnrolled] = useState<Record<string, boolean>>({});
   const [myPosts, setMyPosts] = useState<Post[]>([]);
+  /* the circle's real voices — other hands' words, carried by the server */
+  const [feedPosts, setFeedPosts] = useState<Post[]>([]);
+  const [people, setPeople] = useState<Record<string, Person>>({});
+  /* direct rooms the server keeps between real hands */
+  const [serverConvs, setServerConvs] = useState<Conversation[]>([]);
+  const [cloudSyncing, setCloudSyncing] = useState(false);
   /* the teacher's real vessels, the words sent to them, the comments
      you have written — all of it account-owned, all of it kept */
   const [teacherCourses, setTeacherCourses] = useState<TeacherCourse[]>([]);
@@ -411,6 +454,9 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
   const toastId = useRef(0);
   const dirRef = useRef<NavDir>("root");
   const routeRef = useRef("home");
+  const userRef = useRef<User | null>(user);
+  userRef.current = user;
+  const threadChannelsRef = useRef<Record<string, { publish: (m: Msg) => Promise<boolean>; unsubscribe: () => void } | null>>({});
 
   /* ---- hydrate ---- */
   useEffect(() => {
@@ -778,6 +824,135 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     setToasts((t) => t.filter((x) => x.id !== id));
   }, []);
 
+  /* ---- THE CLOUD LEDGER — the server's own truth -----------------
+     When a real account holds the lamp, the platform's words,
+     conversations and intents are carried to the database the
+     whole world shares. A pull that fails says so; a write that
+     fails says so. The ledger never pretends. */
+  const refreshCloud = useCallback(async () => {
+    if (!isCloudConfigured()) return;
+    const u = userRef.current;
+    if (!u || u.guest) return;
+    setCloudSyncing(true);
+    try {
+      syncProfile({ name: u.name, interests: u.interests, arabicLevel: u.arabicLevel, goalMinutes: u.goalMinutes, intention: u.intention });
+      /* the server's own record of this hand — name and role are the
+         platform's truth, never the device's claim */
+      pullOwnProfile().then((prof) => {
+        if (!prof) return;
+        setPeople((p) => ({ ...p, [u.id]: prof.person }));
+        setUser((cur) => {
+          if (!cur || cur.id !== u.id) return cur;
+          const roleOk = (ROLES as string[]).includes(prof.role) ? (prof.role as Role) : cur.role;
+          return {
+            ...cur,
+            name: prof.name || cur.name,
+            initials: prof.initials || cur.initials,
+            role: roleOk,
+          };
+        });
+      });
+      const feed = await pullFeed(u.id);
+      if (feed.ok) {
+        setPeople((p) => ({ ...p, ...feed.people }));
+        setFeedPosts(feed.posts.filter((p) => !p.mine));
+        const mine = feed.posts.filter((p) => p.mine);
+        setMyPosts((local) => {
+          const byId = new Map<string, Post>();
+          for (const l of local) byId.set(l.id, l);
+          for (const m of mine) byId.set(m.id, m); /* the server's row wins */
+          return [...byId.values()];
+        });
+        setComments((local) => {
+          const byId = new Map<string, PostComment>();
+          for (const l of local) byId.set(l.id, l);
+          for (const c of feed.comments) byId.set(c.id, c);
+          return [...byId.values()];
+        });
+        setReactions((rx) => {
+          const merged: Record<string, ReactionKey> = { ...rx };
+          for (const [k, v] of Object.entries(feed.reactions)) {
+            if (v === "loved" || v === "amin" || v === "beneficial" || v === "beautiful") merged[k] = v;
+          }
+          return merged;
+        });
+        setFollows((f) => ({ ...f, ...feed.follows }));
+      }
+      const inbox = await pullInbox(u.id);
+      if (inbox.ok) {
+        setPeople((p) => ({ ...p, ...inbox.people }));
+        setServerConvs(inbox.conversations.map((c) => ({
+          id: c.id,
+          kind: "dm" as const,
+          title: c.title,
+          who: c.who ?? undefined,
+          members: 2,
+          online: false,
+          preview: c.lastBody ?? "The room holds no words yet",
+          at: c.lastAt ? dayStamp(c.lastAt) : "",
+          messages: [],
+        })));
+      }
+    } finally {
+      setCloudSyncing(false);
+    }
+  }, []);
+
+  /* a returning hand meets the world's words — once the lamp is
+     real (not a guest's borrowed one) the ledger is pulled */
+  const userId = user?.id;
+  const userGuest = user?.guest;
+  useEffect(() => {
+    if (!hydrated) return;
+    if (!userId || userGuest) return;
+    refreshCloud();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, userId, userGuest]);
+
+  const startDM = useCallback(async (peerId: string): Promise<string | null> => {
+    if (!isServerId(peerId)) return null;
+    const r = await ensureDM(peerId);
+    if (!r.ok) {
+      toast("The room could not be opened — the platform may be unreachable", "live");
+      return null;
+    }
+    await refreshCloud();
+    return r.convId;
+  }, [toast, refreshCloud]);
+
+  const subscribeThread = useCallback((convId: string, onIncoming: (m: Msg) => void) => {
+    const u = userRef.current;
+    if (!u || u.guest || !isServerId(convId)) return () => {};
+    let alive = true;
+    let off: (() => void) | null = null;
+    (async () => {
+      /* catch-up: the durable rows are the truth every open reads */
+      const pull = await pullMessages(convId);
+      if (!alive) return;
+      if (pull.ok) {
+        setPeople((p) => ({ ...p, ...pull.people }));
+        setChatExtra((c) => {
+          const byId = new Map<string, Msg>();
+          for (const m of c[convId] ?? []) byId.set(m.id, m);
+          for (const m of pull.msgs) byId.set(m.id, m);
+          return { ...c, [convId]: [...byId.values()].slice(-200) };
+        });
+        for (const m of pull.msgs) onIncoming(m);
+      }
+      const ch = await subscribeThreadChannel(convId, u.id, (m) => {
+        setChatExtra((c) => ({
+          ...c,
+          [convId]: [...(c[convId] ?? []).filter((x) => x.id !== m.id), m].slice(-200),
+        }));
+        onIncoming(m);
+      });
+      if (!alive) { ch?.unsubscribe(); return; }
+      threadChannelsRef.current[convId] = ch;
+      off = () => { ch?.unsubscribe(); delete threadChannelsRef.current[convId]; };
+    })();
+    return () => { alive = false; off?.(); };
+  }, []);
+
   /* ---- media: play, pause, seek, queue, close ---------------- */
   const playMedia = useCallback((t: { id: string; title: string; sub: string; initials: string; kind: NowPlaying["kind"]; pos?: number; dur: number; queue?: MediaTrack[] }) => {
     setNowPlaying({
@@ -924,6 +1099,11 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     setChatDrafts({});
     setChatExtra({});
     setNowPlaying(null);
+    setFeedPosts([]);
+    setServerConvs([]);
+    setPeople({});
+    for (const ch of Object.values(threadChannelsRef.current)) ch?.unsubscribe();
+    threadChannelsRef.current = {};
     routeRef.current = "home";
     setRoute("home");
     setDir("root");
@@ -943,7 +1123,13 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
   const toggleLike = useCallback((id: string) => {
     setLikes((s) => ({ ...s, [id]: !s[id] }));
     playSound("like");
-  }, []);
+    /* a heart on a real post is a real row the whole world counts */
+    if (isServerId(id)) {
+      setServerLike(id, !likes[id]).then((ok) => {
+        if (!ok) toast("The heart could not travel — it stays with you for now", "live");
+      });
+    }
+  }, [toast, likes]);
 
   const setReaction = useCallback((id: string, k: ReactionKey | null) => {
     setReactions((s) => {
@@ -952,13 +1138,25 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       else delete next[id];
       return next;
     });
-  }, []);
+    /* a word on a real post travels to the world's ledger */
+    if (isServerId(id)) {
+      setServerReaction(id, k).then((ok) => {
+        if (!ok) toast("The reaction could not travel — it stays with you for now", "live");
+      });
+    }
+  }, [toast]);
 
   const toggleFollow = useCallback(
     (id: string, name?: string) => {
       const next = !follows[id];
       setFollows((s) => ({ ...s, [id]: next }));
       if (next) toast(`Following ${name ?? id}`, "noor");
+      /* following a real person is a real row on the server */
+      if (isServerId(id)) {
+        setServerFollow(id, next).then((ok) => {
+          if (!ok) toast("The follow could not travel — it stays with you for now", "live");
+        });
+      }
     },
     [follows, toast]
   );
@@ -974,15 +1172,35 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
   );
 
   const addPost = useCallback((p: Post) => {
-    setMyPosts((m) => [p, ...m]);
-  }, []);
+    setMyPosts((m) => (m.some((x) => x.id === p.id) ? m : [p, ...m]));
+    const u = userRef.current;
+    if (u && !u.guest) {
+      pushPost(p.body, p.tag, p.media).then((r) => {
+        if (r.ok) {
+          /* the server's own row replaces the local optimistic one —
+             its id is the truth the whole world will reference */
+          const serverP: Post = { ...r.post, author: "me" };
+          setMyPosts((m) => m.map((x) => (x.id === p.id ? serverP : x)));
+        } else {
+          toast("The Circle could not be reached — your words are kept on this device and will not travel yet", "live");
+        }
+      });
+    }
+  }, [toast]);
 
   /* a hand may take back its own words — the comments that gathered
-     under them go with them; no one else's words are touched */
+     under them go with them; no one else's words are touched.
+     On the server the database enforces the same law (posts_delete
+     _author_or_mod). */
   const removeMyPost = useCallback((id: string) => {
     setMyPosts((m) => m.filter((p) => p.id !== id));
     setComments((c) => c.filter((cm) => cm.postId !== id));
-  }, []);
+    if (isServerId(id)) {
+      deletePost(id).then((ok) => {
+        if (!ok) toast("The removal could not reach the platform — it will return on the next pull", "live");
+      });
+    }
+  }, [toast]);
 
   /* the teacher's vessel — created in the classroom, kept by the account */
   const createCourse = useCallback((title: string) => {
@@ -1000,10 +1218,26 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     audit("announcement.sent", text.slice(0, 40));
   }, [audit]);
 
-  /* a comment — real speech, attached to a real post, kept */
+  /* a comment — real speech, attached to a real post, kept —
+     carrying its own author so no voice is ever borrowed */
   const addComment = useCallback((postId: string, body: string) => {
-    setComments((c) => [...c, { id: `cm-${Date.now().toString(36)}`, postId, body, at: Date.now() }]);
-  }, []);
+    const u = userRef.current;
+    const localId = `cm-${Date.now().toString(36)}`;
+    const local: PostComment = {
+      id: localId, postId, body, at: Date.now(),
+      authorId: u?.id, authorName: u?.name ?? "You", authorInitials: u?.initials ?? "—", mine: true,
+    };
+    setComments((c) => [...c, local]);
+    if (u && !u.guest && isServerId(postId)) {
+      pushComment(postId, body).then((r) => {
+        if (r.ok) {
+          setComments((cs) => cs.map((x) => (x.id === localId ? r.comment : x)));
+        } else {
+          toast("The comment could not travel — it stays with you on this device", "live");
+        }
+      });
+    }
+  }, [toast]);
 
   /* the only patch a screen may write by itself — profile facts, never power.
      role/id/email/guest are silently dropped; power flows through
@@ -1030,6 +1264,13 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       submittedAt: Date.now(),
     };
     setApplications((a) => [app, ...a.filter((x) => !(x.kind === kind && x.status === "pending"))]);
+    /* intent carried to the platform's own ledger — the review that
+       one day reads it will read the server, not a device */
+    if (user && !user.guest) {
+      pushApplication(kind, opts?.institutionName ?? null, opts?.note).then((r) => {
+        if (!r.ok) toast("The application could not reach the platform — it is kept on this device for now", "live");
+      });
+    }
     setAuditLog((log) => [{
       id: `au${Date.now()}-${Math.floor(Math.random() * 1e5)}`,
       at: new Date().toISOString(),
@@ -1149,12 +1390,30 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const pushChatMsg = useCallback((convId: string, msg: Msg) => {
+  const pushChatMsg = useCallback((convId: string, msg: Msg): Promise<Msg | null> => {
     setChatExtra((c) => ({
       ...c,
       [convId]: [...(c[convId] ?? []), msg].slice(-200),
     }));
-  }, []);
+    const u = userRef.current;
+    if (u && !u.guest && isServerId(convId)) {
+      return pushMessage(convId, msg.text).then(async (r) => {
+        if (r.ok) {
+          /* the durable row replaces the optimistic copy everywhere */
+          setChatExtra((c) => ({
+            ...c,
+            [convId]: (c[convId] ?? []).map((x) => (x.id === msg.id ? r.msg : x)),
+          }));
+          /* instant relay to every other open device in the room */
+          await threadChannelsRef.current[convId]?.publish(r.msg);
+          return r.msg;
+        }
+        toast("The words did not reach the platform — they stay on this device", "live");
+        return null;
+      });
+    }
+    return Promise.resolve(null);
+  }, [toast]);
 
   /* the bell counts only what a role has asked to hear —
      muted categories are delivered, never rung */
@@ -1177,6 +1436,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       noorSeed, setNoorSeed,
       follows, toggleFollow,
       enrolled, enroll,
+      feedPosts, people, serverConvs, cloudSyncing, refreshCloud, startDM, subscribeThread,
       teacherCourses, createCourse,
       announcements, announce,
       comments, addComment,
@@ -1203,6 +1463,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     [hydrated, user, completeOnboarding, signOut, route, dir, go, back, searchOpen, noorOpen,
       saved, toggleSave, likes, toggleLike, reactions, setReaction, noorSeed,
       follows, toggleFollow, enrolled, enroll,
+      feedPosts, people, serverConvs, cloudSyncing, refreshCloud, startDM, subscribeThread,
       myPosts, addPost, removeMyPost, notifItems, unreadNotifs, markNotifRead, markNotifsRead, pushNotif,
       auditLog, audit, flags, setFlag, noorState, reduceMotion, ambientOn,
       textLarge, theme, setTheme, notifs, celebrateSound,

@@ -16,7 +16,7 @@ import { pickFiles, compressImage, putMedia, startVoice, humanSize } from "@/lib
 import type { MediaPut } from "@/lib/media";
 import { revokeURL } from "@/lib/vault";
 import type { ReactionKey } from "@/components/lumen/ReactionBar";
-import { ConvoAvatar, MessageBubble, nameOf, EMOJI_SETS, PollComposerSheet, QuizComposerSheet, isDayToken } from "@/components/lumen/chat/chat";
+import { ConvoAvatar, MessageBubble, nameOf, syncPeopleRegistry, EMOJI_SETS, PollComposerSheet, QuizComposerSheet, isDayToken } from "@/components/lumen/chat/chat";
 
 /* ============================================================
    A CONVERSATION — the production thread.
@@ -36,8 +36,11 @@ const WORD_LABEL: Record<ReactionKey, string> = {
 const PEOPLE_FOR_MENTION = ["mk", "od", "sa", "zm", "lt", "ah", "kn"];
 
 export default function ThreadScreen({ id }: { id?: string }) {
-  const { back, toast, go, setNoorSeed, setNoorOpen, user, chatExtra, pushChatMsg, chatDrafts, setChatDraft } = useIBAL();
-  const convo = CONVERSATIONS.find((c) => c.id === id) ?? CONVERSATIONS[0];
+  const { back, toast, go, setNoorSeed, setNoorOpen, user, chatExtra, pushChatMsg, chatDrafts, setChatDraft, serverConvs, people, subscribeThread } = useIBAL();
+  /* a server room is the room it claims to be — the id the inbox
+     carried resolves to the conversation the platform keeps */
+  const serverConv = serverConvs.find((c) => c.id === id);
+  const convo = serverConv ?? CONVERSATIONS.find((c) => c.id === id) ?? CONVERSATIONS[0];
   const say = (t: string, tone: "ok" | "noor" = "ok") => toast(t, tone);
 
   /* ---- the conversation's own state — and what the house remembers ----
@@ -100,6 +103,30 @@ export default function ThreadScreen({ id }: { id?: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [convo.id, convo.messages, convo.typing]);
 
+  /* the resolver reads the server's own roster — another hand's
+     words carry their own name, never the viewer's */
+  useEffect(() => {
+    syncPeopleRegistry(people);
+  }, [people]);
+
+  /* a server room breathes across devices: the durable rows arrive
+     on open, and words written elsewhere arrive as they are written */
+  const [incoming, setIncoming] = useState<Msg[]>([]);
+  const isServerRoom = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(convo.id);
+  useEffect(() => {
+    if (!isServerRoom) return;
+    return subscribeThread(convo.id, (m) => setIncoming((ms) => [...ms.filter((x) => x.id !== m.id), m]));
+  }, [convo.id, isServerRoom, subscribeThread]);
+  useEffect(() => {
+    if (!incoming.length) return;
+    setMsgs((ms) => {
+      const byId = new Map(ms.map((m) => [m.id, m]));
+      for (const m of incoming) byId.set(m.id, m);
+      return [...byId.values()];
+    });
+    setIncoming([]);
+  }, [incoming]);
+
   useEffect(() => {
     if (recording) recTimer.current = setInterval(() => setRecSecs((s) => s + 1), 1000);
     else if (recTimer.current) { clearInterval(recTimer.current); recTimer.current = null; }
@@ -117,12 +144,12 @@ export default function ThreadScreen({ id }: { id?: string }) {
 
   const push = (m: Msg) => {
     setMsgs((ms) => [...ms, m]);
-    /* the house keeps the letter — it returns after any reload */
-    pushChatMsg(convo.id, m);
-    /* delivered is real: the letter is written to the store. "read"
-       arrives only when a real reader — another open room of this
-       platform — confirms it over the channel. */
-    setTimeout(() => setMsgs((ms) => ms.map((x) => (x.id === m.id ? { ...x, receipt: "delivered" } : x))), 900);
+    /* the house keeps the letter — and the receipt upgrades to
+       delivered ONLY when the server answers with its own row.
+       A clock never certifies a letter. */
+    pushChatMsg(convo.id, m).then((server) => {
+      if (server) setMsgs((ms) => ms.map((x) => (x.id === m.id ? { ...x, id: server.id, receipt: "delivered" } : x)));
+    });
   };
 
   const announceTyping = (stop = false) => {

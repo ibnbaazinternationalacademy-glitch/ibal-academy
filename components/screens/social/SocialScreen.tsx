@@ -22,11 +22,16 @@ import PostCard from "./PostCard";
 const TAB_ITEMS = ["For you", "Following", "Discover"];
 
 export default function SocialScreen() {
-  const { go, user, follows, toggleFollow, addPost, myPosts, toast } = useIBAL();
+  const { go, user, follows, toggleFollow, addPost, myPosts, feedPosts, toast, refreshCloud } = useIBAL();
   const { indicator: pullHint } = usePullToRefresh(async () => {
-    await new Promise((r) => setTimeout(r, 900));
-    toast("The circle renewed — new words have settled at the top", "noor");
+    await refreshCloud();
+    toast("The circle renewed — the words the world has written are here", "noor");
   });
+  /* the circle meets the world's words every time it is entered —
+     the pull at the door, not only the pull of the hand */
+  useEffect(() => {
+    refreshCloud();
+  }, [refreshCloud]);
   const [tab, setTab] = useState("For you");
   const [composerOpen, setComposerOpen] = useState(false);
   const [tagFilter, setTagFilter] = useState<string | null>(null);
@@ -41,9 +46,11 @@ export default function SocialScreen() {
     return () => window.removeEventListener("ibal:create", onCreate);
   }, []);
 
-  /* the feed: the circle's seeded voices, with yours kept on top */
-  const posts = [...myPosts, ...POSTS];
-  const followingPosts = posts.filter((p) => follows[p.author]);
+  /* the feed: the world's real words first, then yours, then the
+     seed voices the design keeps for demonstration */
+  const authorKey = (p: Post) => (p as Post & { authorId?: string }).authorId ?? p.author;
+  const posts = [...myPosts, ...feedPosts, ...POSTS];
+  const followingPosts = posts.filter((p) => p.author === "me" || follows[authorKey(p)]);
   const feed = tagFilter
     ? posts.filter((p) => (p.tag ?? "").toLowerCase() === tagFilter.toLowerCase())
     : posts;

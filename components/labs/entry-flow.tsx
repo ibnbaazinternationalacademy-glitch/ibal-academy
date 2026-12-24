@@ -385,7 +385,7 @@ export default function EntryFlowV2({
                       }
                       setAuthBusy(true);
                       try {
-                        const r = authMode === "signin" ? await signIn(email, pass) : await signUp(email, pass);
+                        const r = authMode === "signin" ? await signIn(email, pass) : await signUp(email, pass, name);
                         if (r.ok) {
                           if (authMode === "signin") finish();
                           else if (r.needsEmailConfirm) setAwaitingConfirm(true);

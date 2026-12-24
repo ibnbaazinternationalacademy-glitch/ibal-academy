@@ -33,6 +33,9 @@ export default function PostCard({ post, onProfile }: { post: Post; onProfile?: 
   const person = isMe
     ? { name: user?.name ?? "You", initials: user?.initials ?? "—", verified: false }
     : PEOPLE[post.author] ?? { name: post.author, initials: post.author.slice(0, 2).toUpperCase(), verified: false };
+  /* a seed voice is the platform's demonstration writing, not a
+     member of the community — it says so, always */
+  const isSeedVoice = !isMe && !(post as Post & { authorId?: string }).authorId;
 
   const isSaved = !!saved[post.id];
   /* the heart tells the truth: filled only when this hand liked it,
@@ -74,6 +77,7 @@ export default function PostCard({ post, onProfile }: { post: Post; onProfile?: 
               </p>
               <p className="mono mt-1 text-[0.58rem] tracking-[0.14em] text-[var(--l-40)]">
                 {post.day.toUpperCase()} {post.tag ? `· #${post.tag.toUpperCase()}` : ""}
+                {isSeedVoice ? " · SAMPLE VOICE" : ""}
               </p>
             </div>
           </button>
@@ -350,10 +354,16 @@ function CommentsSheet({ open, onClose, post }: { open: boolean; onClose: () => 
             transition={{ duration: DUR.glide, ease: EASE.rise }}
             className="flex gap-4"
           >
-            <Avatar initials={user?.initials ?? "—"} size={36} tone="noor" />
+            <Avatar
+              initials={c.mine ? (user?.initials ?? "—") : (c.authorInitials ?? (c.authorName ?? "A voice").slice(0, 2).toUpperCase())}
+              size={36}
+              tone={c.mine ? "noor" : "default"}
+            />
             <div className="min-w-0 flex-1">
               <p className="flex flex-wrap items-baseline gap-x-3">
-                <span className="text-[0.86rem] font-medium text-[var(--l-100)]">{user?.name ?? "You"}</span>
+                <span className="text-[0.86rem] font-medium text-[var(--l-100)]">
+                  {c.mine ? (user?.name ?? "You") : (c.authorName ?? "A voice of the Circle")}
+                </span>
                 <span className="mono text-[0.56rem] tracking-[0.16em] text-[var(--l-20)]">{stamp(c.at)}</span>
               </p>
               <p className="mt-1.5 max-w-[60ch] text-[0.86rem] leading-[1.7] text-[var(--l-60)]">{c.body}</p>
@@ -401,13 +411,15 @@ function CommentsSheet({ open, onClose, post }: { open: boolean; onClose: () => 
 /* a photograph kept by the vault — loaded once, leased, released */
 function PostPhoto({ media }: { media: NonNullable<Post["media"]> }) {
   const [url, setUrl] = useState<string | null>(media.src ?? null);
+  const [missing, setMissing] = useState(false);
   useEffect(() => {
     if (url || !media.vaultKey) return;
     let alive = true;
     let leased: string | null = null;
     (async () => {
       const v = await getMedia(media.vaultKey!);
-      if (!alive || !v) return;
+      if (!alive) return;
+      if (!v) { setMissing(true); return; }
       leased = URL.createObjectURL(v.blob);
       setUrl(leased);
     })();
@@ -416,7 +428,9 @@ function PostPhoto({ media }: { media: NonNullable<Post["media"]> }) {
   if (!url) {
     return (
       <div className="absolute inset-0 flex items-center justify-center" style={{ background: "var(--s-2)" }}>
-        <span className="mono text-[0.6rem] tracking-[0.16em] text-[var(--l-20)]">KEEPING…</span>
+        <span className="mono text-[0.6rem] tracking-[0.16em] text-[var(--l-20)]">
+          {missing ? "KEPT ON ITS AUTHOR'S DEVICE" : "KEEPING…"}
+        </span>
       </div>
     );
   }

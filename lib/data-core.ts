@@ -32,7 +32,7 @@ export type QuizQ = { q: string; options: string[]; correct: number; why: string
 export type Post = {
   id: string; author: string; day: string; body: string;
   tag?: string;
-  media?: { kind: "art" | "audio" | "verse" | "photo"; seed: string; label?: string; ar?: string; src?: string; credit?: string; vaultKey?: string };
+  media?: { kind: "art" | "audio" | "verse" | "photo"; seed: string; label?: string; ar?: string; src?: string; credit?: string; vaultKey?: string; deviceLocal?: boolean };
   lessonRef?: string;
 };
 export type Group = {

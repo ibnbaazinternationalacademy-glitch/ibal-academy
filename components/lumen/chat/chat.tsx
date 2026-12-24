@@ -15,6 +15,7 @@ import { Avatar } from "@/components/ui/controls";
 import { Sheet } from "@/components/app/kit";
 import { useLongPress, SwipeableRow } from "@/components/app/gestures";
 import { useIBALSafe } from "@/lib/store";
+import { searchPeople, type Person } from "@/lib/cloud";
 import type { ReactionKey } from "@/components/lumen/ReactionBar";
 
 /* ============================================================
@@ -39,10 +40,17 @@ export const EMOJI_SETS: { name: string; items: string[] }[] = [
 
 const PEOPLE_FOR_MENTION = ["mk", "od", "sa", "zm", "lt", "ah", "kn"];
 
+/* the registry of real people — the store keeps it in sync; the
+   resolver reads it so another hand's words carry their own name */
+let PEOPLE_REGISTRY: Record<string, { name: string }> = {};
+export function syncPeopleRegistry(people: Record<string, { name: string }>): void {
+  PEOPLE_REGISTRY = people;
+}
+
 export function nameOf(who: string, convo: Conversation): string {
   if (who === "me") return "You";
   if (who === "noor") return "Noor";
-  const p = PEOPLE[who];
+  const p = PEOPLE_REGISTRY[who] ?? PEOPLE[who];
   if (p) return p.name;
   return convo.title;
 }
@@ -75,18 +83,50 @@ export function ChatList({
   const [muted, setMuted] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(CONVERSATIONS.filter((c) => c.muted).map((c) => [c.id, true])),
   );
+  const ctx = useIBALSafe();
+  const serverConvs = ctx?.serverConvs ?? [];
+  /* the platform's real hands — a directory search reaches the
+     server's own roster; a hand found here opens a true DM */
+  const [found, setFound] = useState<Person[]>([]);
+  const [openingId, setOpeningId] = useState<string | null>(null);
+  useEffect(() => {
+    syncPeopleRegistry(ctx?.people ?? {});
+  }, [ctx?.people]);
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) { setFound([]); return; }
+    let alive = true;
+    const t = setTimeout(async () => {
+      const ppl = await searchPeople(q);
+      if (alive) setFound(ppl.filter((p) => !serverConvs.some((c) => c.who === p.id)));
+    }, 420);
+    return () => { alive = false; clearTimeout(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query]);
 
   const say = (t: string, tone: "ok" | "noor" = "ok") => onToast?.(t, tone);
 
+  const beginWith = async (p: Person) => {
+    if (!ctx) return;
+    setOpeningId(p.id);
+    const convId = await ctx.startDM(p.id);
+    setOpeningId(null);
+    if (convId) {
+      say(`A room with ${p.name} is open — salam begins it`, "noor");
+      onOpen?.(convId);
+    }
+  };
+
   const rows = useMemo(() => {
-    let base = CONVERSATIONS.filter((c) => !!archived[c.id] === showArchive);
+    const all = [...serverConvs, ...CONVERSATIONS];
+    let base = all.filter((c) => !!archived[c.id] === showArchive);
     if (filter !== "all") base = base.filter((c) => c.kind === filter);
     if (query.trim()) {
       const q = query.trim().toLowerCase();
       base = base.filter((c) => c.title.toLowerCase().includes(q) || c.preview.toLowerCase().includes(q));
     }
     return [...base].sort((a, b) => (b.unread ?? 0) - (a.unread ?? 0));
-  }, [filter, query, showArchive, archived]);
+  }, [filter, query, showArchive, archived, serverConvs]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -194,6 +234,32 @@ export function ChatList({
         ))}
       </div>
 
+      {/* the platform's real hands — found by name, opened with salam */}
+      {found.length > 0 && (
+        <div className="mt-2 flex flex-col gap-1">
+          <p className="mono px-2 pb-1 text-[0.52rem] tracking-[0.16em] text-[var(--l-20)]">
+            REAL HANDS ON THE PLATFORM — SAY SALAM
+          </p>
+          {found.map((p) => (
+            <button
+              key={p.id}
+              onClick={() => beginWith(p)}
+              className="flex min-h-[56px] w-full items-center gap-3.5 rounded-[var(--r-md)] px-4 py-3 text-left transition-colors hover:bg-[rgba(255,255,255,0.045)]"
+              style={{ boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.22)" }}
+            >
+              <Avatar initials={p.initials} size={40} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[0.9rem] font-medium text-[var(--l-100)]">{p.name}</span>
+                <span className="mono block text-[0.54rem] tracking-[0.12em] text-[var(--l-20)]">@{p.handle}</span>
+              </span>
+              <span className="mono shrink-0 text-[0.54rem] tracking-[0.14em] text-[var(--noor)]">
+                {openingId === p.id ? "OPENING…" : "SAY SALAM →"}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* archive toggle */}
       <button
         onClick={() => setShowArchive((s) => !s)}
@@ -291,6 +357,25 @@ export function ChatThread({
     return () => clearTimeout(t);
   }, [convo.id, convo.typing]);
 
+  /* a server room breathes across devices: the durable rows arrive
+     on open, and words written elsewhere arrive as they are written */
+  const [incoming, setIncoming] = useState<Msg[]>([]);
+  const isServerRoom = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(convoId);
+  useEffect(() => {
+    if (!ctx || !isServerRoom) return;
+    return ctx.subscribeThread(convoId, (m) => setIncoming((ms) => [...ms.filter((x) => x.id !== m.id), m]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [convoId, isServerRoom]);
+  useEffect(() => {
+    if (!incoming.length) return;
+    setMsgs((ms) => {
+      const byId = new Map(ms.map((m) => [m.id, m]));
+      for (const m of incoming) byId.set(m.id, m);
+      return [...byId.values()];
+    });
+    setIncoming([]);
+  }, [incoming]);
+
   /* recording ticks */
   useEffect(() => {
     if (recording) {
@@ -314,10 +399,12 @@ export function ChatThread({
   const push = (m: Msg) => {
     setMsgs((ms) => [...ms, m]);
     /* the words you send are kept with the account — a reload returns
-       them where you left them (ctx is absent only in the design lab) */
-    ctx?.pushChatMsg(convoId, m);
-    /* the receipt states what is true here: sent. Delivered and read
-       arrive with the server — a local message never claims them. */
+       them where you left them (ctx is absent only in the design lab).
+       The receipt upgrades to delivered ONLY when the server answers
+       with its own row — a clock never certifies a letter. */
+    ctx?.pushChatMsg(convoId, m).then((server) => {
+      if (server) setMsgs((ms) => ms.map((x) => (x.id === m.id ? { ...x, id: server.id, receipt: "delivered" } : x)));
+    });
   };
 
   const send = () => {

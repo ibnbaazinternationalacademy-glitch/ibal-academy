@@ -42,13 +42,16 @@ function humanAuthError(raw: string): string {
 
 /* ---- create an account ---------------------------------------- */
 
-export async function signUp(email: string, password: string): Promise<AuthResult> {
+export async function signUp(email: string, password: string, name?: string): Promise<AuthResult> {
   const db = await supabase();
   if (!db) return { ok: false, error: "cloud-not-configured", local: true };
   const { data, error } = await db.auth.signUp({
     email: email.trim(),
     password,
     options: {
+      /* the name the hand wrote travels with the account — the
+         server's profile row derives its identity from it */
+      data: name?.trim() ? { name: name.trim(), full_name: name.trim() } : undefined,
       /* after the confirm letter, the link returns to the academy */
       emailRedirectTo:
         typeof window !== "undefined"
