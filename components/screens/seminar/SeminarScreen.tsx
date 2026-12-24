@@ -12,6 +12,7 @@ import { Chip, Avatar } from "@/components/ui/controls";
 import { SectionTitle, StatNum } from "@/components/app/kit";
 import { listenRoom, type RoomState } from "@/lib/liveBus";
 import { rigStart, subscribeRig, type RigState } from "@/lib/broadcast";
+import AuthSheet from "./AuthSheet";
 
 /* ============================================================
    THE SEMINAR — IBAL's public door.
@@ -51,6 +52,8 @@ export default function SeminarScreen() {
   const [rigBusy, setRigBusy] = useState(false);
   const [rig, setRig] = useState<RigState | null>(null);
   const hostCapable = can(user?.role, "host.live");
+  const [authOpen, setAuthOpen] = useState(false);
+  const guest = !user;
 
   useEffect(() => subscribeRig(setRig), []);
 
@@ -153,6 +156,14 @@ export default function SeminarScreen() {
         </div>
         <div className="relative flex flex-col items-start gap-6">
           <Chip tone="noor">{room?.status === "ended" ? "THE GATHERING CLOSED" : beforeHour ? "TONIGHT · THE SEMINAR" : "THE HOUR HAS COME — THE HALL AWAIT ITS HOST"}</Chip>
+          {guest && (
+            <button
+              onClick={() => setAuthOpen(true)}
+              className="mono rounded-full border border-[rgba(239,230,209,0.3)] px-4 py-2.5 text-[0.56rem] tracking-[0.14em] text-[var(--l-60)] transition-colors hover:text-[var(--noor)]"
+            >
+              SIGN IN — YOUR VOICE FOR THE EVENING
+            </button>
+          )}
           <h1 className="serif text-[length:var(--t-h1)] leading-[1.08] text-[var(--l-100)]">{SEMINAR.title}</h1>
           <p className="ar text-[1.05rem] leading-[1.7] text-[var(--noor)]" dir="rtl">{SEMINAR.titleAr}</p>
           <p className="max-w-[56ch] text-[0.95rem] leading-[1.85] text-[var(--l-60)]">{SEMINAR.tagline}</p>
@@ -277,6 +288,10 @@ export default function SeminarScreen() {
       <p className="mono pb-4 text-center text-[0.54rem] leading-[1.9] tracking-[0.2em] text-[var(--l-20)]">
         {SEMINAR.footer.toUpperCase()}
       </p>
+
+      {/* the door keeps its own sign-in — a guest with an account should
+          not have to leave the seminar to find it */}
+      <AuthSheet open={authOpen} onClose={() => setAuthOpen(false)} intent="Take your seat with your voice" />
     </div>
   );
 }

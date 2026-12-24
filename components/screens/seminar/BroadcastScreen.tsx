@@ -58,16 +58,12 @@ export default function BroadcastScreen({
   const { go, user, toast, follows, toggleFollow } = useIBAL();
   const guest = !user;
 
-  /* the door's GO LIVE hands its intent over as a one-shot flag —
-     the room opens the moment its host arrives */
+  /* the door's GO LIVE hands its intent over as a TTL flag — it
+     stays alive until the room truly opens (or twelve seconds pass),
+     so a remount mid-open re-opens instead of landing as a viewer */
   const [autoOpen] = useState(() => {
-    try {
-      if (sessionStorage.getItem("ibal.broadcast.autoOpen") === "1") {
-        sessionStorage.removeItem("ibal.broadcast.autoOpen");
-        return true;
-      }
-    } catch { /* private mode */ }
-    return autoOpenProp;
+    try { return sessionStorage.getItem("ibal.broadcast.autoOpen") === "1" || autoOpenProp; }
+    catch { return autoOpenProp; }
   });
 
   /* ---- the bus ---------------------------------------------------- */
@@ -86,6 +82,17 @@ export default function BroadcastScreen({
   const firesRef = useRef(0);
   const [rtt, setRtt] = useState<number | null>(null);
   const [selfMutedUntil, setSelfMutedUntil] = useState(0);
+
+  /* the open intent's TTL — the flag rests only when the room is truly
+     open; a remount before that re-opens the same room */
+  useEffect(() => {
+    if (!autoOpen) return;
+    const clear = () => { try { sessionStorage.removeItem("ibal.broadcast.autoOpen"); } catch { /* private mode */ } };
+    if (roomState?.status === "open") { clear(); return; }
+    const t = setTimeout(clear, 12000);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoOpen, roomState?.status]);
 
   /* ---- the rig and the WebRTC legs --------------------------------- */
   const [rig, setRig] = useState<RigState>(() => ({
@@ -118,6 +125,9 @@ export default function BroadcastScreen({
 
   /* ---- join the room ------------------------------------------------ */
   useEffect(() => {
+    /* a remount mid-open brings its own camera — the rig is the single
+       owner, so this is a no-op when the door already lit it */
+    if (autoOpen && !rigStreamRef()) void rigStart().then(() => { /* the publisher's effect wakes with the rig */ });
     const handle = joinLive(
       ROOM,
       { name: user?.name ?? "Guest", isHost: autoOpen },
@@ -672,7 +682,12 @@ export default function BroadcastScreen({
           rig={rig}
           recording={recording}
           recPaused={recPaused}
-          onRemove={(id) => busRef.current?.deleteChat(id)}
+          onRemove={(id) => {
+            /* the host's own screen learns of the removal locally — the
+               bus never echoes a delete back to its author */
+            setChat((cs) => cs.map((c) => (c.id === id ? { ...c, deleted: true } : c)));
+            busRef.current?.deleteChat(id);
+          }}
           onMute={(who, name) => { busRef.current?.mute(who, 10); toast(`${name} rests their voice for ten minutes`, "noor"); }}
           onBlock={(who, name) => { busRef.current?.block(who); toast(`${name} no longer reaches this room`, "noor"); }}
           onPin={(msg) => {

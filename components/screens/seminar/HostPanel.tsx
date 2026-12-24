@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Ban, MicOff, Pin, Radio, Shield, Trash2, Volume2 } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
@@ -60,6 +60,14 @@ export default function HostPanel({
   toast: (t: string, tone?: "ok" | "noor" | "live") => void;
 }) {
   const [tab, setTab] = useState<"mod" | "health" | "rec">("mod");
+
+  /* the drawer answers Escape like every sheet in the house */
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
 
   const tabs = [
     { k: "mod" as const, l: "MODERATION", n: reports.length },

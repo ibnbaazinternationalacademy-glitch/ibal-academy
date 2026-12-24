@@ -185,10 +185,18 @@ export function listenRoom(room: string, onState: (s: RoomState | null) => void)
   if (!isBrowser()) return () => {};
   const ch = new BroadcastChannel(CH);
   let off: (() => void) | null = null;
+  /* the newest truth this listener holds — older epochs never
+     overwrite it (the epoch law, same as a joined room) */
+  let last: RoomState | null = null;
+  const newer = (s: RoomState) => {
+    if (last && s.startedAt < last.startedAt) return;
+    last = s;
+    onState(s);
+  };
   ch.onmessage = (e: MessageEvent) => {
     const w = e.data as BusWire;
     if (!w || w.t !== "state" || w.state.room !== room) return;
-    onState(w.state);
+    newer(w.state);
   };
   (async () => {
     try {
@@ -202,7 +210,7 @@ export function listenRoom(room: string, onState: (s: RoomState | null) => void)
         rch
           .on("broadcast", { event: "ev" }, ({ payload }: { payload: BusWire }) => {
             if (!payload || payload.t !== "state" || payload.state.room !== room) return;
-            onState(payload.state);
+            newer(payload.state);
           })
           .subscribe((status: string) => {
             if (status === "SUBSCRIBED") { clearTimeout(t); resolve(); }
@@ -241,7 +249,7 @@ export function joinLive(
   const blocked = new Set<string>();
   const isAuthority = (by: string) => !!state && state.hostId === by;
   let heart: ReturnType<typeof setInterval> | null = null;
-  let ended = false;
+  let endedEpoch = -1;
   let eidSeq = 0;
 
   const emitPresence = () => {
@@ -264,12 +272,23 @@ export function joinLive(
     if (!ev || typeof ev.t !== "string") return;
     if (seenBefore(ev._eid)) return;
     switch (ev.t) {
-      case "state":
+      case "state": {
         if (ev.state.room !== room) return;
+        /* the epoch law — every open of the hall begins a new epoch
+           (its startedAt); a state from an older epoch is the last
+           gathering's closing words, re-echoed by a hand that has
+           not yet heard the news, and must never overwrite the
+           newer truth — or a re-opened room is silenced by its own
+           history within one heartbeat */
+        if (state && ev.state.startedAt < state.startedAt) return;
         state = ev.state;
         h.onState?.(state);
-        if (state.status === "ended" && !ended) { ended = true; h.onEnded?.(); }
+        if (state.status === "ended" && endedEpoch !== state.startedAt) {
+          endedEpoch = state.startedAt;
+          h.onEnded?.();
+        }
         return;
+      }
       case "presence":
         if (!ev.id || ev.id === id) return;
         peers.set(ev.id, { name: ev.name, role: ev.role, at: ev.at });
@@ -443,7 +462,10 @@ export function joinLive(
      it before a reconnect) shares it, so a hand arriving late
      receives the open state within seconds, on either leg */
   const announce = setInterval(() => {
-    if (state && state.status === "open") post({ t: "state", state } satisfies BusEvent);
+    /* the room's truth rides every heartbeat — open AND ended: a late
+       or briefly-deaf hand converges on the truth within one beat,
+       never on a lucky one-shot delivery */
+    if (state) post({ t: "state", state } satisfies BusEvent);
   }, HEARTBEAT_MS);
   (ch as unknown as { stopAnnounce?: () => void }).stopAnnounce = () => clearInterval(announce);
 
@@ -499,9 +521,10 @@ export function joinLive(
       chatLog.delete(cid);
       post({ t: "chat-delete", room, id: cid } satisfies BusEvent);
     },
-    /* signaling carries the room the handle lives in — the wire
-       form always names its room, so no foreign room hears it */
-    signal: (ev) => post({ ...ev, room } satisfies SignalEvent as BusEvent),
+    /* signaling carries the room the handle lives in AND the sender's own
+       bus id — the wire form always names its room and its hand, so the
+       offer/answer routing is truthful on both legs */
+    signal: (ev) => post({ ...ev, room, from: id } satisfies SignalEvent as BusEvent),
     mute: (target, minutes) => {
       const until = Date.now() + minutes * 60000;
       mutedUntil.set(target, until);

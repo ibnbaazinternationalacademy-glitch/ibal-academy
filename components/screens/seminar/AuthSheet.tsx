@@ -116,7 +116,9 @@ export default function AuthSheet({
                   <input
                     value={name}
                     onChange={(e) => setName(e.target.value)}
+                    placeholder="Your name"
                     autoComplete="name"
+                    aria-label="Your name"
                     className="rounded-[var(--r-sm)] border border-[var(--l-06)] bg-[rgba(255,255,255,0.03)] px-3.5 py-3 text-[0.9rem] text-[var(--l-100)] outline-none transition-shadow focus:border-[rgba(239,230,209,0.4)]"
                   />
                 </label>
