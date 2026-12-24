@@ -160,17 +160,17 @@ function RoomScene() {
   return (
     <Surface>
       <div className="flex items-center gap-2">
-        <span className="flex items-center gap-1.5 rounded-full px-2.5 py-1" style={{ background: "rgba(226,138,118,0.14)" }}>
-          <span className="h-1.5 w-1.5 animate-pulse rounded-full" style={{ background: "var(--live)" }} />
-          <span className="mono text-[0.56rem] tracking-[0.14em]" style={{ color: "var(--live)" }}>LIVE · 14/22</span>
+        <span className="flex items-center gap-1.5 rounded-full px-2.5 py-1" style={{ background: "rgba(239,230,209,0.12)" }}>
+          <span className="h-1.5 w-1.5 rounded-full" style={{ background: "var(--noor)" }} />
+          <span className="mono text-[0.56rem] tracking-[0.14em]" style={{ color: "var(--noor)" }}>TODAY · THE LAUNCH SEMINAR</span>
         </span>
-        <span className="mono text-[0.56rem] tracking-[0.14em] text-[var(--l-20)]">ELAPSED 24:26</span>
+        <span className="mono text-[0.56rem] tracking-[0.14em] text-[var(--l-20)]">19:00 — 21:00</span>
       </div>
       <p className="serif mt-3 text-[1.35rem] leading-[1.2] text-[var(--l-100)]">
-        Halaqah — Arabic Morphology
+        The Light of Understanding
       </p>
       <p className="mt-2 text-[0.86rem] leading-[1.65] text-[var(--l-40)]">
-        Weekly morphology circle — scales of the verbs, forms V and VI tonight.
+        One evening, three teachers, one room — a live halaqah, a walk through the platform, and questions from the floor.
       </p>
       <div className="mt-4 flex items-center gap-3">
         <span className="flex h-8 w-8 items-center justify-center rounded-full text-[0.6rem] font-medium text-[var(--s-abyss)]" style={{ background: "linear-gradient(140deg, rgba(183,169,216,0.9), rgba(183,169,216,0.6))" }}>MK</span>

@@ -124,7 +124,7 @@ export default function LearnScreen() {
                  al-Mulk's own curriculum, measured by the account's record */
               const isMulk = c.id === "mulk";
               const mulkDone = isMulk ? MULK_LESSONS.filter((l) => lessonDone[l.id]).length : 0;
-              const pct = isMulk ? Math.round((mulkDone / MULK_LESSONS.length) * 100) : 0;
+              const pct = isMulk && MULK_LESSONS.length ? Math.round((mulkDone / MULK_LESSONS.length) * 100) : 0;
               const next = isMulk ? MULK_LESSONS.find((l) => !lessonDone[l.id]) : null;
               return (
                 <motion.button
@@ -178,8 +178,8 @@ export default function LearnScreen() {
 
         {list.length === 0 ? (
           <EmptyState
-            title="This room is being lit"
-            hint={`No ${cat} courses are open this season — new cohorts arrive monthly.`}
+            title={cat === "All" ? "The catalog opens with the first real course" : `No ${cat} courses are published yet`}
+            hint={"When a real teacher publishes a real course on the platform, it appears here — nothing is seeded to fill the shelf."}
             action={notified[cat] ? "You will be told" : "Notify me"}
             onAction={() => {
               if (notified[cat]) {
@@ -210,7 +210,7 @@ export default function LearnScreen() {
                 <div className="p-5.5">
                   <h3 className="serif text-[1.15rem] leading-snug text-[var(--l-100)]">{c.title}</h3>
                   <div className="mt-4 flex items-center gap-3">
-                    <Avatar initials={PEOPLE[c.teacher].initials} size={32} />
+                    <Avatar initials={PEOPLE[c.teacher]?.initials ?? c.title.slice(0, 2).toUpperCase()} size={32} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[0.8rem] text-[var(--l-80)]">{PEOPLE[c.teacher]?.name}</p>
                       <p className="mono mt-0.5 text-[0.54rem] tracking-[0.14em] text-[var(--l-40)]">{c.lessonsCount} LESSONS · {c.lessonMin} MIN · {c.level.toUpperCase()}</p>

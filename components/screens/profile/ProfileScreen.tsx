@@ -51,7 +51,7 @@ const ACH_ICONS: Record<string, React.ComponentType<{ size?: number; color?: str
 type EarnedCert = { id: string; title: string; issuer: string; note: string };
 
 export default function ProfileScreen() {
-  const { user, go, saved, likes, follows, enrolled, myPosts, toast, streak, activityDays, quizBest, lessonDone, updateUser } = useIBAL();
+  const { user, go, saved, likes, follows, enrolled, myPosts, feedPosts, toast, streak, activityDays, quizBest, lessonDone, updateUser } = useIBAL();
   const [tab, setTab] = useState("Achievements");
   const [certOpen, setCertOpen] = useState<EarnedCert | null>(null);
   const [cardSpec, setCardSpec] = useState<ShareSpec | null>(null);
@@ -155,7 +155,8 @@ export default function ProfileScreen() {
   );
 
   /* everything here is counted, not invented */
-  const savedPostIds = Object.keys(saved).filter((id) => POSTS.some((p) => p.id === id));
+  const allPosts = [...myPosts, ...feedPosts, ...POSTS];
+  const savedPostIds = Object.keys(saved).filter((id) => allPosts.some((p) => p.id === id));
   const savedLibIds = Object.keys(saved).filter((id) => LIBRARY.some((l) => l.id === id));
   const savedSurahIds = Object.keys(saved).filter((id) => id.startsWith("surah-"));
   const savedCount = savedPostIds.length + savedLibIds.length + savedSurahIds.length;
@@ -193,7 +194,7 @@ export default function ProfileScreen() {
   const minutesToday = activityDays[dayKeyOf(new Date())] ?? 0;
   const todayPct = Math.min(100, Math.round((minutesToday / (user?.goalMinutes ?? 30)) * 100));
   const mulkDoneCount = MULK_LESSONS.filter((l) => lessonDone[l.id]).length;
-  const mySavedPosts = POSTS.filter((p) => savedPostIds.includes(p.id));
+  const mySavedPosts = allPosts.filter((p) => savedPostIds.includes(p.id));
 
   /* the journey of light — one honest arithmetic over the record */
   const nur = nurFrom({
@@ -321,8 +322,8 @@ export default function ProfileScreen() {
             </div>
             <div className="hidden h-12 md:block"><div className="h-full w-px bg-[var(--l-10)]" /></div>
             <div className="text-left">
-              <p className="mono text-[0.58rem] tracking-[0.16em] text-[var(--l-40)]">AL-MULK · LESSONS KEPT</p>
-              <p className="serif italic mt-1 text-[1.3rem] text-[var(--noor-deep)]">{mulkDoneCount} / {MULK_LESSONS.length}</p>
+              <p className="mono text-[0.58rem] tracking-[0.16em] text-[var(--l-40)]">LESSONS KEPT · THE RECORD</p>
+              <p className="serif italic mt-1 text-[1.3rem] text-[var(--noor-deep)]">{lessonsDone}{MULK_LESSONS.length > 0 ? ` / ${MULK_LESSONS.length}` : ""}</p>
             </div>
           </div>
 

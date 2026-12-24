@@ -40,13 +40,16 @@ export default function StudentHome() {
   const greeting = greetingFor(hours);
   const firstName = user?.name && user.name !== "Guest" ? user.name.split(" ")[0] : "friend";
   /* the account's real enrollment decides what "continue" means —
-     a fresh account is enrolled in nothing, and the card says so */
+     a fresh account is enrolled in nothing, and no course exists
+     until a real teacher publishes one */
   const enrolledCourse = COURSES.find((c) => enrolled[c.id]) ?? null;
-  const course = enrolledCourse ?? COURSES[0];
-  const courseLessons = course.id === "mulk" ? MULK_LESSONS : MULK_LESSONS.map((l, i) => ({ ...l, id: `${course.id}-l${l.n}` }));
+  const course = enrolledCourse;
+  const courseLessons: { id: string; n: number; title: string; min: number }[] = course
+    ? (course.id === "mulk" ? MULK_LESSONS : MULK_LESSONS.map((l, i) => ({ ...l, id: `${course.id}-l${l.n}` })))
+    : [];
   const doneInCourse = courseLessons.filter((l) => lessonDone[l.id]).length;
   const lesson = courseLessons.find((l) => !lessonDone[l.id]) ?? courseLessons[0];
-  const coursePct = enrolledCourse ? Math.round((doneInCourse / courseLessons.length) * 100) : 0;
+  const coursePct = enrolledCourse && courseLessons.length ? Math.round((doneInCourse / courseLessons.length) * 100) : 0;
   /* the honest numbers — the streak the hand earned, the minutes truly given today */
   const streakDays = streak.current;
   const todayKey = now.toISOString().slice(0, 10);
@@ -150,7 +153,7 @@ export default function StudentHome() {
     </div>
   );
 
-  const continueCard = (
+  const continueCard = course ? (
     <section>
       <SectionTitle kicker="LEFT MID-VERSE" title="Continue learning" action="My courses" onAction={() => go("learn")} />
       <motion.button
@@ -160,10 +163,10 @@ export default function StudentHome() {
         className="glass grain group relative block w-full overflow-hidden rounded-[var(--r-lg)] p-6 text-left md:p-7"
       >
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <Chip tone="noor">{course.category.toUpperCase()} · LESSON {lesson.n}</Chip>
+          <Chip tone="noor">{course.category.toUpperCase()}{lesson ? ` · LESSON ${lesson.n}` : ""}</Chip>
           <span className="mono text-[0.6rem] tracking-[0.16em] text-[var(--l-20)]">{enrolledCourse ? `${coursePct}% · ` : ""}{lesson.min} MIN</span>
         </div>
-        <h3 className="serif mt-4 max-w-[26em] text-[1.55rem] leading-[1.2] text-[var(--l-100)]">{lesson.title}</h3>
+        <h3 className="serif mt-4 max-w-[26em] text-[1.55rem] leading-[1.2] text-[var(--l-100)]">{lesson?.title ?? course.title}</h3>
         <p className="mono mt-1.5 text-[0.62rem] tracking-[0.16em] text-[var(--l-40)]">{course.title.toUpperCase()}</p>
         {enrolledCourse && <div className="mt-5"><LightBar value={coursePct} /></div>}
         <div className="mt-5 flex items-center justify-between">
@@ -179,6 +182,15 @@ export default function StudentHome() {
           </span>
         </div>
       </motion.button>
+    </section>
+  ) : (
+    <section>
+      <SectionTitle kicker="THE SHELF WAITS" title="Continue learning" />
+      <div className="glass glass--veil grain rounded-[var(--r-lg)] p-6">
+        <p className="text-[0.92rem] leading-[1.8] text-[var(--l-60)]">
+          No course is published yet. When the platform's first real teacher opens a course, the path continues from here — your record, your place, your pace.
+        </p>
+      </div>
     </section>
   );
 
@@ -207,8 +219,8 @@ export default function StudentHome() {
 
   /* the hint is computed from the account's own record — Noor never
      invents a memory of something that did not happen */
-  const noorHintText = enrolledCourse && doneInCourse > 0
-    ? `You completed ${doneInCourse} ${doneInCourse === 1 ? "lesson" : "lessons"} of ${course.title} so far — the next one, “${lesson.title}”, opens when you are. Shall we close it?`
+  const noorHintText = enrolledCourse && lesson && doneInCourse > 0
+    ? `You completed ${doneInCourse} ${doneInCourse === 1 ? "lesson" : "lessons"} of ${enrolledCourse.title} so far — the next one, “${lesson.title}”, opens when you are. Shall we close it?`
     : "Noor keeps your notes, cites its sources and answers with the ledger you build here. The first question is yours to ask.";
   const noorHintCard = (
     <section>
@@ -266,7 +278,7 @@ export default function StudentHome() {
     </section>
   );
 
-  const voicesCard = (
+  const voicesCard = highlight ? (
     <section>
       <SectionTitle kicker="FROM THE CIRCLE" title="Voices today" action="Open Circle" onAction={() => go("social")} />
       <motion.button
@@ -276,14 +288,23 @@ export default function StudentHome() {
         className="glass glass--veil grain w-full rounded-[var(--r-lg)] p-6 text-left"
       >
         <div className="flex items-center gap-3.5">
-          <Avatar initials={PEOPLE[highlight.author].initials} size={40} tone="noor" />
+          <Avatar initials={PEOPLE[highlight.author]?.initials ?? highlight.author.slice(0, 2).toUpperCase()} size={40} tone="noor" />
           <div>
-            <p className="text-[0.9rem] font-medium text-[var(--l-100)]">{PEOPLE[highlight.author].name}</p>
+            <p className="text-[0.9rem] font-medium text-[var(--l-100)]">{PEOPLE[highlight.author]?.name ?? highlight.author}</p>
             <p className="mono mt-0.5 text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">{highlight.day.toUpperCase()} · #{highlight.tag?.toUpperCase()}</p>
           </div>
         </div>
         <p className="mt-4 line-clamp-3 max-w-[62ch] text-[0.9rem] leading-[1.75] text-[var(--l-60)]">{highlight.body}</p>
       </motion.button>
+    </section>
+  ) : (
+    <section>
+      <SectionTitle kicker="FROM THE CIRCLE" title="Voices today" action="Open Circle" onAction={() => go("social")} />
+      <div className="glass glass--veil grain rounded-[var(--r-lg)] p-6">
+        <p className="text-[0.92rem] leading-[1.8] text-[var(--l-60)]">
+          The Circle is quiet — no voice has written yet. The first word belongs to a real hand; none is invented in its place.
+        </p>
+      </div>
     </section>
   );
 

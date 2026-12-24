@@ -7,7 +7,7 @@ import { DUR, EASE } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { Avatar } from "@/components/ui/controls";
 import { BackButton, EmptyState, StatNum, Tabs } from "@/components/app/kit";
-import { COURSES, LIVE, PEOPLE, POSTS } from "@/lib/data";
+import { COURSES, LIVE, PEOPLE, POSTS, type Person } from "@/lib/data";
 import PostCard from "./PostCard";
 
 /* ============================================================
@@ -16,9 +16,14 @@ import PostCard from "./PostCard";
    ============================================================ */
 
 export default function CreatorProfile({ id }: { id: string }) {
-  const { go, follows, toggleFollow, setNoorOpen, toast } = useIBAL();
+  const { go, follows, toggleFollow, setNoorOpen, toast, people, feedPosts } = useIBAL();
   const [tab, setTab] = useState("Posts");
-  const person = PEOPLE[id];
+  /* a profile exists for the people the platform actually knows —
+     the server's roster — not for an invented faculty */
+  const serverPerson = people[id]
+    ? { id, name: people[id].name, ar: "", initials: people[id].initials, title: "A hand on the platform", verified: false } as Person
+    : undefined;
+  const person = PEOPLE[id] ?? serverPerson;
 
   /* an unknown profile is a wall, not a wrong person */
   if (!person) {
@@ -39,6 +44,8 @@ export default function CreatorProfile({ id }: { id: string }) {
   const isFollowing = !!follows[person.id];
   const courses = COURSES.filter((c) => c.teacher === person.id);
   const posts = POSTS.filter((p) => p.author === person.id);
+  const serverPosts = feedPosts.filter((p) => (p as typeof POSTS[number] & { authorId?: string }).authorId === id);
+  const allMyPosts = [...posts, ...serverPosts];
   const live = LIVE.filter((l) => l.teacher === person.id);
   const lessonsTotal = courses.reduce((sum, c) => sum + c.lessonsCount, 0);
 
@@ -100,7 +107,7 @@ export default function CreatorProfile({ id }: { id: string }) {
 
       {tab === "Posts" && (
         <div className="flex flex-col gap-5">
-          {posts.length > 0 ? posts.map((p) => <PostCard key={p.id} post={p} />) : (
+          {allMyPosts.length > 0 ? allMyPosts.map((p) => <PostCard key={p.id} post={p} />) : (
             <EmptyState
               icon={ScrollText}
               title="Quiet here — for now"

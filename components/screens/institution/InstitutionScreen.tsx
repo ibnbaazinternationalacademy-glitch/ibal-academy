@@ -6,9 +6,9 @@ import { Calendar, GraduationCap, HeartHandshake, Share2, ShieldCheck, Sparkles,
 import { DUR, EASE } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { can } from "@/lib/roles";
-import { COURSES, INSTITUTION, PEOPLE, INSTITUTION_BANNER } from "@/lib/data";
+import { COURSES, INSTITUTION, PEOPLE } from "@/lib/data";
 import { Avatar, Chip } from "@/components/ui/controls";
-import { BackButton, Sheet, StatNum, Tabs } from "@/components/app/kit";
+import { BackButton, ErrorState, Sheet, StatNum, Tabs } from "@/components/app/kit";
 import { ShareCardSheet } from "@/components/lumen/ShareCard";
 import { InviteSheet } from "@/components/lumen/Invite";
 import type { ShareSpec } from "@/lib/celebrate";
@@ -33,6 +33,31 @@ export default function InstitutionScreen() {
   const inst = INSTITUTION;
   const pendingApps = applications.filter((a) => a.status === "pending");
 
+  /* no institution is provisioned yet — the honest state. The
+     platform's real answer to "which academy?": none, until one
+     is actually chartered on the server. */
+  if (!inst) {
+    return (
+      <div className="flex flex-col gap-9 pt-1">
+        <div className="flex items-center justify-between">
+          <BackButton />
+        </div>
+        <ErrorState
+          title="No institution is hosted yet"
+          hint="When a real academy is chartered on IBAL, its halls, courses and cohorts appear here. Applications a founder files are carried to the platform's review."
+        />
+        {isOwner && pendingApps.length > 0 && (
+          <section className="glass grain rounded-[var(--r-lg)] p-6">
+            <span className="kicker !text-[0.6rem]">THE DESK OF DECISIONS</span>
+            <p className="mono mt-2 text-[0.62rem] tracking-[0.16em] text-[var(--l-40)]">
+              {pendingApps.length} APPLICATION{pendingApps.length > 1 ? "S" : ""} AWAITING REVIEW — CARRIED FROM REAL HANDS
+            </p>
+          </section>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-9 pt-1">
       <div className="flex items-center justify-between">
@@ -40,13 +65,8 @@ export default function InstitutionScreen() {
         <Chip tone="noor">VERIFIED INSTITUTION</Chip>
       </div>
 
-      {/* cover — a real photograph of the tradition the house teaches
-          (CC0, Met Open Access — see docs/SEED_MEDIA.md) */}
       <motion.section initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: DUR.rise, ease: EASE.rise }} className="glass glass--prism grain relative overflow-hidden rounded-[var(--r-xl)] p-7 md:p-9">
-        <div aria-hidden className="absolute inset-x-0 top-0 h-44 overflow-hidden">
-          <img src={INSTITUTION_BANNER} alt="" className="h-full w-full object-cover" />
-          <div className="absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(0,0,0,0.35), transparent 70%), radial-gradient(70% 100% at 50% 0%, rgba(170,195,216,0.10), transparent 75%)" }} />
-        </div>
+        <div aria-hidden className="absolute inset-x-0 top-0 h-44 overflow-hidden" style={{ background: "radial-gradient(70% 100% at 50% 0%, rgba(170,195,216,0.18), transparent 75%)" }} />
         <div className="relative">
           <div className="flex items-start justify-between gap-6">
             <div className="min-w-0">

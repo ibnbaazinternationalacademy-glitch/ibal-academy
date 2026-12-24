@@ -212,7 +212,7 @@ export function StageScene({
           background: `radial-gradient(58% 66% at ${v.ax}% ${v.ay}%, rgba(239,230,209,${v.glow}), transparent 66%), radial-gradient(46% 56% at ${v.bx}% 84%, rgba(183,169,216,0.10), transparent 70%), linear-gradient(180deg, var(--s-3), var(--s-void))`,
         }}
       />
-      <div className="grain absolute inset-0" />
+      <div aria-hidden className="grain pointer-events-none absolute inset-0" />
       {/* the rooms of light — arches, held flame, orbit */}
       <div
         className={`absolute left-[16%] top-[20%] h-[44%] w-[22%] rounded-t-full border border-[rgba(255,255,255,0.08)] ${reduce ? "" : playing ? "anim-drift" : ""}`}

@@ -124,7 +124,7 @@ export default function SeminarScreen() {
           <div className="mt-1 flex w-full flex-col gap-3 sm:flex-row sm:items-center">
             <button
               onClick={() => {
-                if (live) { go("live/room"); return; }
+                if (live) { go("live/room/seminar"); return; }
                 setJoined(true);
                 toggleSave("seminar-seat", "Seminar seat held");
                 toast(joined ? "Your seat is already held — we will ring your bell" : "Seat held — your bell rings when the hall opens", "noor");

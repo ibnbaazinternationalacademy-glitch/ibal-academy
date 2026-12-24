@@ -114,6 +114,16 @@ export default function ReelsScreen() {
             className="h-full snap-y snap-mandatory overflow-y-auto max-lg:h-[100dvh] lg:rounded-[var(--r-lg)]"
             style={{ scrollbarWidth: "none" }}
           >
+          {REELS.length === 0 && (
+            <div className="flex h-full flex-col items-center justify-center gap-4 px-8 text-center">
+              <span className="kicker">THE STAGE IS STILL DARK</span>
+              <h2 className="serif text-[1.35rem] text-[var(--l-100)]">No teaching moments captured yet</h2>
+              <p className="max-w-[40ch] text-[0.88rem] leading-[1.8] text-[var(--l-60)]">
+                A short is born when a real teaching moment is captured on the platform. Nothing plays here until a real hand records one.
+              </p>
+              <button onClick={() => history.back()} className="mono min-h-[44px] rounded-full px-5 text-[0.6rem] tracking-[0.16em] text-[var(--l-60)]">BACK</button>
+            </div>
+          )}
           {REELS.map((r, i) => {
             const live = i === active;
             return (

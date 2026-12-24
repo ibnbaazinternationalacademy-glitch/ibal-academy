@@ -1,14 +1,26 @@
-import type { Conversation, Msg, PollOption } from "@/lib/data-core";
+import type { Conversation } from "@/lib/data-core";
 
 /* ============================================================
-   THE HONESTY LAW OF CONVERSATIONS (zero-trust contract):
+   THE HONESTY LAW OF CONVERSATIONS (production contract):
    - No fabricated DMs. A direct conversation is created when a
      real person actually writes to another — never seeded.
-   - Class channels may carry the seed faculty's real content:
-     announcements a teacher genuinely "posts" as platform
-     content. No replies from students who do not exist, no
-     votes cast by nobody, no reactions from thin air.
-   - Polls and quizzes open at zero votes; the room fills them.
+   - No class channels, no group rooms, no polls, no quizzes
+     until real hands create them.
+   - The messaging surface renders the server's own rooms
+     (store.serverConvs) and shows an honest empty state when
+     no conversation exists.
+   ============================================================ */
+
+export const CONVERSATIONS: Conversation[] = [];
+
+/* ============================================================
+   THE LABORATORY BENCH — isolated demo, never production.
+   This one conversation exists only inside the gated /design
+   laboratory (private, fail-closed behind middleware, noindex),
+   where it showcases every message kind the chat system can
+   render. It is never rendered by any production route, and it
+   is labeled as a bench. Production reads only CONVERSATIONS
+   (empty) and the server's own rooms.
    ============================================================ */
 
 export const LAB_CONVO: Conversation = {
@@ -32,29 +44,3 @@ export const LAB_CONVO: Conversation = {
     { id: "lb7", who: "lt", kind: "voice", dur: 14, text: "Bench note: the waveform seeks, the speed bends time, the highlight stays.", summary: "Voice notes answer at any speed, seek to any breath, and keep highlights where Noor can find them.", at: "10:12" },
   ],
 };
-
-/* class channels — the seed faculty's own rooms. They open with
-   the teacher's real content and sit quiet until real hands
-   arrive. Unread badges: none. Nothing pretends to have been
-   said by anyone. */
-export const CONVERSATIONS: Conversation[] = [
-  {
-    id: "c-cl", kind: "classroom", title: "Arabic Morphology — The Classroom", members: 0,
-    preview: "The teacher's desk and the cohort's room", at: "open",
-    messages: [
-      { id: "cl1", who: "mk", kind: "text", text: "Ahlan — this room is yours and mine. Weekly halaqahs open here; bring the drill sheet and one question of your own. I answer after class, every week.", at: "open", pinned: true },
-    ],
-  },
-  {
-    id: "c-g1", kind: "group", title: "Morphology Circle", ar: "حلقة الصرف", members: 0,
-    preview: "A study circle for the scales of the verb", at: "open",
-    messages: [
-      { id: "g0", who: "mk", kind: "text", text: "This circle gathers everyone studying ṣarf. Share your examples, ask what you cannot name yet, and answer generously — the scales reward patience.", at: "open", pinned: true },
-      { id: "g1", who: "mk", kind: "poll", text: "", at: "open", poll: { q: "When should the weekly revision halaqah gather?", options: [
-        { id: "fajr", label: "After fajr", votes: 0 },
-        { id: "asr", label: "After ʿasr", votes: 0 },
-        { id: "maghrib", label: "After maghrib", votes: 0 },
-      ] } },
-    ],
-  },
-];

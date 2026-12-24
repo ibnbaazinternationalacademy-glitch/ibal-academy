@@ -116,7 +116,7 @@ export default function StaffHome() {
           {greeting}, {firstName}.
         </h1>
         <p className="mono mt-3 text-[0.62rem] tracking-[0.18em] text-[var(--l-40)]">
-          {INSTITUTION.name.toUpperCase()} · {remaining} APPLICATIONS · {CONTENT_REQUESTS.length} REQUESTS · TODAY'S DUTY: ADMISSIONS
+          {(INSTITUTION ? INSTITUTION.name.toUpperCase() : "THE HALLS OF LEARNING")} · {remaining} APPLICATIONS · {CONTENT_REQUESTS.length} REQUESTS · TODAY'S DUTY: ADMISSIONS
         </p>
       </div>
     </div>

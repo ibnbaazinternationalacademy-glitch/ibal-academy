@@ -42,32 +42,11 @@ type PanelKey = "chat" | "qa" | "notes" | "noor" | "people";
 
 type ChatMsg = { id: string; who: string | null; text: string; t: string; removed?: boolean };
 
-const CHAT_SEED: ChatMsg[] = [
-  { id: "c1", who: "zm", text: "Salaam — is the recording kept for the week?", t: "14:04" },
-  { id: "c2", who: "so", text: "Yes, replay appears within the hour. Chapters too.", t: "14:05" },
-  { id: "c3", who: "ya", text: "The form VI example at 14:02 — could you repeat it?", t: "14:07" },
-  { id: "c4", who: "mk", text: "Repeating now — and Noor has pinned the scale to the class notes.", t: "14:08" },
-  { id: "c5", who: "noor", text: "I have kept the تَفَاعَلَ example at 14:02 in the key points.", t: "14:08" },
-  { id: "c6", who: "lt", text: "Beautiful — the mutual form finally makes sense.", t: "14:11" },
-];
-
-const SEATS_SEED: StageSeat[] = [
-  { id: "ya", n: "Yusuf A.", mic: true },
-  { id: "so", n: "Sara O.", mic: false },
-  { id: "od", n: "Omar D.", mic: false },
-  { id: "lt", n: "Lina T.", mic: true },
-];
-
-const HANDS_SEED: HostHand[] = [
-  { id: "so", n: "Sara Ouahbi", note: "Question on the salam exchange", min: 1 },
-];
-
-const POLL_SEED: HostPoll = {
-  q: "Which register of the water verse lands with you?",
-  options: ["Literal mercy", "The light of revelation", "Both, held together"],
-  votes: [34, 28, 61],
-  open: true,
-};
+/* THE HONESTY LAW OF THIS ROOM: no seeded chat, no seeded stage,
+   no seeded hands, no seeded polls, no invented audience counts.
+   A room holds only what real hands put in it — the bus carries
+   every word, every heartbeat, every vote. An empty room says it
+   is empty. */
 
 const AMBIENT_WORDS: ReactionKey[] = ["amin", "loved", "beneficial", "beautiful"];
 
@@ -81,10 +60,10 @@ export default function LiveClassroom({ id }: { id?: string }) {
      identity, its bus channel and its kept history all follow
      from it — no session is shown another session's gathering. */
   const session = id ? LIVE.find((s) => s.id === id) : undefined;
-  /* the one gathering whose kept history the platform holds is the
-     featured weekly halaqah — every other room stays quiet until
-     its own host opens it. */
-  const featured = session?.id === "lv1";
+  /* every room is quiet until its own host opens it — no room
+     carries a pretend history */
+  const featured = false;
+
   const teacher = session ? PEOPLE[session.teacher] : null;
 
   /* ---- the real transport ----------------------------------------
@@ -189,24 +168,23 @@ export default function LiveClassroom({ id }: { id?: string }) {
 
   /* the host's side of the room — quiet authority, one drawer */
   const [hostOpen, setHostOpen] = useState(false);
-  const [seats, setSeats] = useState<StageSeat[]>(featured ? SEATS_SEED : []);
-  const [hands, setHands] = useState<HostHand[]>(featured ? HANDS_SEED : []);
+  const [seats, setSeats] = useState<StageSeat[]>([]);
+  const [hands, setHands] = useState<HostHand[]>([]);
   const [slowMode, setSlowMode] = useState(false);
-  const [poll, setPoll] = useState<HostPoll>(featured ? POLL_SEED : { q: "", options: [], votes: [0, 0, 0], open: false });
+  const [poll, setPoll] = useState<HostPoll>({ q: "", options: [], votes: [0, 0, 0], open: false });
   /* presence is counted from real heartbeats when the room is open —
-     never a random walk. A closed room shows only the truth: the
-     featured gathering keeps its recorded house; any other room
-     holds whoever is actually inside — one hand, arriving. */
-  const audience = roomOpen ? peers.length + 1 : featured ? 34 : 1;
+     never a random walk. A closed room shows only the truth:
+     it holds whoever is actually inside — one hand, arriving. */
+  const audience = roomOpen ? peers.length + 1 : 1;
 
   const [mic, setMic] = useState(true);
   const [cam, setCam] = useState(false);
   const [share, setShare] = useState(false);
   const [hand, setHand] = useState(false);
-  const [waitCount, setWaitCount] = useState(featured ? 3 : 0);
+  const [waitCount, setWaitCount] = useState(0);
   /* the clock follows the room's real beginning — a closed room that
      keeps a history shows the history's clock; an empty room has none */
-  const [elapsed, setElapsed] = useState(roomState?.startedAt ? Math.round((Date.now() - roomState.startedAt) / 1000) : featured ? 862 : 0);
+  const [elapsed, setElapsed] = useState(roomState?.startedAt ? Math.round((Date.now() - roomState.startedAt) / 1000) : 0);
   const [panel, setPanel] = useState<PanelKey | null>(null);   /* mobile sheet */
   const [deskTab, setDeskTab] = useState<PanelKey>("chat");     /* desktop companion */
   const [deskRight, setDeskRight] = useState(true);
@@ -216,7 +194,7 @@ export default function LiveClassroom({ id }: { id?: string }) {
   const [ending, setEnding] = useState(false);
 
   /* chat */
-  const [chat, setChat] = useState<ChatMsg[]>(featured ? CHAT_SEED : []);
+  const [chat, setChat] = useState<ChatMsg[]>([]);
   const [chatDraft, setChatDraft] = useState("");
   const chatRef = useRef<HTMLDivElement>(null);
 
@@ -519,25 +497,13 @@ export default function LiveClassroom({ id }: { id?: string }) {
         pinned: st.pinned,
       };
     }
-    /* the featured weekly halaqah is the room's kept history —
-       its teacher, its title, its pinned word */
-    if (featured) {
-      const t = PEOPLE["mk"];
-      return {
-        name: t.name,
-        initials: t.initials,
-        title: session?.title ?? "Halaqah — Arabic Morphology",
-        sub: `TEACHING · ${session ? session.when.toUpperCase() : "THE SCALES OF THE VERB"}`,
-        pinned: { who: "Maryam K.", text: "The scale everyone asks about — تَفَاعَلَ — is pinned to your notes at 14:02." } as { who: string; text: string },
-      };
-    }
-    /* this session's own teacher, or the quiet open hall */
+    /* this session's own host, or the quiet open hall */
     const t = teacher ?? null;
     return {
-      name: t?.name ?? "The open hall",
-      initials: t?.initials ?? "IB",
+      name: t?.name ?? session?.hostName ?? "The open hall",
+      initials: t?.initials ?? session?.hostName?.slice(0, 2).toUpperCase() ?? "IB",
       title: session?.title ?? "The open hall",
-      sub: t ? `TEACHING · ${session!.when.toUpperCase()}` : "WAITING FOR ITS HOST",
+      sub: t || session?.hostName ? `TEACHING · ${(session?.when ?? "").toUpperCase()}` : "WAITING FOR ITS HOST",
       pinned: null,
     };
   })();
@@ -546,18 +512,17 @@ export default function LiveClassroom({ id }: { id?: string }) {
 
   const canvas = (
     <div
-      className={`absolute inset-0 overflow-hidden ${deskLeft && !presenting ? "lg:left-[232px]" : "left-0"} ${deskRight && !presenting ? "lg:right-[324px]" : "right-0"}`}
+      className={`pointer-events-none absolute inset-0 overflow-hidden ${deskLeft && !presenting ? "lg:left-[232px]" : "left-0"} ${deskRight && !presenting ? "lg:right-[324px]" : "right-0"}`}
       /* geometry repositions instantly — layout properties are never
          animated on a container this large (the motion law) */
     >
       {/* the generative stage — same light as the laboratory */}
-      <div aria-hidden className="absolute inset-0" style={{ background: "radial-gradient(52% 68% at 50% 26%, rgba(239,230,209,0.10), transparent 72%), radial-gradient(40% 50% at 82% 84%, rgba(183,169,216,0.08), transparent 70%), linear-gradient(180deg, var(--s-3), var(--s-void))" }} />
-      <div aria-hidden className="grain absolute inset-0" />
+      <div aria-hidden className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(52% 68% at 50% 26%, rgba(239,230,209,0.10), transparent 72%), radial-gradient(40% 50% at 82% 84%, rgba(183,169,216,0.08), transparent 70%), linear-gradient(180deg, var(--s-3), var(--s-void))" }} />
+      <div aria-hidden className="grain pointer-events-none absolute inset-0" />
       <div aria-hidden className="absolute left-[12%] top-[16%] h-[52%] w-[24%] rounded-t-full border border-[rgba(255,255,255,0.06)]" />
 
       {/* the teacher, centre stage — the bus's state is the truth:
-          whoever opened the room stands here, and the featured
-          gathering is the room's own kept history */}
+          whoever opened the room stands here */}
       <div className="absolute left-1/2 top-[40%] -translate-x-1/2 -translate-y-1/2 text-center">
         <motion.span animate={{ opacity: [0.85, 1, 0.85] }} transition={{ duration: 3.4, repeat: Infinity, ease: "easeInOut" }} className="block">
           <span className="mx-auto flex h-[88px] w-[88px] items-center justify-center rounded-full text-[1.3rem] font-medium text-[var(--l-80)]"
@@ -575,8 +540,8 @@ export default function LiveClassroom({ id }: { id?: string }) {
       <ReactionLayer pulse={pulse} />
 
       {/* rec — the one permanent lamp, honest to the room's state:
-          red only when the room truly breathes; amber for the kept
-          history of the featured gathering; a quiet lamp otherwise */}
+          red only when the room truly breathes; a quiet lamp when
+          it does not */}
       <span className="absolute left-4 top-4 z-10 flex items-center gap-2.5 rounded-full px-3.5 py-2.5 lg:left-5 lg:top-5" style={{ background: "rgba(0,0,0,0.4)", backdropFilter: "blur(10px)" }}>
         <span
           className="h-1.5 w-1.5 rounded-full"
@@ -588,7 +553,7 @@ export default function LiveClassroom({ id }: { id?: string }) {
           aria-hidden
         />
         <span className="mono text-[0.54rem] tracking-[0.16em]" style={{ color: roomOpen ? "var(--live)" : "var(--l-40)", letterSpacing: "0.16em" }}>
-          {roomOpen ? `LIVE · ${mmss}` : featured ? `KEPT · ${mmss}` : "QUIET ROOM"}
+          {roomOpen ? `LIVE · ${mmss}` : "QUIET ROOM"}
         </span>
       </span>
 

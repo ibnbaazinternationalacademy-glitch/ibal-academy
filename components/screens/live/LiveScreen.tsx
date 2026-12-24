@@ -56,6 +56,11 @@ export default function LiveScreen() {
       <section>
         <SectionTitle kicker="RESERVE YOUR SEAT" title="Upcoming halaqahs" />
         <div className="flex flex-col gap-3.5">
+          {rest.length === 0 && (
+            <p className="glass glass--veil rounded-[var(--r-md)] px-5 py-6 text-[0.88rem] leading-[1.8] text-[var(--l-40)]">
+              No gathering is scheduled yet. When a real host seats a real gathering, its door appears here.
+            </p>
+          )}
           {rest.map((l, i) => (
             <motion.div
               key={l.id}
@@ -70,7 +75,7 @@ export default function LiveScreen() {
               <div className="min-w-[200px] flex-1">
                 <p className="truncate text-[0.94rem] font-medium text-[var(--l-100)]">{l.title}</p>
                 <p className="mono mt-1.5 text-[0.58rem] tracking-[0.14em] text-[var(--l-40)]">
-                  {l.when.toUpperCase()} · {PEOPLE[l.teacher]?.name?.toUpperCase() ?? ""} · {l.room.toUpperCase()}
+                  {l.when.toUpperCase()} · {(PEOPLE[l.teacher]?.name ?? l.hostName ?? "").toUpperCase()} · {l.room.toUpperCase()}
                 </p>
               </div>
               <button
@@ -95,24 +100,12 @@ export default function LiveScreen() {
         </div>
       </section>
 
-      {/* past */}
+      {/* past — a replay exists only when a real room was recorded */}
       <section>
         <SectionTitle kicker="KEPT WITH CARE" title="Recent replays" action="Open library" />
-        <div className="grid gap-4 sm:grid-cols-2">
-          {[
-            { id: "r1", title: "Tafsīr Circle — al-Burūj", meta: "LAST WEEK · 58 MIN · CHAPTERS 6" },
-            { id: "r2", title: "Fiqh of Zakāh — Q&A", meta: "TWO WEEKS AGO · 46 MIN · CHAPTERS 4" },
-          ].map((r) => (
-            <button key={r.id} onClick={() => go("live/replay")} className="glass grain group min-h-[120px] rounded-[var(--r-md)] p-5.5 text-left transition-colors hover:bg-[var(--hover-veil)] active:scale-[0.99]">
-              <div className="flex items-center justify-between">
-                <Chip>REPLAY</Chip>
-                <span className="mono text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">{r.meta}</span>
-              </div>
-              <h3 className="serif mt-4 text-[1.2rem] text-[var(--l-100)]">{r.title}</h3>
-              <p className="mono mt-3 text-[0.58rem] tracking-[0.14em] text-[var(--noor)]">OPEN REPLAY →</p>
-            </button>
-          ))}
-        </div>
+        <p className="glass glass--veil rounded-[var(--r-md)] px-5 py-6 text-[0.88rem] leading-[1.8] text-[var(--l-40)]">
+          No gathering has been recorded yet. When a real room closes, its replay is kept here — the platform does not pretend a history it does not have.
+        </p>
       </section>
       </div>
 

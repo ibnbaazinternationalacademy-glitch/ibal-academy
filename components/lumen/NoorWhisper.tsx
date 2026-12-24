@@ -19,27 +19,27 @@ import { NoorDot } from "@/components/noor/NoorOrb";
 
 const WHISPERS: Record<string, { text: string; seed: string }> = {
   home: {
-    text: "Twelve nights into al-Mulk — one āyah of revision tonight would keep the streak breathing.",
-    seed: "Quiz me on al-Mulk, gently.",
+    text: "Your record is kept here — a quiet minute of revision tonight keeps the rhythm breathing.",
+    seed: "Quiz me on what I have studied.",
   },
   social: {
-    text: "Three voices you follow spoke today. Shall I gather their posts into one quiet summary?",
-    seed: "Summarise what my Circle posted today.",
+    text: "When voices you follow write, their words gather here — shall I summarise what the Circle holds?",
+    seed: "Summarise what the Circle holds.",
   },
   learn: {
-    text: "Lesson 12 rests half-watched. I kept notes at 04:53 — shall we finish the second half?",
-    seed: "Summarise lesson 12 from where I stopped.",
+    text: "When a lesson rests half-watched, your place is kept — shall we continue from where you stopped?",
+    seed: "Continue my lesson from where I stopped.",
   },
   quran: {
-    text: "You sat with āyah 2 of al-Mulk last week. I can bring its tafsīr in one line.",
-    seed: "Explain āyah 2 of al-Mulk with its tafsīr.",
+    text: "The Qurʾān reader keeps your place. When you sit with an āyah, I can bring its tafsīr in one line.",
+    seed: "Explain the āyah I am reading.",
   },
   live: {
-    text: "Tonight's halaqah opens soon. Shall I keep a seat and have your notes ready?",
-    seed: "Prepare me for tonight's halaqah.",
+    text: "When a gathering is seated, I keep your seat and your notes ready.",
+    seed: "Prepare me for the next gathering.",
   },
   library: {
-    text: "The Reader holds three books you saved. One of them is half-read.",
+    text: "The Reader holds what you save — your place in each book is kept.",
     seed: "Where did I stop in my saved books?",
   },
   default: {
@@ -70,7 +70,7 @@ export default function NoorWhisper() {
     const onReview = () => {
       timers.current.forEach(clearTimeout);
       setMoment({
-        text: "Would you like me to help you review? I kept three questions from the lesson you just finished.",
+        text: "Would you like me to help you review? I can ask you questions from the lesson you just finished.",
         seed: "Quiz me on the lesson I just completed — three questions, gently.",
       });
       setVisible(true);

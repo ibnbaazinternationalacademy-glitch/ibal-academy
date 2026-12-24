@@ -38,7 +38,6 @@ export const EMOJI_SETS: { name: string; items: string[] }[] = [
   { name: "SOFT", items: ["🤍", "💚", "💛", "🤎", "✨", "🙂", "😌", "🥲"] },
 ];
 
-const PEOPLE_FOR_MENTION = ["mk", "od", "sa", "zm", "lt", "ah", "kn"];
 
 /* the registry of real people — the store keeps it in sync; the
    resolver reads it so another hand's words carry their own name */
@@ -319,9 +318,13 @@ export function ChatThread({
   /* the laboratory's own room — the bench that holds every kind */
   override?: Conversation;
 }) {
-  const convo = override ?? CONVERSATIONS.find((c) => c.id === convoId) ?? CONVERSATIONS[0];
+  const convo = override ?? CONVERSATIONS.find((c) => c.id === convoId);
   const say = (t: string, tone: "ok" | "noor" = "ok") => onToast?.(t, tone);
   const ctx = useIBALSafe();
+
+  /* no room and no bench — nothing to render. Production threads
+     arrive from the server; the bench arrives from the laboratory. */
+  if (!convo) return null;
 
   const [msgs, setMsgs] = useState<Msg[]>(convo.messages);
   const [myReactions, setMyReactions] = useState<Record<string, ReactionKey>>({});
@@ -726,13 +729,13 @@ export function ChatThread({
       <AnimatePresence>
         {mentionFor && (
           <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }} className="mb-2 flex flex-wrap gap-2">
-            {PEOPLE_FOR_MENTION.map((pid) => (
+            {Object.entries(ctx?.people ?? {}).filter(([, p]) => !!p && p.name).map(([pid, p]) => (
               <button
                 key={pid}
-                onClick={() => { setDraft((d) => `${d}${d && !d.endsWith(" ") ? " " : ""}@${PEOPLE[pid].name.split(" ")[0]} `); setMentionFor(false); }}
+                onClick={() => { setDraft((d) => `${d}${d && !d.endsWith(" ") ? " " : ""}@${p.name.split(" ")[0]} `); setMentionFor(false); }}
                 className="glass glass--veil flex items-center gap-2 rounded-full px-3.5 py-2 text-[0.78rem] text-[var(--l-80)]"
               >
-                <Avatar initials={PEOPLE[pid].initials} size={20} /> @{PEOPLE[pid].name.split(" ")[0]}
+                <Avatar initials={p.initials ?? p.name.slice(0, 2).toUpperCase()} size={20} /> @{p.name.split(" ")[0]}
               </button>
             ))}
           </motion.div>

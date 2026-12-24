@@ -33,10 +33,6 @@ export default function PostCard({ post, onProfile }: { post: Post; onProfile?: 
   const person = isMe
     ? { name: user?.name ?? "You", initials: user?.initials ?? "—", verified: false }
     : PEOPLE[post.author] ?? { name: post.author, initials: post.author.slice(0, 2).toUpperCase(), verified: false };
-  /* a seed voice is the platform's demonstration writing, not a
-     member of the community — it says so, always */
-  const isSeedVoice = !isMe && !(post as Post & { authorId?: string }).authorId;
-
   const isSaved = !!saved[post.id];
   /* the heart tells the truth: filled only when this hand liked it,
      counted only when that real reaction exists */
@@ -77,7 +73,6 @@ export default function PostCard({ post, onProfile }: { post: Post; onProfile?: 
               </p>
               <p className="mono mt-1 text-[0.58rem] tracking-[0.14em] text-[var(--l-40)]">
                 {post.day.toUpperCase()} {post.tag ? `· #${post.tag.toUpperCase()}` : ""}
-                {isSeedVoice ? " · SAMPLE VOICE" : ""}
               </p>
             </div>
           </button>

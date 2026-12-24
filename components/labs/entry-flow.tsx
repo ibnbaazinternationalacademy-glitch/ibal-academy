@@ -70,11 +70,9 @@ const DEFAULT_PREFS: EntryPrefs = {
   sample: true,
 };
 
-const INSTITUTIONS = [
-  { id: "nur", name: "Madrasat al-Nūr", note: "ARABIC & ʿAQĪDAH · ONLINE" },
-  { id: "hikmah", name: "Bayt al-Ḥikmah Institute", note: "CLASSICAL TEXTS · ḤADĪTH" },
-  { id: "turath", name: "Dār al-Turāth Academy", note: "FIQH & SĪRAH · SEMESTERS" },
-];
+/* no academy is chartered on the platform yet — the choice is
+   honest: study independently, or apply to bring a real one */
+const INSTITUTIONS: { id: string; name: string; note: string }[] = [];
 
 const SIZES = [
   { id: "tutor", label: "Private tutor", note: "A handful of students" },

@@ -8,7 +8,7 @@ import {
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL, type Application } from "@/lib/store";
 import { isCloudConfigured } from "@/lib/supabase";
-import { FLAG_LABELS, MOD_QUEUE, PLATFORM_HEALTH, PLATFORM_INSTITUTIONS, PLATFORM_METRICS_7D, PLATFORM_USERS, SECURITY_SIGNALS, type ModReport, type PlatformUser } from "@/lib/data";
+import { FLAG_LABELS, MOD_QUEUE, PLATFORM_INSTITUTIONS, PLATFORM_USERS, SECURITY_SIGNALS, type ModReport, type PlatformUser } from "@/lib/data";
 import { can, APPLICATION_REVIEW_CAP } from "@/lib/roles";
 import { Avatar, Chip } from "@/components/ui/controls";
 import { EmptyState, LightBar, SectionTitle, Sheet, StatNum, Tabs } from "@/components/app/kit";

@@ -27,7 +27,7 @@ import { Bookmark, Clock as Clock_, Play, Radio, UsersRound } from "lucide-react
 export default function OwnerHome() {
   const { user, go, setNoorOpen, setSearchOpen, unreadNotifs, toast, audit, pushNotif, applications, reviewApplication, auditLog, announcements } = useIBAL();
   /* a founder's own academy is pending verification until the platform says otherwise */
-  const ownHouse = !!user?.institution && user.institution !== INSTITUTION.name;
+  const ownHouse = !!user?.institution && (!INSTITUTION || user.institution !== INSTITUTION.name);
   /* the desk of decisions — only applications the record actually holds */
   const canReview = can(user?.role, "platform.users");
   const pendingApps = applications.filter((a) => a.status === "pending");
@@ -105,7 +105,7 @@ export default function OwnerHome() {
           </span>
         </div>
         <p className="mono mt-3 text-[0.62rem] tracking-[0.18em] text-[var(--l-40)]">
-          {user?.institution ?? INSTITUTION.name.toUpperCase()} · {INSTITUTION.est.toUpperCase()} · ARABIC & THE CLASSICAL SCIENCES
+          {user?.institution ?? (INSTITUTION ? INSTITUTION.name.toUpperCase() : "THE HOUSE OF LEARNING")} · ARABIC & THE CLASSICAL SCIENCES
         </p>
       </div>
       <button
@@ -123,8 +123,8 @@ export default function OwnerHome() {
         {/* every number here is a record the house itself holds */}
         <StatNum n={String(pendingApps.length)} l="AWAITING REVIEW" />
         <StatNum n={String(applications.length)} l="APPLICATIONS ON RECORD" />
-        <StatNum n={String(INSTITUTION.courses.length)} l="COURSES OF STUDY" />
-        <StatNum n={String(INSTITUTION.events.length)} l="GATHERINGS POSTED" />
+        <StatNum n={"0"} l="COURSES OF STUDY" />
+        <StatNum n={"0"} l="GATHERINGS POSTED" />
       </div>
     </div>
   );
@@ -138,7 +138,7 @@ export default function OwnerHome() {
             { l: "APPLICATIONS AWAITING REVIEW", v: String(pendingApps.length), note: "THEY GATHER HERE AS THEY ARRIVE" },
             { l: "APPLICATIONS ON RECORD", v: String(applications.length), note: "EVERY DECISION IS WRITTEN DOWN" },
             { l: "ANNOUNCEMENTS SENT", v: String(announcements.length), note: "KEPT WHERE THE HOUSE CAN READ THEM" },
-            { l: "COURSES OF STUDY", v: String(INSTITUTION.courses.length), note: "OPEN IN THE HALLS TODAY" },
+            { l: "COURSES OF STUDY", v: "0", note: "NONE PUBLISHED YET — THE HALLS WAIT" },
           ].map((m) => (
             <div key={m.l} className="rounded-[var(--r-md)] px-5 py-4" style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}>
               <p className="mono text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">{m.l}</p>

@@ -36,9 +36,7 @@ export default function LessonScreen({ id }: { id: string }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [captions, setCaptions] = useState(true);
   const sceneRef = useRef<HTMLDivElement>(null);
-  const [notes, setNotes] = useState([
-    { t: "04:53", text: "Two registers at once — literal mercy and revelation. Mercy precedes the rain it…" },
-  ]);
+  const [notes, setNotes] = useState<{ t: string; text: string }[]>([]);
   const [noteDraft, setNoteDraft] = useState("");
   const [flipped, setFlipped] = useState<Record<number, boolean>>({});
 
@@ -88,7 +86,7 @@ export default function LessonScreen({ id }: { id: string }) {
       eyebrow: `LESSON ${lesson.n} OF ${course?.lessonsCount ?? 0} · COMPLETE`,
       title: "The verse is settling in.",
       lines: [
-        "Twelve nights of light now stand behind you. Your notes are kept, and Noor has drafted three revision cards from this lesson.",
+        `Lesson ${lesson.n} stands in your record — the notes you wrote are kept, and Noor can build revision cards from this lesson when you ask.`,
       ],
       actions: [
         { label: "Take the quiz", onClick: () => go("learn/quiz"), primary: true },
@@ -100,12 +98,12 @@ export default function LessonScreen({ id }: { id: string }) {
         id: "lesson",
         eyebrow: "A LESSON COMPLETE",
         title: "The verse is settling in",
-        sub: "Twelve nights of light stand behind you — the Night Sūrah, kept.",
+        sub: `Lesson ${lesson.n} of the course — kept in the record.`,
         stat: String(lesson.n),
         statLabel: `OF ${course?.lessonsCount ?? 0} LESSONS · AL-MULK`,
       },
     });
-    toast(`Lesson ${lesson.n} complete — twelve nights now`, "noor");
+    toast(`Lesson ${lesson.n} complete — the record holds it`, "noor");
     /* the ecosystem's connection moment — Noor offers a review,
        once, politely; the whisper carries the question into the
        workspace if the hand accepts */

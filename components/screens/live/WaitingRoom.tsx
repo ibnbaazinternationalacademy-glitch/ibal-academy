@@ -26,7 +26,11 @@ export default function WaitingRoom({ id }: { id?: string }) {
   /* the route carries its session — the waiting room belongs to
      the gathering you actually chose, never a fixed default */
   const session = (id ? LIVE.find((s) => s.id === id) : undefined) ?? LIVE[0];
-  const teacher = PEOPLE[session.teacher];
+  /* the session's own host display — a real person, or the
+     session's honest host label; never an invented scholar */
+  const teacher = PEOPLE[session?.teacher ?? ""] ?? (session?.hostName
+    ? { initials: session.hostName.slice(0, 2).toUpperCase(), name: session.hostName, title: "Today's hosts", ar: "", id: "host", verified: false }
+    : { initials: "IB", name: "The gathering's host", title: "Host", ar: "", id: "host", verified: false });
   const link = useLinkQuality();
   const [mic, setMic] = useState(true);
   const [cam, setCam] = useState(false);

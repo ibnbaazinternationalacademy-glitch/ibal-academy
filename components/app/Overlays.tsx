@@ -20,7 +20,7 @@ import { COURSES, LIVE, LIBRARY, PEOPLE, POSTS } from "@/lib/data-core";
 
 type Results = {
   courses: typeof COURSES;
-  people: (typeof PEOPLE)[string][];
+  people: { id: string; name: string; initials?: string; title?: string }[];
   posts: typeof POSTS;
   lib: typeof LIBRARY;
   live: typeof LIVE;
@@ -28,7 +28,7 @@ type Results = {
 };
 
 export default function SearchOverlay({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { go, setNoorOpen } = useIBAL();
+  const { go, setNoorOpen, people: peopleStore, myPosts, feedPosts, serverConvs } = useIBAL();
   const [q, setQ] = useState("");
   const [phase, setPhase] = useState<"typing" | "searching">("typing");
   const [recents, setRecents] = useState<string[]>([]);
@@ -61,15 +61,21 @@ export default function SearchOverlay({ open, onClose }: { open: boolean; onClos
 
   const query = q.trim().toLowerCase();
 
+  /* search reads the REAL corpus: the platform's catalog (empty
+     until published) AND the account's own world — the server's
+     roster, the words real hands wrote, the rooms that exist */
   const results: Results | null = useMemo(() => {
     if (!query) return null;
     const courses = COURSES.filter((c) => (c.title + " " + c.category + " " + c.ar).toLowerCase().includes(query)).slice(0, 3);
-    const people = Object.values(PEOPLE).filter((p) => (p.name + " " + p.title).toLowerCase().includes(query)).slice(0, 3);
-    const posts = POSTS.filter((p) => p.body.toLowerCase().includes(query)).slice(0, 2);
+    const people = Object.values(peopleStore).filter((p) => (p.name + " " + (p as { title?: string }).title).toLowerCase().includes(query)).slice(0, 3)
+      .map((p) => ({ id: p.id, name: p.name, initials: p.initials, title: "A hand on the platform" }));
+    const posts = [...myPosts, ...feedPosts, ...POSTS].filter((p) => p.body.toLowerCase().includes(query)).slice(0, 2);
     const lib = LIBRARY.filter((l) => (l.title + " " + l.kind).toLowerCase().includes(query)).slice(0, 3);
     const live = LIVE.filter((l) => (l.title + " " + l.note).toLowerCase().includes(query)).slice(0, 2);
-    return { courses, people, posts, lib, live, total: courses.length + people.length + posts.length + lib.length + live.length };
-  }, [query]);
+    const convs = serverConvs.filter((c) => (c.title + " " + c.preview).toLowerCase().includes(query)).slice(0, 2);
+    const liveAll = [...live, ...convs.map((c) => ({ id: c.id, title: c.title, teacher: "", when: "", status: "later" as const, room: "Messages", note: c.preview }))];
+    return { courses, people, posts, lib, live: liveAll, total: courses.length + people.length + posts.length + lib.length + liveAll.length };
+  }, [query, peopleStore, myPosts, feedPosts, serverConvs]);
 
   return (
     <AnimatePresence>
@@ -172,7 +178,7 @@ export default function SearchOverlay({ open, onClose }: { open: boolean; onClos
                     {results.people.length > 0 && (
                       <G label="PEOPLE">
                         {results.people.map((p) => (
-                          <Res key={p.id} avatar={p.initials} title={p.name} meta={p.title.toUpperCase()} onClick={() => { remember(query); onClose(); go(`social/profile/${p.id}`); }} />
+                          <Res key={p.id} avatar={p.initials ?? p.name.slice(0, 2).toUpperCase()} title={p.name} meta={(p.title ?? "A hand on the platform").toUpperCase()} onClick={() => { remember(query); onClose(); go(`social/profile/${p.id}`); }} />
                         ))}
                       </G>
                     )}
@@ -186,7 +192,7 @@ export default function SearchOverlay({ open, onClose }: { open: boolean; onClos
                     {results.posts.length > 0 && (
                       <G label="POSTS">
                         {results.posts.map((p) => (
-                          <Res key={p.id} avatar={PEOPLE[p.author]?.initials} title={p.body.slice(0, 64) + "…"} meta={`@${(PEOPLE[p.author]?.name ?? "").toUpperCase()}`} onClick={() => { remember(query); onClose(); go("social"); }} />
+                          <Res key={p.id} avatar={PEOPLE[p.author]?.initials ?? "·"} title={p.body.slice(0, 64) + "…"} meta={`@${(PEOPLE[p.author]?.name ?? p.author ?? "a voice").toUpperCase()}`} onClick={() => { remember(query); onClose(); go("social"); }} />
                         ))}
                       </G>
                     )}

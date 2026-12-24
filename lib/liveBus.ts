@@ -1,17 +1,22 @@
 "use client";
 
 /* ============================================================
-   THE LIVE BUS — a real transport for real rooms.
+   THE LIVE BUS — a real transport for real rooms, on two legs.
 
-   Built on BroadcastChannel: two tabs of IBAL are genuinely
-   two hands in one room. Presence heartbeats make the viewer
-   count true; host actions carry authority across the bus;
-   chat, reactions, Q&A, hands and polls move as events.
+   Leg 1 — BroadcastChannel: tabs on the same device are
+   genuinely two hands in one room, with zero infrastructure.
+   Leg 2 — Supabase Realtime Broadcast (verified live on this
+   project): the same events also cross devices, so a room is
+   one room wherever a hand opens it from. Every event is
+   stamped with a unique id; a receiver that sees the same id
+   twice (once per leg) drops the duplicate — no double words,
+   no double presence.
 
-   The server half of this contract is Supabase Realtime
-   (postgres_changes + presence channels) — the message
-   shapes here are its exact subset, so the day the platform
-   connects, the bus swaps its legs and no screen changes.
+   Both legs are real transports, never simulations: presence
+   heartbeats make the viewer count true; host actions carry
+   authority across the bus; chat, reactions, Q&A, hands and
+   polls move as events. If the cloud leg cannot be opened the
+   room degrades honestly to same-device transport only.
    ============================================================ */
 
 export type RoomState = {
@@ -114,6 +119,22 @@ function uid(): string {
   catch { return `b-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`; }
 }
 
+/* the wire form — every event carries a unique id so the same
+   event arriving on both legs is counted once */
+type BusWire = BusEvent & { _eid?: string };
+const seenEids = new Map<string, number>();
+const SEEN_MAX = 4000;
+function seenBefore(eid: string | undefined): boolean {
+  if (!eid) return false;
+  if (seenEids.has(eid)) return true;
+  seenEids.set(eid, Date.now());
+  if (seenEids.size > SEEN_MAX) {
+    const cutoff = Date.now() - 120000;
+    for (const [k, ts] of seenEids) { if (ts < cutoff) seenEids.delete(k); else break; }
+  }
+  return false;
+}
+
 /* join a room. `openState` — pass it only as the host opening a room;
    joiners pass nothing and receive the state from the bus. */
 export function joinLive(
@@ -133,6 +154,7 @@ export function joinLive(
   const pollVotes = new Map<number, Set<string>>();
   let heart: ReturnType<typeof setInterval> | null = null;
   let ended = false;
+  let eidSeq = 0;
 
   const emitPresence = () => {
     const now = Date.now();
@@ -145,9 +167,14 @@ export function joinLive(
   const emitQA = () => h.onQA?.([...qaLog.values()]);
   const emitHands = () => h.onHand?.([...handLog.values()]);
 
-  ch.onmessage = (e: MessageEvent) => {
-    const ev = e.data as BusEvent;
+  /* ---- the two legs ------------------------------------------------
+     Every event is stamped with a unique id and posted to both:
+     the local channel (same-device) and the Supabase Realtime
+     broadcast channel (cross-device). The receiver dedups by id. */
+
+  const dispatch = (ev: BusWire) => {
     if (!ev || typeof ev.t !== "string") return;
+    if (seenBefore(ev._eid)) return;
     switch (ev.t) {
       case "state":
         if (ev.state.room !== room) return;
@@ -219,7 +246,7 @@ export function joinLive(
         }
         return;
       case "ping":
-        if (ev.from !== id) ch.postMessage({ t: "pong", to: ev.from, at: ev.at } satisfies BusEvent);
+        if (ev.from !== id) post({ t: "pong", to: ev.from, at: ev.at } satisfies BusEvent);
         return;
       case "pong":
         if (ev.to === id) h.onRTT?.(Date.now() - ev.at);
@@ -227,26 +254,75 @@ export function joinLive(
     }
   };
 
+  ch.onmessage = (e: MessageEvent) => dispatch(e.data as BusWire);
+
+  /* the cloud leg — real cross-device transport on the project's
+     own realtime broadcast (anon-key public channel, verified
+     live). Best effort: without it the room still works on the
+     same device, honestly. */
+  type CloudLeg = { send: (w: BusWire) => Promise<void>; close: () => void } | null;
+  let cloud: CloudLeg = null;
+  (async () => {
+    try {
+      const { isCloudConfigured, supabase } = await import("@/lib/supabase");
+      if (!isCloudConfigured()) return;
+      const db = await supabase();
+      if (!db) return;
+      const topic = `ibal-live-room:${room}`;
+      const rch = db.channel(topic, { config: { broadcast: { self: false } } });
+      let joined = false;
+      await new Promise<void>((resolve) => {
+        const t = setTimeout(resolve, 4000);
+        rch
+          .on("broadcast", { event: "ev" }, ({ payload }: { payload: BusWire }) => {
+            /* another device's word — the same law as a local one;
+               relayed to this device's own tabs too (same event id,
+               so a tab that also holds the cloud leg counts it once) */
+            dispatch(payload);
+            try { ch.postMessage(payload); } catch { /* channel closed */ }
+          })
+          .subscribe((status: string) => {
+            if (status === "SUBSCRIBED") { joined = true; clearTimeout(t); resolve(); }
+            else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") { clearTimeout(t); resolve(); }
+          });
+      });
+      cloud = {
+        send: async (w) => {
+          if (!joined) return;
+          try { await rch.send({ type: "broadcast", event: "ev", payload: w }); } catch { /* the leg rests; the local leg carries it */ }
+        },
+        close: () => { try { db.removeChannel(rch); } catch { /* already gone */ } },
+      };
+    } catch { /* no cloud leg — same-device transport only */ }
+  })();
+
+  const post = (ev: BusEvent) => {
+    const w: BusWire = { ...ev, _eid: `${id}:${++eidSeq}` };
+    try { ch.postMessage(w); } catch { /* channel closed */ }
+    cloud?.send(w);
+  };
+
   /* presence heartbeat — the honest count of real hands */
   heart = setInterval(() => {
     if (document.hidden) return;
-    ch.postMessage({ t: "presence", id, name: me.name, role: me.isHost ? "host" : "audience", at: Date.now() } satisfies BusEvent);
+    post({ t: "presence", id, name: me.name, role: me.isHost ? "host" : "audience", at: Date.now() } satisfies BusEvent);
     emitPresence();
   }, HEARTBEAT_MS);
-  ch.postMessage({ t: "presence", id, name: me.name, role: me.isHost ? "host" : "audience", at: Date.now() } satisfies BusEvent);
+  post({ t: "presence", id, name: me.name, role: me.isHost ? "host" : "audience", at: Date.now() } satisfies BusEvent);
 
-  /* the host announces the room; a joiner asks by silence and receives */
+  /* the room's state is re-announced on the heartbeat — whoever
+     holds it (the host that opened the room, or a joiner that knew
+     it before a reconnect) shares it, so a hand arriving late
+     receives the open state within seconds, on either leg */
+  const announce = setInterval(() => {
+    if (state && state.status === "open") post({ t: "state", state } satisfies BusEvent);
+  }, HEARTBEAT_MS);
+  (ch as unknown as { stopAnnounce?: () => void }).stopAnnounce = () => clearInterval(announce);
+
   if (openState) {
     state = { ...openState, room, startedAt: Date.now(), status: "open" };
-    ch.postMessage({ t: "state", state } satisfies BusEvent);
+    post({ t: "state", state } satisfies BusEvent);
     h.onState?.(state);
-  } else {
-    /* a joiner has no state yet — the host's next heartbeat state-share
-       arrives via the periodic re-announce below */
-    const announce = setInterval(() => {
-      if (state && state.status === "open") ch.postMessage({ t: "state", state } satisfies BusEvent);
-    }, HEARTBEAT_MS);
-    (ch as unknown as { stopAnnounce?: () => void }).stopAnnounce = () => clearInterval(announce);
   }
 
   const handle: LiveHandle = {
@@ -254,61 +330,62 @@ export function joinLive(
     send: (text) => {
       const msg: BusChat = { id: uid(), room, who: id, name: me.name, text, at: Date.now() };
       chatLog.set(msg.id, msg);
-      ch.postMessage({ t: "chat", msg } satisfies BusEvent);
+      post({ t: "chat", msg } satisfies BusEvent);
     },
-    react: (key) => ch.postMessage({ t: "reaction", r: { id: uid(), room, key } } satisfies BusEvent),
+    react: (key) => post({ t: "reaction", r: { id: uid(), room, key } } satisfies BusEvent),
     ask: (text) => {
       const q: BusQA = { id: uid(), room, name: me.name, text, votes: [id] };
       qaLog.set(q.id, q);
-      ch.postMessage({ t: "qa", q } satisfies BusEvent);
+      post({ t: "qa", q } satisfies BusEvent);
       emitQA();
     },
     voteQA: (qid) => {
       const q = qaLog.get(qid);
       if (q && !q.votes.includes(id)) q.votes.push(id);
-      ch.postMessage({ t: "qa-vote", room, id: qid, voter: id } satisfies BusEvent);
+      post({ t: "qa-vote", room, id: qid, voter: id } satisfies BusEvent);
       emitQA();
     },
     answerQA: (qid, answer) => {
       const q = qaLog.get(qid);
       if (q) { q.answer = answer; q.answeredBy = me.name; }
-      ch.postMessage({ t: "qa-answer", room, id: qid, answer, by: me.name } satisfies BusEvent);
+      post({ t: "qa-answer", room, id: qid, answer, by: me.name } satisfies BusEvent);
       emitQA();
     },
     raiseHand: (note) => {
       const hand: BusHand = { id: uid(), room, name: me.name, note, state: "raised" };
       handLog.set(hand.id, hand);
-      ch.postMessage({ t: "hand", h: hand } satisfies BusEvent);
+      post({ t: "hand", h: hand } satisfies BusEvent);
       emitHands();
     },
     setHandState: (hid, hstate) => {
       const hand = handLog.get(hid);
       if (hand) hand.state = hstate;
-      ch.postMessage({ t: "hand-state", room, id: hid, state: hstate } satisfies BusEvent);
+      post({ t: "hand-state", room, id: hid, state: hstate } satisfies BusEvent);
       emitHands();
     },
-    votePoll: (idx) => ch.postMessage({ t: "poll-vote", room, idx, voter: id } satisfies BusEvent),
+    votePoll: (idx) => post({ t: "poll-vote", room, idx, voter: id } satisfies BusEvent),
     deleteChat: (cid) => {
       chatLog.delete(cid);
-      ch.postMessage({ t: "chat-delete", room, id: cid } satisfies BusEvent);
+      post({ t: "chat-delete", room, id: cid } satisfies BusEvent);
     },
     patchState: (patch) => {
       if (!state) return;
       state = { ...state, ...patch };
-      ch.postMessage({ t: "state", state } satisfies BusEvent);
+      post({ t: "state", state } satisfies BusEvent);
       h.onState?.(state);
     },
     end: () => {
       if (!state) return;
       state = { ...state, status: "ended", endedAt: Date.now() };
-      ch.postMessage({ t: "state", state } satisfies BusEvent);
+      post({ t: "state", state } satisfies BusEvent);
       h.onState?.(state);
     },
-    ping: () => ch.postMessage({ t: "ping", from: id, at: Date.now() } satisfies BusEvent),
+    ping: () => post({ t: "ping", from: id, at: Date.now() } satisfies BusEvent),
     leave: () => {
       if (heart) clearInterval(heart);
       (ch as unknown as { stopAnnounce?: () => void }).stopAnnounce?.();
-      ch.postMessage({ t: "presence-bye", id } satisfies BusEvent);
+      post({ t: "presence-bye", id } satisfies BusEvent);
+      cloud?.close();
       ch.close();
     },
   };

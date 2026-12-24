@@ -68,7 +68,14 @@ export default function ImmersiveShorts({ embedded = false }: { embedded?: boole
   const longTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const reel = REELS[idx];
-  const author = PEOPLE[reel.author];
+  const author = PEOPLE[reel?.author ?? ""] ?? {
+    name: reel?.author ?? "A voice",
+    initials: (reel?.author ?? "—").slice(0, 2).toUpperCase(),
+    verified: false,
+    title: "A teaching voice",
+    ar: "",
+    id: reel?.author ?? "anon",
+  };
 
   /* the playhead breathes; a spent short hands you onward */
   useEffect(() => {
@@ -207,6 +214,9 @@ export default function ImmersiveShorts({ embedded = false }: { embedded?: boole
   /* the word palette positions itself where the finger held */
   const closePalette = () => { setPaletteAt(null); setPlaying(true); poke(); };
 
+  /* an empty stage renders nothing — no fabricated short fills it */
+  if (!reel) return null;
+
   return (
     <DeviceFrame
       label="IMMERSIVE SHORTS · PORTRAIT"
@@ -304,9 +314,9 @@ export default function ImmersiveShorts({ embedded = false }: { embedded?: boole
             style={{ bottom: expanded ? "128px" : "118px" }}
           >
             <ActionButton
-              label={`React — ${mine[reel.id] ? REACTIONS.find((r) => r.key === mine[reel.id])?.label : "Loved"}`}
-              onClick={() => { const cur = mine[reel.id]; const k = (cur ?? "loved") as ReactionKey; setMine((m) => ({ ...m, [reel.id]: cur ? null : k })); if (!cur) setBurst((b) => b + 1); poke(); }}
-              active={!!mine[reel.id]}
+              label={`React — ${reel && mine[reel.id] ? REACTIONS.find((r) => r.key === mine[reel.id])?.label : "Loved"}`}
+              onClick={() => { if (!reel) return; const cur = mine[reel.id]; const k = (cur ?? "loved") as ReactionKey; setMine((m) => ({ ...m, [reel.id]: cur ? null : k })); if (!cur) setBurst((b) => b + 1); poke(); }}
+              active={!!(reel && mine[reel.id])}
             >
               <svg width="17" height="17" viewBox="0 0 24 24" fill={mine[reel.id] ? "var(--noor)" : "none"} stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" /></svg>
             </ActionButton>

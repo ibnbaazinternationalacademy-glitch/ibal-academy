@@ -62,7 +62,7 @@ function TeacherView() {
   const [composeOpen, setComposeOpen] = useState(false);
   const [newTitle, setNewTitle] = useState("");
 
-  const AUDIENCES = ["ALL COURSES", "MORPHOLOGY — COHORT 7", "WEEKEND FOUNDATIONS"];
+  const AUDIENCES = ["ALL COURSES"];
 
   /* an announcement — written once, kept with the account */
   const send = () => {
@@ -146,6 +146,11 @@ function TeacherView() {
       <section>
         <SectionTitle kicker="WORK GIVEN & RETURNED" title="Assignments" />
         <div className="flex flex-col gap-3.5">
+          {STUDENT_TASKS.length === 0 && (
+            <p className="glass glass--veil rounded-[var(--r-md)] px-5 py-6 text-[0.88rem] leading-[1.8] text-[var(--l-40)]">
+              No assignment has been given yet. When a real teacher sets real work, it appears here — counted only as real hands hand it in.
+            </p>
+          )}
           {STUDENT_TASKS.map((a) => (
             <div key={a.id} className="glass glass--veil rounded-[var(--r-md)] p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -271,7 +276,7 @@ function StudentView() {
     st3: MULK_LESSONS.some((l) => lessonDone[l.id]),
   };
   const mulkDone = MULK_LESSONS.filter((l) => lessonDone[l.id]).length;
-  const mulkPct = Math.round((mulkDone / MULK_LESSONS.length) * 100);
+  const mulkPct = MULK_LESSONS.length ? Math.round((mulkDone / MULK_LESSONS.length) * 100) : 0;
 
   /* the marks you actually earned — kept, best score per quiz */
   const earned = Object.entries(quizBest ?? {}).map(([id, score]) => {

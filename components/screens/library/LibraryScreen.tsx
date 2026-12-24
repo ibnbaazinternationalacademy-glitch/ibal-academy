@@ -50,7 +50,7 @@ export default function LibraryScreen() {
         </div>
 
         {items.length === 0 ? (
-          <EmptyState title="This shelf waits" hint="Nothing of this kind yet — the shelves grow each month." />
+          <EmptyState title="The shelf waits for its first book" hint="The library holds what real teachers and real hands place on it — nothing is seeded to fill the silence." />
         ) : (
           <div className="mt-7 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
             {items.map((l, i) => {

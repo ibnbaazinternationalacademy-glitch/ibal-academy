@@ -9,7 +9,7 @@ import { usePullToRefresh } from "@/components/app/gestures";
 import { pickFiles, compressImage, putMedia } from "@/lib/media";
 import { Avatar, Chip } from "@/components/ui/controls";
 import { EmptyState, Sheet } from "@/components/app/kit";
-import { LIVE, PEOPLE, POSTS, TAGS, type Post } from "@/lib/data";
+import { LIVE, PEOPLE, type Post } from "@/lib/data";
 import PostCard from "./PostCard";
 
 /* ============================================================
@@ -22,7 +22,7 @@ import PostCard from "./PostCard";
 const TAB_ITEMS = ["For you", "Following", "Discover"];
 
 export default function SocialScreen() {
-  const { go, user, follows, toggleFollow, addPost, myPosts, feedPosts, toast, refreshCloud } = useIBAL();
+  const { go, user, follows, toggleFollow, addPost, myPosts, feedPosts, people, toast, refreshCloud } = useIBAL();
   const { indicator: pullHint } = usePullToRefresh(async () => {
     await refreshCloud();
     toast("The circle renewed — the words the world has written are here", "noor");
@@ -46,10 +46,10 @@ export default function SocialScreen() {
     return () => window.removeEventListener("ibal:create", onCreate);
   }, []);
 
-  /* the feed: the world's real words first, then yours, then the
-     seed voices the design keeps for demonstration */
+  /* the feed: your words and the world's real words — the
+     circle holds nothing else */
   const authorKey = (p: Post) => (p as Post & { authorId?: string }).authorId ?? p.author;
-  const posts = [...myPosts, ...feedPosts, ...POSTS];
+  const posts = [...myPosts, ...feedPosts];
   const followingPosts = posts.filter((p) => p.author === "me" || follows[authorKey(p)]);
   const feed = tagFilter
     ? posts.filter((p) => (p.tag ?? "").toLowerCase() === tagFilter.toLowerCase())
@@ -57,8 +57,9 @@ export default function SocialScreen() {
   const followingFeed = tagFilter
     ? followingPosts.filter((p) => (p.tag ?? "").toLowerCase() === tagFilter.toLowerCase())
     : followingPosts;
-  const suggestions = Object.values(PEOPLE).filter((p) => p.verified).slice(0, 4);
-  const spotlight = POSTS[1];
+  /* the people the account actually knows — the server's roster */
+  const suggestions = Object.values(people).filter((p) => p.name).slice(0, 4);
+  const spotlight = feedPosts[1];
 
   const openTag = (tag: string) => {
     setTagFilter(tag.replace("#", ""));
@@ -128,35 +129,39 @@ export default function SocialScreen() {
           </motion.div>
         ) : (
           <motion.div key="discover" {...swapAnim} className="flex flex-col gap-10">
-            {/* hashtags */}
+            {/* hashtags — a topic exists only where real writing
+                gathered; none is invented */}
+            {feed.length > 0 && (
             <section>
               <span className="kicker">MOVING THROUGH IBAL</span>
               <div className="mt-4 flex flex-wrap gap-2.5">
                 {/* topics — a chip is a door, not a scoreboard; the
                     writing under each tag is the only count that matters */}
-                {TAGS.map((t) => (
+                {feed.length > 0 && [...new Set(feed.map((p) => p.tag).filter((t): t is string => !!t))].slice(0, 8).map((t) => (
                   <button
                     key={t}
                     onClick={() => openTag(t)}
                     className={`glass glass--veil flex min-h-[44px] items-center gap-2.5 rounded-full px-4.5 text-[0.82rem] transition-all duration-300 hover:bg-[rgba(255,255,255,0.07)] active:scale-[0.98] ${tagFilter === t.replace("#", "") ? "text-[var(--noor)] glow-warm" : "text-[var(--l-80)]"}`}
                   >
-                    <span>{t}</span>
+                    <span>#{t}</span>
                   </button>
                 ))}
               </div>
             </section>
-            {/* people to follow */}
+            )}
+            {/* people the account actually knows — the server's roster */}
+            {suggestions.length > 0 && (
             <section>
               <span className="kicker">VOICES WORTH FOLLOWING</span>
               <div className="mt-4 flex flex-col gap-2.5">
                 {suggestions.map((p) => (
                   <div key={p.id} className="glass glass--veil flex items-center gap-4 rounded-[var(--r-md)] px-5 py-4">
-                    <Avatar initials={p.initials} size={44} tone={p.verified ? "noor" : "default"} />
+                    <Avatar initials={p.initials} size={44} tone="default" />
                     <div className="min-w-0 flex-1">
                       <p className="flex items-center gap-2 text-[0.9rem] font-medium text-[var(--l-100)]">
-                        {p.name} {p.verified && <BadgeCheck size={13} color="var(--noor)" />}
+                        {p.name}
                       </p>
-                      <p className="mono mt-1 truncate text-[0.58rem] tracking-[0.14em] text-[var(--l-20)]">{p.title.toUpperCase()}</p>
+                      <p className="mono mt-1 truncate text-[0.58rem] tracking-[0.14em] text-[var(--l-20)]">A REAL HAND ON THE PLATFORM</p>
                     </div>
                     <button
                       onClick={() => toggleFollow(p.id, p.name)}
@@ -169,7 +174,10 @@ export default function SocialScreen() {
                 ))}
               </div>
             </section>
-            {/* a voice from the circle — presented, not ranked */}
+            )}
+            {/* a voice from the circle — presented, not ranked;
+                only when a real word exists */}
+            {spotlight && (
             <section>
               <div className="flex items-center gap-2.5">
                 <Sparkles size={13} color="var(--noor)" />
@@ -179,6 +187,16 @@ export default function SocialScreen() {
                 <PostCard post={spotlight} onProfile={(id) => go(`social/profile/${id}`)} />
               </div>
             </section>
+            )}
+            {feed.length === 0 && suggestions.length === 0 && (
+              <EmptyState
+                icon={Hash}
+                title="The Circle is quiet"
+                hint="When real hands write, their words gather here — nothing is invented to fill the silence."
+                action="Write the first word"
+                onAction={() => setComposerOpen(true)}
+              />
+            )}
           </motion.div>
         )}
       </AnimatePresence>
@@ -201,12 +219,15 @@ export default function SocialScreen() {
         <section>
           <span className="kicker">VOICES WORTH FOLLOWING</span>
           <div className="mt-3.5 flex flex-col gap-1">
-            {suggestions.slice(0, 3).map((p) => (
+            {suggestions.length === 0 ? (
+          <p className="mono text-[0.56rem] tracking-[0.14em] text-[var(--l-20)]">VOICES ARRIVE AS PEOPLE ARRIVE</p>
+        ) : null}
+        {suggestions.slice(0, 3).map((p) => (
               <div key={p.id} className="flex items-center gap-3 rounded-[var(--r-sm)] px-3 py-2.5 transition-colors hover:bg-[rgba(255,255,255,0.04)]">
-                <Avatar initials={p.initials} size={34} tone={p.verified ? "noor" : "default"} />
+                <Avatar initials={p.initials} size={34} tone="default" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[0.82rem] font-medium text-[var(--l-100)]">{p.name}</p>
-                  <p className="mono mt-0.5 truncate text-[0.52rem] tracking-[0.12em] text-[var(--l-20)]">{p.title.toUpperCase()}</p>
+                  <p className="mono mt-0.5 truncate text-[0.52rem] tracking-[0.12em] text-[var(--l-20)]">A HAND ON THE PLATFORM</p>
                 </div>
                 <button
                   onClick={() => toggleFollow(p.id, p.name)}
@@ -220,16 +241,18 @@ export default function SocialScreen() {
             ))}
           </div>
         </section>
+        {posts.length > 0 && (
         <section>
           <span className="kicker">MOVING THROUGH IBAL</span>
           <div className="mt-3.5 flex flex-wrap gap-2">
-            {TAGS.slice(0, 6).map((t) => (
-              <button key={t} onClick={() => openTag(t)} className="mono rounded-full px-3.5 py-2 text-[0.58rem] tracking-[0.12em] text-[var(--l-40)] transition-colors hover:text-[var(--noor)]" style={{ boxShadow: "inset 0 0 0 1px var(--l-10)" }}>
-                {t}
+            {[...new Set(posts.map((p) => p.tag).filter(Boolean))].slice(0, 6).map((t) => (
+              <button key={t} onClick={() => openTag(`#${t}`)} className="mono rounded-full px-3.5 py-2 text-[0.58rem] tracking-[0.12em] text-[var(--l-40)] transition-colors hover:text-[var(--noor)]" style={{ boxShadow: "inset 0 0 0 1px var(--l-10)" }}>
+                #{t}
               </button>
             ))}
           </div>
         </section>
+        )}
       </aside>
     </div>
 

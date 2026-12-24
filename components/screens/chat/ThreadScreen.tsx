@@ -33,14 +33,39 @@ const REACTION_WORDS: ReactionKey[] = ["loved", "amin", "beneficial", "beautiful
 const WORD_LABEL: Record<ReactionKey, string> = {
   loved: "loved", amin: "Amīn", beneficial: "beneficial", beautiful: "beautiful",
 };
-const PEOPLE_FOR_MENTION = ["mk", "od", "sa", "zm", "lt", "ah", "kn"];
+/* the mention picker offers the people the account actually
+   knows — the server's own roster, never a seeded list */
 
 export default function ThreadScreen({ id }: { id?: string }) {
-  const { back, toast, go, setNoorSeed, setNoorOpen, user, chatExtra, pushChatMsg, chatDrafts, setChatDraft, serverConvs, people, subscribeThread } = useIBAL();
+  const { back, toast, go, serverConvs, people } = useIBAL();
   /* a server room is the room it claims to be — the id the inbox
      carried resolves to the conversation the platform keeps */
   const serverConv = serverConvs.find((c) => c.id === id);
   const convo = serverConv ?? CONVERSATIONS.find((c) => c.id === id) ?? CONVERSATIONS[0];
+
+  if (!convo) {
+    /* no room exists yet — the honest state. A real hand opens the
+       first room by writing to another real hand from the directory. */
+    return (
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-5 px-6 text-center">
+        <span className="kicker">THE QUIET INBOX</span>
+        <h1 className="serif text-[length:var(--t-h2)] text-[var(--l-100)]">No conversation is open</h1>
+        <p className="max-w-[44ch] text-[0.92rem] leading-[1.8] text-[var(--l-60)]">
+          A room opens when you write to a real hand — open the directory, find someone learning beside you, and say salām.
+        </p>
+        <div className="flex items-center gap-3">
+          <button onClick={() => go("messages")} className="mono min-h-[44px] rounded-full px-5 text-[0.6rem] tracking-[0.16em] text-[var(--noor)]" style={{ boxShadow: "inset 0 0 0 1px var(--edge-a)" }}>OPEN THE DIRECTORY</button>
+          <button onClick={() => back()} className="mono min-h-[44px] rounded-full px-5 text-[0.6rem] tracking-[0.16em] text-[var(--l-60)]">BACK</button>
+        </div>
+      </div>
+    );
+  }
+
+  return <ThreadInner key={convo.id} convo={convo} />;
+}
+
+function ThreadInner({ convo }: { convo: Conversation }) {
+  const { back, toast, go, setNoorSeed, setNoorOpen, user, chatExtra, pushChatMsg, chatDrafts, setChatDraft, people, subscribeThread } = useIBAL();
   const say = (t: string, tone: "ok" | "noor" = "ok") => toast(t, tone);
 
   /* ---- the conversation's own state — and what the house remembers ----
@@ -536,13 +561,13 @@ export default function ThreadScreen({ id }: { id?: string }) {
         <AnimatePresence>
           {mentionFor && (
             <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }} className="mx-4 mb-2 flex flex-wrap gap-2 lg:mx-6">
-              {PEOPLE_FOR_MENTION.map((pid) => (
+              {Object.entries(people).filter(([, p]) => !!p && p.name).map(([pid, p]) => (
                 <button
                   key={pid}
-                  onClick={() => { setDraft((d) => `${d}${d && !d.endsWith(" ") ? " " : ""}@${PEOPLE[pid].name.split(" ")[0]} `); setMentionFor(false); }}
+                  onClick={() => { setDraft((d) => `${d}${d && !d.endsWith(" ") ? " " : ""}@${p.name.split(" ")[0]} `); setMentionFor(false); }}
                   className="glass glass--veil flex items-center gap-2 rounded-full px-3.5 py-2 text-[0.78rem] text-[var(--l-80)]"
                 >
-                  <Avatar initials={PEOPLE[pid].initials} size={20} /> @{PEOPLE[pid].name.split(" ")[0]}
+                  <Avatar initials={p.initials ?? p.name.slice(0, 2).toUpperCase()} size={20} /> @{p.name.split(" ")[0]}
                 </button>
               ))}
             </motion.div>

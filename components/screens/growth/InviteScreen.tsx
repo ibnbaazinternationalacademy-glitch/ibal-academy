@@ -135,8 +135,8 @@ export default function InviteScreen() {
                 <x.icon size={13} color="var(--noor)" /> {x.label}
               </span>
             ))}
-            <span className="mono ml-auto flex items-center gap-2 text-[0.58rem] tracking-[0.14em] text-[var(--noor-deep)]">
-              <TrendingUp size={13} /> YOUR LETTERS OUTPERFORM EVERY OTHER CHANNEL
+            <span className="mono ml-auto flex items-center gap-2 text-[0.58rem] tracking-[0.14em] text-[var(--l-20)]">
+              <TrendingUp size={13} /> COUNTED WHEN YOU SEND — NEVER INVENTED
             </span>
           </div>
         </div>
@@ -146,6 +146,11 @@ export default function InviteScreen() {
       <section>
         <SectionTitle kicker="MOMENTS THAT CARRY PRIDE" title="Your cards" />
         <div className="grid gap-4 md:grid-cols-3">
+          {r.shareMilestones.length === 0 && (
+            <p className="glass glass--veil rounded-[var(--r-md)] px-5 py-6 text-[0.88rem] leading-[1.8] text-[var(--l-40)]">
+              A card is earned by a real milestone — your first streak, your first certificate, the sūrah you mastered. None is pre-awarded.
+            </p>
+          )}
           {r.shareMilestones.map((m, i) => (
             <motion.div
               key={m.id}

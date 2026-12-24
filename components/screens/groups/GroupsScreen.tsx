@@ -57,6 +57,11 @@ export default function GroupsScreen() {
       <section>
         <SectionTitle kicker="OPEN DOORS" title="Discover circles" />
         <div className="flex flex-col gap-3.5">
+          {rest.length === 0 && (
+            <p className="glass glass--veil rounded-[var(--r-md)] px-5 py-6 text-[0.88rem] leading-[1.8] text-[var(--l-40)]">
+              No circle has been founded yet. When real hands found study circles, their doors gather here — none is invented.
+            </p>
+          )}
           {rest.map((g, i) => (
             <GroupRow
               key={g.id}

@@ -75,14 +75,14 @@ export default function BroadcastDesk({
   }, []);
 
   const nearest = [...events].sort((a, b) => a.startsIn - b.startsIn)[0];
-  const me = host ?? { name: PEOPLE["kr"].name, initials: PEOPLE["kr"].initials };
+  const me = host ?? { name: "The host", initials: "IB" };
 
   const schedule = () => {
     if (!title.trim()) return;
     const ev: HostEvent = {
       id: `he-${Date.now()}`,
       title: title.trim(),
-      host: "kr",
+      host: "me",
       room: "Hall of Practice",
       when,
       startsIn: when === "Tonight · 20:30" ? 38 : when === "Tomorrow · 18:00" ? 1290 : 5140,

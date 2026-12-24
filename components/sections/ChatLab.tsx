@@ -41,7 +41,7 @@ export default function ChatLab() {
     setTimeout(() => setToast((cur) => (cur === t ? null : cur)), 3000);
   };
 
-  const convo = CONVERSATIONS.find((c) => c.id === openId) ?? null;
+  const convo = CONVERSATIONS.find((c) => c.id === openId) ?? LAB_CONVO;
 
   return (
     <section className="relative py-28 md:py-40" id="chat-lab">

@@ -18,7 +18,7 @@ import { NoorDot } from "@/components/noor/NoorOrb";
    ============================================================ */
 
 export default function MessagesTwoPane({ children }: { children?: React.ReactNode }) {
-  const { go, route, toast } = useIBAL();
+  const { go, route, toast, serverConvs } = useIBAL();
   const inThread = route.startsWith("messages/thread");
   const autoOpened = useRef(false);
 
@@ -32,10 +32,13 @@ export default function MessagesTwoPane({ children }: { children?: React.ReactNo
     if (!window.matchMedia("(min-width: 1024px)").matches) return;
     const t = setTimeout(() => {
       autoOpened.current = true;
-      go(`messages/thread/${CONVERSATIONS[0].id}`);
+      /* only a real room lights itself — the server's own row,
+         never a seeded one (there are none) */
+      const first = serverConvs[0] ?? CONVERSATIONS[0];
+      if (first) go(`messages/thread/${first.id}`);
     }, 420);
     return () => clearTimeout(t);
-  }, [inThread, go]);
+  }, [inThread, go, serverConvs]);
 
   const focusSearch = () => {
     const el = document.getElementById("convo-search") as HTMLInputElement | null;
