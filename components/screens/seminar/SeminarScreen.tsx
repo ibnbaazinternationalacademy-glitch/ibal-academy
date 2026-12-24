@@ -50,7 +50,7 @@ export default function SeminarScreen() {
      the broadcast screen arrives */
   const [opening, setOpening] = useState(false);
   const [rigBusy, setRigBusy] = useState(false);
-  const [rig, setRig] = useState<RigState | null>(null);
+  const [, setRig] = useState<RigState | null>(null);
   const hostCapable = can(user?.role, "host.live");
   const [authOpen, setAuthOpen] = useState(false);
   const guest = !user;
@@ -201,7 +201,7 @@ export default function SeminarScreen() {
           {/* the host's way in — the only door that opens the hall */}
           {hostCapable && (
             <div className="flex w-full flex-col gap-3 rounded-[var(--r-md)] p-5" style={{ boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.25)", background: "rgba(239,230,209,0.04)" }}>
-              <p className="mono text-[0.54rem] tracking-[0.16em] text-[var(--noor)]">THE HOST'S DESK · TONIGHT'S BROADCAST</p>
+              <p className="mono text-[0.54rem] tracking-[0.16em] text-[var(--noor)]">THE HOST&apos;S DESK · TONIGHT&apos;S BROADCAST</p>
               <p className="text-[0.86rem] leading-[1.65] text-[var(--l-60)]">
                 Your account can open the hall. The camera and microphone are asked first — the room opens only when they truly grant it; the red lamp is never decorative.
               </p>

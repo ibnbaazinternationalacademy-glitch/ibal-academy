@@ -7,7 +7,7 @@ import { useIBAL } from "@/lib/store";
 import { BackButton, Sheet } from "@/components/app/kit";
 import { Avatar } from "@/components/ui/controls";
 import type { MappedReel } from "@/lib/cloud";
-import { signedUrl } from "@/lib/storage";
+
 import { EASE } from "@/lib/motion";
 import { REACTIONS } from "@/components/lumen/ReactionBar";
 import ReelIdentity from "@/components/lumen/reels/ReelIdentity";
@@ -28,7 +28,7 @@ import ReelRelated from "@/components/lumen/reels/ReelRelated";
 const REEL_SECONDS = 28;
 
 export default function ReelsScreen() {
-  const { reactions, setReaction, saved, toggleSave, toast, back, reels, likeReelServer, uploadReelCloud, user } = useIBAL();
+  const { reactions, setReaction, saved, toggleSave, toast, back, reels, likeReelServer,  } = useIBAL();
   const [active, setActive] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [progress, setProgress] = useState(0);
@@ -62,7 +62,7 @@ export default function ReelsScreen() {
     };
     el.addEventListener("scroll", onScroll, { passive: true });
     return () => el.removeEventListener("scroll", onScroll);
-  }, []);
+  }, [REEL_LIST.length]);
 
   const jumpTo = (id: string) => {
     const i = REEL_LIST.findIndex((r) => r.id === id);
@@ -85,7 +85,7 @@ export default function ReelsScreen() {
       const el = scrollRef.current;
       if (el) el.scrollTo({ top: (active + 1) * el.clientHeight, behavior: "smooth" });
     }
-  }, [progress, active]);
+  }, [progress, active, REEL_LIST.length]);
 
   const share = async () => {
     try {

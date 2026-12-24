@@ -2,12 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import {
-  AlarmClock, ArrowLeftRight, Calculator, Cloud, CloudRain, CloudSun, Clock as Clock_, Droplets, Equal, Flag, MapPin, Moon, Pause, Pin, Play, Plus, RotateCcw, Sun, Sunrise, Sunset, Timer, Trash2, TrendingDown, TrendingUp, Wind, X,
-} from "lucide-react";
+import {AlarmClock, ArrowLeftRight, Calculator, Cloud, CloudRain, CloudSun, Clock as Clock_, Droplets, Flag, MapPin, Moon, Pause, Pin, Play, Plus, RotateCcw, Sun, Sunrise, Timer, Trash2, Wind} from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
-import { sunTimes, fmtClock, weatherKind, fetchWeather, PRAYER_LIST, CITIES } from "@/lib/daylight";
+import { sunTimes, fmtClock, fetchWeather, PRAYER_LIST, CITIES } from "@/lib/daylight";
 import { SectionTitle, EmptyState } from "@/components/app/kit";
 
 /* ============================================================
@@ -428,7 +426,7 @@ function PrayerPanel() {
         </div>
 
         <p className="mono mt-6 text-[0.5rem] leading-[1.8] tracking-[0.14em] text-[var(--l-20)]">
-          COMPUTED LOCALLY FROM THE SUN'S POSITION (MWL ANGLES) · VERIFY WITH YOUR MASJID
+          COMPUTED LOCALLY FROM THE SUN&apos;S POSITION (MWL ANGLES) · VERIFY WITH YOUR MASJID
         </p>
       </div>
 

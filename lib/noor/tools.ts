@@ -16,8 +16,8 @@
      reads of the platform's own ledgers, passed in via NoorContext
    ============================================================ */
 
-import { can, type Capability } from "@/lib/roles";
-import { CITIES, sunTimes, fmtClock, PRAYER_LIST, fetchWeather } from "@/lib/daylight";
+import { can } from "@/lib/roles";
+import { CITIES, sunTimes, fmtClock, PRAYER_LIST } from "@/lib/daylight";
 import type { NoorContext, NoorModeId, NoorReceipt, NoorTool, NoorToolLogEntry } from "./types";
 
 /* ---- the registry ---------------------------------------------- */

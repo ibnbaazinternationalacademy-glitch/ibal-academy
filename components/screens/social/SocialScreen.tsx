@@ -2,12 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { BadgeCheck, Hash, Image as ImageIcon, Plus, Quote, Sparkles, Users, X } from "lucide-react";
+import { Hash, Image as ImageIcon, Plus, Quote, Sparkles, Users, X } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { usePullToRefresh } from "@/components/app/gestures";
 import { pickFiles, compressImage, putMedia } from "@/lib/media";
-import { Avatar, Chip } from "@/components/ui/controls";
+import { Avatar } from "@/components/ui/controls";
 import { EmptyState, Sheet } from "@/components/app/kit";
 import { LIVE, PEOPLE, type Post } from "@/lib/data";
 import PostCard from "./PostCard";
@@ -22,7 +22,7 @@ import PostCard from "./PostCard";
 const TAB_ITEMS = ["For you", "Following", "Discover"];
 
 export default function SocialScreen() {
-  const { go, user, follows, toggleFollow, addPost, myPosts, feedPosts, people, toast, refreshCloud } = useIBAL();
+  const { go, follows, toggleFollow, addPost, myPosts, feedPosts, people, toast, refreshCloud } = useIBAL();
   const { indicator: pullHint } = usePullToRefresh(async () => {
     await refreshCloud();
     toast("The circle renewed — the words the world has written are here", "noor");

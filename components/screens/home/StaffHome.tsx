@@ -2,9 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import {
-  Bell, CalendarDays, ClipboardList, Clock as Clock_, FileUp, GraduationCap, Inbox, Landmark, LifeBuoy, MessagesSquare, Play, Radio, Search, ShieldCheck, Sparkles, Users, UsersRound, Bookmark,
-} from "lucide-react";
+import {Bell, CalendarDays, Clock as Clock_, FileUp, GraduationCap, Inbox, Landmark, LifeBuoy, MessagesSquare, Radio, Search, ShieldCheck, Sparkles, Users, UsersRound, Bookmark} from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { INSTITUTION, greetingFor } from "@/lib/data";
@@ -45,7 +43,7 @@ const SUPPORT_QUEUE = [
 export default function StaffHome() {
   const { user, go, setNoorOpen, setSearchOpen, unreadNotifs, toast, audit } = useIBAL();
   const [loading, setLoading] = useState(true);
-  const [now, setNow] = useState(new Date());
+  const [now] = useState(new Date());
   const [processed, setProcessed] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
@@ -116,7 +114,7 @@ export default function StaffHome() {
           {greeting}, {firstName}.
         </h1>
         <p className="mono mt-3 text-[0.62rem] tracking-[0.18em] text-[var(--l-40)]">
-          {(INSTITUTION ? INSTITUTION.name.toUpperCase() : "THE HALLS OF LEARNING")} · {remaining} APPLICATIONS · {CONTENT_REQUESTS.length} REQUESTS · TODAY'S DUTY: ADMISSIONS
+          {(INSTITUTION ? INSTITUTION.name.toUpperCase() : "THE HALLS OF LEARNING")} · {remaining} APPLICATIONS · {CONTENT_REQUESTS.length} REQUESTS · TODAY&apos;S DUTY: ADMISSIONS
         </p>
       </div>
     </div>

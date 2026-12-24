@@ -24,7 +24,8 @@ import HomeScreen from "@/components/screens/home/HomeScreen";
    falls back to the boot veil: a breathing dot, never a blank.
    ============================================================ */
 
-const Lazy = (p: () => Promise<{ default: React.ComponentType<any> }>) =>
+/* each screen keeps its own prop contract — P carries it through */
+const Lazy = <P,>(p: () => Promise<{ default: React.ComponentType<P> }>) =>
   dynamic(p, { ssr: false, loading: () => <ScreenBreath /> });
 
 /* a failed chunk must never blank a route — flaky networks deserve
@@ -35,10 +36,10 @@ class ChunkBoundary extends React.Component<
 > {
   state = { failed: false, n: 0 };
   static getDerivedStateFromError() { return { failed: true }; }
-  componentDidCatch(err: unknown) {
+  componentDidCatch(_err: unknown) {
     /* chunk loads fail on mobile networks; the retry remounts the
        loader so the browser tries the fetch again */
-    console.warn("screen chunk failed to load", err);
+    /* the failure is rendered by the fallback card below — no console noise */
   }
   render() {
     if (this.state.failed) {

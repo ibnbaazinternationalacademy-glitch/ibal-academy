@@ -223,7 +223,7 @@ export default function InstitutionScreen() {
           {/* the ledger — only what the account's own record holds */}
           <div className="glass grain rounded-[var(--r-lg)] p-6.5">
             <div className="flex items-center justify-between">
-              <span className="kicker !text-[0.6rem]">THE INSTITUTE'S LEDGER</span>
+              <span className="kicker !text-[0.6rem]">THE INSTITUTE&apos;S LEDGER</span>
               <span className="mono flex items-center gap-2 text-[0.56rem] tracking-[0.14em] text-[var(--ok)]">
                 <ShieldCheck size={12} /> ADMIN VIEW
               </span>
@@ -286,7 +286,7 @@ export default function InstitutionScreen() {
 
           {/* the house's own shelves — content attributes, not cohort fiction */}
           <div className="glass glass--veil rounded-[var(--r-lg)] p-6.5">
-            <span className="kicker !text-[0.6rem]">THE INSTITUTE'S COURSES</span>
+            <span className="kicker !text-[0.6rem]">THE INSTITUTE&apos;S COURSES</span>
             <div className="mt-3 flex flex-col">
               {inst.courses.map((cid) => {
                 const c = COURSES.find((x) => x.id === cid);
@@ -343,7 +343,7 @@ export default function InstitutionScreen() {
           <>
             <p className="text-[0.92rem] leading-[1.85] text-[var(--l-60)]">
               A year of study for one student — courses, live gatherings,
-              Noor's guidance and every certificate. The institute chooses
+              Noor&apos;s guidance and every certificate. The institute chooses
               the student; your name travels only if you allow it.
             </p>
             <div className="mt-5 rounded-[var(--r-md)] px-5 py-4" style={{ boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.14)", background: "linear-gradient(180deg, rgba(239,230,209,0.05), transparent)" }}>
@@ -363,7 +363,7 @@ export default function InstitutionScreen() {
           <>
             <p className="text-[0.92rem] leading-[1.85] text-[var(--l-60)]">
               Knowledge at IBAL is free; the lamps are not. Your sadaqah
-              keeps the servers, the scholars' stipends and the archive
+              keeps the servers, the scholars&apos; stipends and the archive
               open to every seeker.
             </p>
             <div className="mt-5 flex flex-wrap gap-2.5">

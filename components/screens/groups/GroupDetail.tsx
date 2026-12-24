@@ -6,7 +6,7 @@ import { CalendarDays, FileText, MessageSquare, ShieldCheck } from "lucide-react
 import { DUR, EASE } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { can } from "@/lib/roles";
-import type { MappedThread } from "@/lib/cloud";
+
 import { Avatar } from "@/components/ui/controls";
 import { BackButton, EmptyState, Tabs } from "@/components/app/kit";
 
@@ -18,7 +18,7 @@ import { BackButton, EmptyState, Tabs } from "@/components/app/kit";
    ============================================================ */
 
 export default function GroupDetail({ id }: { id: string }) {
-  const { toast, user, groups, people, pullThreadsFor, pushThreadIn, pushReplyIn, pullRepliesFor } = useIBAL();
+  const { toast, user, groups, people,  } = useIBAL();
   const group = groups.find((g) => g.id === id);
   const [tab, setTab] = useState("Discussion");
 
@@ -104,7 +104,7 @@ export default function GroupDetail({ id }: { id: string }) {
             </div>
           </div>
           <p className="text-[0.85rem] leading-[1.7] text-[var(--l-40)]">
-            Members gather here as they join — the circle's roster is written by real arrivals, never assumed.
+            Members gather here as they join — the circle&apos;s roster is written by real arrivals, never assumed.
           </p>
         </div>
       )}

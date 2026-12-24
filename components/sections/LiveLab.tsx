@@ -370,7 +370,7 @@ const DEMO_CHAT = [
 function HostToolsDemo({ onToast }: { onToast: (t: string) => void }) {
   const [open, setOpen] = useState(false);
   const [audience, setAudience] = useState(34);
-  const [waiting, setWaiting] = useState(2);
+  const [waiting] = useState(2);
   const [hands, setHands] = useState<HostHand[]>([
     { id: "zm", n: "Zayd Mansour", note: "Wants to read his translation", min: 2 },
     { id: "so", n: "Sara Ouahbi", note: "Question on the salam exchange", min: 1 },

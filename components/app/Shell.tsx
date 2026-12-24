@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL, baseRoute } from "@/lib/store";
-import { RAIL as ROLE_RAIL, ROLE_DEFS, can, type RailItem } from "@/lib/roles";
+import { RAIL as ROLE_RAIL, can, type RailItem } from "@/lib/roles";
 import { listenRoom } from "@/lib/liveBus";
 import NoorDot from "@/components/noor/NoorOrb";
 import { Avatar } from "@/components/ui/controls";

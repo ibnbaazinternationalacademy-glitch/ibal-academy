@@ -2,16 +2,14 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import {
-  Activity, AlertTriangle, Ban, Building2, CheckCircle2, Clock, Gauge, Layers, Megaphone, Pause, Search, Server, ShieldAlert, ShieldCheck, Snowflake, Terminal, Trash2, Undo2, Users,
-} from "lucide-react";
+import {Activity, AlertTriangle, Ban, Building2, CheckCircle2, Clock, Layers, Megaphone, Pause, Search, ShieldAlert, ShieldCheck, Snowflake, Terminal, Trash2, Undo2, Users} from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL, type Application } from "@/lib/store";
 import { isCloudConfigured } from "@/lib/supabase";
-import { FLAG_LABELS, MOD_QUEUE, PLATFORM_INSTITUTIONS, PLATFORM_USERS, SECURITY_SIGNALS, type ModReport, type PlatformUser } from "@/lib/data";
+import { FLAG_LABELS, MOD_QUEUE, PLATFORM_INSTITUTIONS, PLATFORM_USERS, type ModReport, type PlatformUser } from "@/lib/data";
 import { can, APPLICATION_REVIEW_CAP } from "@/lib/roles";
 import { Avatar, Chip } from "@/components/ui/controls";
-import { EmptyState, LightBar, SectionTitle, Sheet, StatNum, Tabs } from "@/components/app/kit";
+import { EmptyState, SectionTitle, Sheet, StatNum, Tabs } from "@/components/app/kit";
 
 /* ============================================================
    THE OPERATIONS CENTER — the platform's control room.
@@ -30,7 +28,6 @@ import { EmptyState, LightBar, SectionTitle, Sheet, StatNum, Tabs } from "@/comp
    see the whole room. Capabilities decide the panels.
    ============================================================ */
 
-type SecuritySignal = (typeof SECURITY_SIGNALS)[number];
 
 type Tab = "overview" | "users" | "institutions" | "applications" | "moderation" | "flags" | "broadcast" | "security" | "audit";
 
@@ -178,7 +175,7 @@ export default function OpsScreen({ initialTab = "overview" }: { initialTab?: Ta
           <ShieldAlert size={28} strokeWidth={1.4} color="var(--live)" />
           <h1 className="serif text-[length:var(--t-h2)] text-[var(--l-100)]">This room is locked</h1>
           <p className="max-w-[44ch] text-[0.9rem] leading-[1.8] text-[var(--l-40)]">
-            Operations is the platform's control room — it opens only to hands carrying platform authority. If you believe this is your room, the platform must first grant it.
+            Operations is the platform&apos;s control room — it opens only to hands carrying platform authority. If you believe this is your room, the platform must first grant it.
           </p>
           <span className="mono text-[0.56rem] tracking-[0.16em] text-[var(--l-20)]">ACCESS DENIED · THE ATTEMPT IS LOGGED</span>
         </div>

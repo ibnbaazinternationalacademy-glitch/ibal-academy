@@ -167,8 +167,7 @@ export default function EntryFlowV2({
   const finishing = useRef(false);
   const resultRef = useRef<EntryResult | null>(null);
 
-  const idx = STEPS.indexOf(step);
-  const ty = typeFor(embedded);
+    const ty = typeFor(embedded);
   const set = (s: Step) => setStep(s);
   const patchPrefs = (p: Partial<EntryPrefs>) => setPrefs((s) => ({ ...s, ...p }));
 
@@ -985,7 +984,7 @@ export default function EntryFlowV2({
                 what you chose, waiting quietly for you.
                 {(intent === "teacher" || intent === "institution") && (
                   <span className="mt-3 block text-[0.86rem] leading-[1.8] text-[var(--noor)]">
-                    Your {intent === "teacher" ? "teaching" : "institution"} application is with the platform's review — you will hear back here, in your bell.
+                    Your {intent === "teacher" ? "teaching" : "institution"} application is with the platform&apos;s review — you will hear back here, in your bell.
                   </span>
                 )}
               </motion.p>

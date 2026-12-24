@@ -87,7 +87,6 @@ export function openaiProvider(cfg: () => OpenAIConfig): LLMProvider {
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buf = "";
-      let acc = "";
       try {
         for (;;) {
           const { done, value } = await reader.read();
@@ -104,8 +103,7 @@ export function openaiProvider(cfg: () => OpenAIConfig): LLMProvider {
               const j = JSON.parse(payload) as { choices?: { delta?: { content?: string } }[] };
               const delta = j.choices?.[0]?.delta?.content;
               if (delta) {
-                acc += delta;
-                emit({ type: "delta", text: delta });
+                                emit({ type: "delta", text: delta });
               }
             } catch {
               /* a malformed keep-alive line is skipped, never fatal */

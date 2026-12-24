@@ -5,10 +5,10 @@ import { motion } from "framer-motion";
 import { BookOpen, FileText, Headphones } from "lucide-react";
 import { DUR, EASE } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
-import { LIBRARY } from "@/lib/data";
+
 import { useState as useReactState } from "react";
 import { Chip } from "@/components/ui/controls";
-import { CoverArt, EmptyState, SearchBar, SectionTitle } from "@/components/app/kit";
+import { EmptyState, SearchBar, SectionTitle } from "@/components/app/kit";
 
 /* ============================================================
    LIBRARY — books, research, PDFs, articles, audio.

@@ -2,9 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import {
-  Bell, Bookmark, CheckCircle2, ClipboardList, Clock as Clock_, GraduationCap, Landmark, Megaphone, MessagesSquare, PenSquare, Play, Radio, Search, ShieldCheck, Sparkles, TrendingUp, Users, UsersRound,
-} from "lucide-react";
+import {Bell, Bookmark, ClipboardList, Clock as Clock_, GraduationCap, Landmark, Megaphone, MessagesSquare, PenSquare, Play, Radio, Search, ShieldCheck, Sparkles, Users, UsersRound} from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { greetingFor } from "@/lib/data";
@@ -29,7 +27,7 @@ const PORTAL_ICONS: Record<string, React.ComponentType<{ size?: number; strokeWi
 export default function TeacherHome() {
   const { user, go, setNoorOpen, setSearchOpen, unreadNotifs, toast, teacherCourses, announcements, streak, lessonDone } = useIBAL();
   const [loading, setLoading] = useState(true);
-  const [now, setNow] = useState(new Date());
+  const [now] = useState(new Date());
 
   useEffect(() => {
     const t = setTimeout(() => setLoading(false), 220);
@@ -285,7 +283,7 @@ export default function TeacherHome() {
       style={{ boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.18)" }}
     >
       <Sparkles size={16} color="var(--noor)" />
-      <span className="flex-1 text-[0.88rem] text-[var(--l-60)]">Ask Noor to draft tonight's recap or plan next week</span>
+      <span className="flex-1 text-[0.88rem] text-[var(--l-60)]">Ask Noor to draft tonight&apos;s recap or plan next week</span>
       <span className="mono text-[0.58rem] tracking-[0.16em] text-[var(--noor)]">ASK NOOR</span>
     </button>
   );

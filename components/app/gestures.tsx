@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useMotionValue, useTransform, type PanInfo } from "framer-motion";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 
@@ -147,7 +147,7 @@ export function usePullToRefresh(onRefresh: () => Promise<void> | void, enabled 
 const EDGE_EXEMPT = new Set(["social/reels", "live/room"]);
 
 export function useEdgeSwipeBack() {
-  const { go, back, route } = useIBAL();
+  const { back, route } = useIBAL();
   const startX = useRef<number | null>(null);
   const startY = useRef<number | null>(null);
   const [hint, setHint] = useState(0);

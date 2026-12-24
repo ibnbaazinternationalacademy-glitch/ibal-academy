@@ -103,7 +103,7 @@ export default function Typography() {
       <div className="mt-14 grid grid-cols-1 gap-10 lg:grid-cols-[1.3fr_1fr]">
         <Plinth label="Scale — seven steps, no exceptions" pad="p-8 md:p-10">
           <div className="flex flex-col gap-1">
-            {SCALE.map(([name, spec, fam, size, note], i) => (
+            {SCALE.map(([name, spec, fam, size], i) => (
               <Reveal key={name as string} delay={i * 0.04} y={10}>
                 <div className="group flex items-baseline gap-6 border-b border-[var(--l-06)] py-4 last:border-b-0">
                   <span className="mono w-[110px] shrink-0 text-[0.64rem] uppercase tracking-[0.18em] text-[var(--l-40)]">{name}</span>

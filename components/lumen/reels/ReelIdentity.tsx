@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { BadgeCheck, Plus } from "lucide-react";
-import { EASE, DUR } from "@/lib/motion";
+
 import { useIBALSafe } from "@/lib/store";
 import { PEOPLE } from "@/lib/data";
 import { Avatar } from "@/components/ui/controls";

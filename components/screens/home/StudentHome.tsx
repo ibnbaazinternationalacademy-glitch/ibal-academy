@@ -2,9 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import {
-  Bell, Bookmark, Clock, GraduationCap, Landmark, MessagesSquare, Play, Radio, ScrollText, Search, ShieldCheck, Sparkles, TrendingUp, Users, UsersRound,
-} from "lucide-react";
+import {Bell, Bookmark, Clock, GraduationCap, Landmark, MessagesSquare, Play, Radio, Search, ShieldCheck, Sparkles, TrendingUp, Users, UsersRound} from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { celebrate } from "@/lib/celebrate";
@@ -29,7 +27,7 @@ const PORTAL_ICONS: Record<string, React.ComponentType<{ size?: number; strokeWi
 export default function StudentHome() {
   const { user, go, enrolled, setNoorOpen, setSearchOpen, unreadNotifs, streak, lessonDone, activityDays } = useIBAL();
   const [loading, setLoading] = useState(true);
-  const [now, setNow] = useState(new Date());
+  const [now] = useState(new Date());
 
   useEffect(() => {
     const t = setTimeout(() => setLoading(false), 220);
@@ -45,7 +43,7 @@ export default function StudentHome() {
   const enrolledCourse = COURSES.find((c) => enrolled[c.id]) ?? null;
   const course = enrolledCourse;
   const courseLessons: { id: string; n: number; title: string; min: number }[] = course
-    ? (course.id === "mulk" ? MULK_LESSONS : MULK_LESSONS.map((l, i) => ({ ...l, id: `${course.id}-l${l.n}` })))
+    ? (course.id === "mulk" ? MULK_LESSONS : MULK_LESSONS.map((l, _i) => ({ ...l, id: `${course.id}-l${l.n}` })))
     : [];
   const doneInCourse = courseLessons.filter((l) => lessonDone[l.id]).length;
   const lesson = courseLessons.find((l) => !lessonDone[l.id]) ?? courseLessons[0];
@@ -188,7 +186,7 @@ export default function StudentHome() {
       <SectionTitle kicker="THE SHELF WAITS" title="Continue learning" />
       <div className="glass glass--veil grain rounded-[var(--r-lg)] p-6">
         <p className="text-[0.92rem] leading-[1.8] text-[var(--l-60)]">
-          No course is published yet. When the platform's first real teacher opens a course, the path continues from here — your record, your place, your pace.
+          No course is published yet. When the platform&apos;s first real teacher opens a course, the path continues from here — your record, your place, your pace.
         </p>
       </div>
     </section>

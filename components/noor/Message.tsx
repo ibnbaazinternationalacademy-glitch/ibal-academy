@@ -9,7 +9,7 @@
    such), rate, retry, fork, edit. Timestamps are a setting.
    ============================================================ */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
   BookmarkPlus, Check, ChevronDown, Copy, CornerUpRight, Pencil, RotateCcw,

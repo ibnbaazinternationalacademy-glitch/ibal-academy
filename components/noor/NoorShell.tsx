@@ -25,31 +25,19 @@ import { PanelHost, type PanelKind } from "@/components/noor/Panels";
 import { useIBAL } from "@/lib/store";
 import { useNoor } from "@/lib/noor/store";
 import { modeForRole } from "@/lib/noor/providers/local";
-import { suggestionsFor, titleFrom } from "@/lib/noor/prompts";
+import { suggestionsFor } from "@/lib/noor/prompts";
 import { toolsFor } from "@/lib/noor/tools";
 import { resolveProvider } from "@/lib/noor/providers";
-import type { NoorConversation, NoorContext } from "@/lib/noor/types";
+import type { NoorConversation } from "@/lib/noor/types";
 
-/* today's minutes — the honest number, from the record of days */
-function todayMinutes(): number {
-  try {
-    const raw = localStorage.getItem("ibal.state.v1");
-    if (!raw) return 0;
-    const s = JSON.parse(raw) as { activityDays?: Record<string, number> };
-    const key = new Date().toISOString().slice(0, 10);
-    return s.activityDays?.[key] ?? 0;
-  } catch {
-    return 0;
-  }
-}
 
 export default function NoorShell() {
-  const { user, streak, lessonDone, saved, myPosts, notifItems, go, toast, noorSeed, setNoorSeed } = useIBAL();
+  const { go, toast, noorSeed, setNoorSeed } = useIBAL();
   const {
     store, hydrated, ctx, current, currentId, setCurrentId, stream, isStreaming,
-    ask, stop, regenerate, continueLast, forkFrom, editUser, rate,
+    ask, stop, regenerate, forkFrom, editUser, rate,
     patchConvo, deleteConvo, duplicateConvo, renameConvo,
-    addFolder, removeFolder, updateSettings, finishOnboarding,
+    addFolder, removeFolder, finishOnboarding,
   } = useNoor();
 
   const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;

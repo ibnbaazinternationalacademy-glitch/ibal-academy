@@ -57,8 +57,7 @@ export default function ImmersiveShorts({ embedded = false }: { embedded?: boole
   const [sheet, setSheet] = useState<SheetKind>(null);
   const [captionOpen, setCaptionOpen] = useState(false);
   const [saved, setSaved] = useState<Record<string, boolean>>({});
-  const [edgeHint, setEdgeHint] = useState(0);
-  const [returnHint, setReturnHint] = useState(false);
+    const [returnHint, setReturnHint] = useState(false);
 
   /* gesture machinery — one pointer, five meanings */
   const stageRef = useRef<HTMLDivElement>(null);

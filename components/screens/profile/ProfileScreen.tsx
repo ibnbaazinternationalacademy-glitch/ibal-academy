@@ -2,10 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import {
-  Award, BadgeCheck, BookOpen, CalendarCheck, Camera, Flame, GraduationCap, Image as ImageIcon, Mic, Moon, Radio,
-  Scroll, Settings, Share2, Sparkles, ScrollText, Users,
-} from "lucide-react";
+import {Award, BadgeCheck, BookOpen, CalendarCheck, Camera, Flame, GraduationCap, Image as ImageIcon, Mic, Radio, Scroll, Settings, Share2, Sparkles, ScrollText, Users} from "lucide-react";
 import { DUR, EASE } from "@/lib/motion";
 import { useIBAL, type Role } from "@/lib/store";
 import { can } from "@/lib/roles";
@@ -196,8 +193,7 @@ export default function ProfileScreen() {
   const dayKeyOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const minutesToday = activityDays[dayKeyOf(new Date())] ?? 0;
   const todayPct = Math.min(100, Math.round((minutesToday / (user?.goalMinutes ?? 30)) * 100));
-  const mulkDoneCount = MULK_LESSONS.filter((l) => lessonDone[l.id]).length;
-  const mySavedPosts = allPosts.filter((p) => savedPostIds.includes(p.id));
+    const mySavedPosts = allPosts.filter((p) => savedPostIds.includes(p.id));
 
   /* the journey of light — one honest arithmetic over the record */
   const nur = nurFrom({
@@ -397,7 +393,7 @@ export default function ProfileScreen() {
             <div className="flex items-center gap-4 rounded-[var(--r-md)] px-4.5 py-3.5" style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}>
               <Users size={14} color="var(--noor)" />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[0.88rem] text-[var(--l-100)]">Bring your cohort's colleagues into IBAL</span>
+                <span className="block truncate text-[0.88rem] text-[var(--l-100)]">Bring your cohort&apos;s colleagues into IBAL</span>
                 <span className="mono mt-0.5 block text-[0.52rem] tracking-[0.12em] text-[var(--l-20)]">TEACHERS AND INSTITUTIONS ANSWER WITHIN A DAY</span>
               </span>
               <button onClick={() => setInviteOpen(true)} className="mono min-h-[44px] shrink-0 rounded-full border border-[rgba(239,230,209,0.3)] px-4 text-[0.56rem] tracking-[0.14em] text-[var(--noor)] transition-colors hover:bg-[rgba(239,230,209,0.08)]">

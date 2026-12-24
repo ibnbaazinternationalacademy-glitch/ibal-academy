@@ -7,7 +7,7 @@ import { DUR, EASE } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { usePullToRefresh } from "@/components/app/gestures";
 import type { MappedGroup } from "@/lib/cloud";
-import { Avatar, Chip } from "@/components/ui/controls";
+
 import { SearchBar, SectionTitle } from "@/components/app/kit";
 import { InviteSheet, InviteDoorButton } from "@/components/lumen/Invite";
 
@@ -16,7 +16,7 @@ import { InviteSheet, InviteDoorButton } from "@/components/lumen/Invite";
    ============================================================ */
 
 export default function GroupsScreen() {
-  const { go, toast, groups, people, joinGroupServer, createGroupCloud, user } = useIBAL();
+  const { go, toast, groups } = useIBAL();
   const [inviteOpen, setInviteOpen] = useState(false);
   const { indicator: pullHint } = usePullToRefresh(async () => {
     await new Promise((r) => setTimeout(r, 900));

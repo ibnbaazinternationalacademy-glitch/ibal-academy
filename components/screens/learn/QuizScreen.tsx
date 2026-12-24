@@ -6,7 +6,7 @@ import { ArrowLeft, ArrowRight, Check, RotateCcw, Sparkles, X } from "lucide-rea
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { QUIZ } from "@/lib/data";
-import { BackButton, LightBar, Ring } from "@/components/app/kit";
+import { BackButton, Ring } from "@/components/app/kit";
 import { celebrate } from "@/lib/celebrate";
 
 /* ============================================================

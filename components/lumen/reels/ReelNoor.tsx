@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUpRight, Sparkles } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBALSafe } from "@/lib/store";
 import { NoorDot } from "@/components/noor/NoorOrb";
@@ -18,7 +18,7 @@ import { NoorDot } from "@/components/noor/NoorOrb";
 export default function ReelNoor({
   reelTag,
   summary,
-  compact = false,
+  compact: _compact = false,
 }: {
   reelTag: string;
   summary: string[];
@@ -42,7 +42,7 @@ export default function ReelNoor({
         style={{ background: "rgba(183,169,216,0.07)", boxShadow: "inset 0 0 0 1px rgba(183,169,216,0.16)" }}
       >
         <NoorDot size={9} />
-        <span className="mono text-[0.54rem] tracking-[0.16em] text-[var(--aura-violet)]">NOOR'S 15-SECOND SUMMARY</span>
+        <span className="mono text-[0.54rem] tracking-[0.16em] text-[var(--aura-violet)]">NOOR&apos;S 15-SECOND SUMMARY</span>
         <motion.span animate={{ rotate: open ? 180 : 0 }} className="ml-auto text-[var(--l-40)]" aria-hidden>⌄</motion.span>
       </button>
 

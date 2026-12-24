@@ -10,16 +10,13 @@
 
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import {
-  AlertTriangle, BrainCircuit, Check, Download, ExternalLink, EyeOff, KeyRound,
-  Keyboard, NotebookPen, Plus, Search, ShieldCheck, Sparkles, Trash2, Wrench, X,
-} from "lucide-react";
+import {AlertTriangle, Check, Download, ExternalLink, EyeOff, KeyRound, Keyboard, Plus, Search, ShieldCheck, Sparkles, Trash2, Wrench, X} from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { useNoor } from "@/lib/noor/store";
 import { NOOR_TOOLS } from "@/lib/noor/tools";
 import { resolveProvider } from "@/lib/noor/providers";
-import { memoryToText, download } from "@/lib/noor/storage";
+
 import type { NoorMemory } from "@/lib/noor/types";
 
 export type PanelKind = "memory" | "tools" | "prompts" | "settings" | "shortcuts" | "notes" | null;
@@ -450,7 +447,7 @@ function SettingsPanel() {
       <section className="rounded-[var(--r-md)] border border-[var(--l-06)] px-4 py-3">
         <p className="mono mb-2 flex items-center gap-2 text-[0.52rem] tracking-[0.18em] text-[var(--l-20)]"><Sparkles size={11} strokeWidth={1.7} color="var(--noor)" /> 🧪 NOOR AI (EXPERIMENTAL)</p>
         <p className="text-[0.78rem] leading-[1.75] text-[var(--l-40)]">
-          Noor is the fourth pillar of IBAL — Learn · Community · Live · Noor AI. Some of its deeper capabilities — reading inside images and documents, speech-to-text — need online AI services the platform has not yet connected. What Noor reads today, it reads from your own platform's ledgers, and every number comes from a real record. Until the cloud leg arrives, Noor tells you what it cannot see rather than pretend.
+          Noor is the fourth pillar of IBAL — Learn · Community · Live · Noor AI. Some of its deeper capabilities — reading inside images and documents, speech-to-text — need online AI services the platform has not yet connected. What Noor reads today, it reads from your own platform&apos;s ledgers, and every number comes from a real record. Until the cloud leg arrives, Noor tells you what it cannot see rather than pretend.
         </p>
       </section>
     </div>
@@ -503,7 +500,7 @@ function ShortcutsPanel() {
         ))}
       </div>
       <p className="mono text-[0.5rem] leading-[1.8] tracking-[0.12em] text-[var(--l-20)]">
-        NO SHORTCUT COLLIDES WITH THE PLATFORM'S OWN KEYS — ⌘K SEARCH AND ⌘B RAIL FOLD KEEP THEIR MEANINGS EVERYWHERE.
+        NO SHORTCUT COLLIDES WITH THE PLATFORM&apos;S OWN KEYS — ⌘K SEARCH AND ⌘B RAIL FOLD KEEP THEIR MEANINGS EVERYWHERE.
       </p>
       <p className="mono flex items-center gap-2 text-[0.5rem] tracking-[0.12em] text-[var(--l-20)]">
         <Keyboard size={11} strokeWidth={1.7} /> <ExternalLink size={11} strokeWidth={1.7} className="hidden" /> <Check size={0} className="hidden" /> WORKS BEST ON A KEYBOARD — EVERY ACTION ALSO LIVES IN THE OPEN.

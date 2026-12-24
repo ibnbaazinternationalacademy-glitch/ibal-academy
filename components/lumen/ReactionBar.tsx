@@ -119,9 +119,9 @@ export default function ReactionBar({
                   animate={{ opacity: 1, y: 0, scale: chosen ? 1.12 : 1 }}
                   transition={{ delay: i * 0.035, duration: DUR.glide, ease: EASE.rise }}
                   onClick={() => react(chosen ? null : r.key)}
-                  role="menuitem"
+                  role="menuitemcheckbox"
                   aria-label={r.label}
-                  aria-pressed={chosen}
+                  aria-checked={chosen}
                   className="group flex w-[54px] flex-col items-center gap-1.5 rounded-[var(--r-sm)] px-1.5 pb-1.5 pt-2.5 transition-colors hover:bg-[rgba(255,255,255,0.06)]"
                 >
                   <span

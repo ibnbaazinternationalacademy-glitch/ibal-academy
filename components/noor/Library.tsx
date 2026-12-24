@@ -16,7 +16,7 @@ import {
   Keyboard, Pin, Search, Settings2, Sparkles, Star, Tag, Trash2, Wrench, X, SquarePen,
 } from "lucide-react";
 import { useIBAL } from "@/lib/store";
-import { groupConvos, titleFrom } from "@/lib/noor/prompts";
+import { groupConvos } from "@/lib/noor/prompts";
 import { download, convoToMarkdown } from "@/lib/noor/storage";
 import type { NoorConversation, NoorStoreV2 } from "@/lib/noor/types";
 

@@ -1,12 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import {
-  CornerUpLeft, FileText, Hand, MessageCircle, Mic, MicOff, Radio,
-  Sparkles, Users, X,
-} from "lucide-react";
-import { DUR, EASE } from "@/lib/motion";
+import { motion, useReducedMotion } from "framer-motion";
+import {CornerUpLeft, FileText, Hand, MessageCircle, Mic, MicOff, Sparkles, Users, X} from "lucide-react";
+
 import {
   DeviceFrame, ImmersiveSheet, StageScene, chromeMotion, useImmersiveChrome,
 } from "./immersive";
@@ -33,8 +30,7 @@ const PANELS: { k: Exclude<PanelKind, null>; label: string; icon: typeof Message
 ];
 
 export default function ImmersiveLiveMobile() {
-  const reduce = useReducedMotion();
-  const { visible, poke } = useImmersiveChrome(3600);
+    const { visible, poke } = useImmersiveChrome(3600);
   const [panel, setPanel] = useState<PanelKind>(null);
   const [mic, setMic] = useState(true);
   const [hand, setHand] = useState(false);

@@ -16,12 +16,12 @@ import { Avatar } from "@/components/ui/controls";
 import type { ReactionKey } from "@/components/lumen/ReactionBar";
 import { chromeMotion, ImmersiveSheet, useImmersiveChrome } from "@/components/lumen/immersive/immersive";
 import { joinLive, startRecording, rememberRecording, type LiveHandle, type RoomState, type BusChat, type BusQA, type BusHand, type RecSession } from "@/lib/liveBus";
-import LiveNotes, { type LiveNote } from "@/components/lumen/live/LiveNotes";
+import LiveNotes from "@/components/lumen/live/LiveNotes";
 import LiveNoor from "@/components/lumen/live/LiveNoor";
 import { LiveReactButton, ReactionLayer } from "@/components/lumen/live/LiveReactions";
 import PinnedMessage from "@/components/lumen/live/PinnedMessage";
 import LiveEnding from "@/components/lumen/live/LiveEnding";
-import ConnectionDot, { useLinkQuality } from "@/components/lumen/live/ConnectionDot";
+import { useLinkQuality } from "@/components/lumen/live/ConnectionDot";
 import HostTools, { type HostHand, type HostPoll, type StageSeat } from "@/components/lumen/live/HostTools";
 
 /* ============================================================
@@ -62,7 +62,6 @@ export default function LiveClassroom({ id }: { id?: string }) {
   const session = id ? LIVE.find((s) => s.id === id) : undefined;
   /* every room is quiet until its own host opens it — no room
      carries a pretend history */
-  const featured = false;
 
   const teacher = session ? PEOPLE[session.teacher] : null;
 
@@ -78,8 +77,11 @@ export default function LiveClassroom({ id }: { id?: string }) {
   const [busChat, setBusChat] = useState<BusChat[]>([]);
   const [busQA, setBusQA] = useState<BusQA[]>([]);
   const [busHands, setBusHands] = useState<BusHand[]>([]);
-  const [pollVotes, setPollVotes] = useState<number[]>([0, 0, 0]);
   const recRef = useRef<RecSession | null>(null);
+  /* the poll's tally lives in the rendered poll state; the mirror
+     lets the heartbeat's re-announce refresh an OPEN door without
+     ever wiping the votes the room has already cast */
+  const pollRef = useRef<HostPoll | null>(null);
   const [recording, setRecording] = useState(false);
   const peakRef = useRef(1);
   const chatCountRef = useRef(0);
@@ -104,6 +106,17 @@ export default function LiveClassroom({ id }: { id?: string }) {
           setRoomState(s);
           setRoomOpen(!!s && s.status === "open");
           if (s?.status === "ended") setEnding(true);
+          /* the poll door crosses devices: a question the room has not
+             seen opens here; a question withdrawn closes here — the
+             tally itself travels on vote events, never the heartbeat */
+          const incoming = s?.poll ?? null;
+          if ((incoming?.q ?? null) !== (pollRef.current?.q ?? null)) {
+            const next: HostPoll | null = incoming
+              ? { q: incoming.q, options: incoming.options, votes: incoming.options.map(() => 0), open: true }
+              : null;
+            pollRef.current = next;
+            setPoll(next ?? { q: "", options: [], votes: [0, 0, 0], open: false });
+          }
         },
         onPresence: (list) => {
           setPeers(list);
@@ -120,7 +133,11 @@ export default function LiveClassroom({ id }: { id?: string }) {
         onReaction: (r) => setPulse({ id: ++pulseId.current, k: r.key as ReactionKey }),
         onQA: (qs) => setBusQA(qs),
         onHand: (hs) => setBusHands(hs),
-        onPollVote: (idx) => setPollVotes((v) => v.map((n, i) => (i === idx ? n + 1 : n))),
+        onPollVote: (idx) => {
+          /* a hand from another device — the bus has deduped it per
+             voter; the rendered tally is the one that moves */
+          setPoll((pl) => (!pl ? pl : { ...pl, votes: pl.votes.map((v, j) => (j === idx ? v + 1 : v)) }));
+        },
         onRTT: () => { /* the ConnectionDot keeps its own quality curve */ },
       },
     );
@@ -350,12 +367,12 @@ export default function LiveClassroom({ id }: { id?: string }) {
       <p className="mt-3 text-[0.92rem] leading-[1.6] text-[var(--l-100)]">{poll.q}</p>
       <div className="mt-4 flex flex-col gap-2.5" role="group" aria-label="Poll options">
         {poll.options.map((opt, i) => {
-          const votes = poll.votes[i] + (voted === i ? 1 : 0);
-          const pct = Math.round((votes / (totalVotes + (voted !== null ? 1 : 0))) * 100);
+          const votes = poll.votes[i];
+          const pct = Math.round((votes / (totalVotes || 1)) * 100);
           return (
             <button
               key={opt}
-              onClick={() => { if (voted === null) { setVoted(i); setPoll((pl) => (pl ? { ...pl, votes: pl.votes.map((v, j) => (j === i ? v + 1 : v)) } : pl)); toast("Your vote joined the room", "ok"); } }}
+              onClick={() => { if (voted === null) { setVoted(i); setPoll((pl) => (!pl ? pl : { ...pl, votes: pl.votes.map((v, j) => (j === i ? v + 1 : v)) })); busRef.current?.votePoll(i); toast("Your vote joined the room", "ok"); } }}
               aria-pressed={voted === i}
               className="relative min-h-[48px] overflow-hidden rounded-[var(--r-sm)] px-4 py-3 text-left"
               style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}

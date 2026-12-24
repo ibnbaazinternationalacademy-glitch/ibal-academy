@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Reveal, Section, Plinth } from "@/lib/motion";
+import { Section, Plinth } from "@/lib/motion";
 import { NoorDot } from "@/components/noor/NoorOrb";
 
 const LAWS = [

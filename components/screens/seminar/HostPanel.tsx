@@ -38,7 +38,6 @@ export default function HostPanel({
   onToggleRecording,
   onToggleRecPause,
   onDismissReport,
-  toast,
 }: {
   open: boolean;
   onClose: () => void;
@@ -239,7 +238,7 @@ export default function HostPanel({
           {/* the drawer's own quiet footer */}
           <div className="flex items-center gap-2 border-t border-[rgba(255,255,255,0.05)] px-5 py-3">
             <Volume2 size={11} color="var(--l-20)" />
-            <p className="mono text-[0.46rem] tracking-[0.14em] text-[var(--l-20)]">AUTHORITY FLOWS FROM THE ROOM'S HOST · EVERY ACT IS ANNOUNCED</p>
+            <p className="mono text-[0.46rem] tracking-[0.14em] text-[var(--l-20)]">AUTHORITY FLOWS FROM THE ROOM&apos;S HOST · EVERY ACT IS ANNOUNCED</p>
           </div>
         </motion.div>
       )}

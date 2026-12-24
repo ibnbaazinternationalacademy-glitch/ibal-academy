@@ -2,12 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import {
-  ArrowUpRight, BadgeCheck, Bell, Building2, CalendarDays, ClipboardList, GraduationCap, Landmark, Megaphone, MessagesSquare, Search, ShieldCheck, Sparkles, Users,
-} from "lucide-react";
+import {ArrowUpRight, BadgeCheck, Bell, ClipboardList, GraduationCap, Landmark, Megaphone, MessagesSquare, Search, ShieldCheck, Sparkles, Users} from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
-import { INSTITUTION, PEOPLE, greetingFor } from "@/lib/data";
+import { INSTITUTION, greetingFor } from "@/lib/data";
 import { PORTALS, can } from "@/lib/roles";
 import { Avatar, Chip } from "@/components/ui/controls";
 import { LoadingRows, NoorHint, SectionTitle, StatNum } from "@/components/app/kit";
@@ -32,7 +30,7 @@ export default function OwnerHome() {
   const canReview = can(user?.role, "platform.users");
   const pendingApps = applications.filter((a) => a.status === "pending");
   const [loading, setLoading] = useState(true);
-  const [now, setNow] = useState(new Date());
+  const [now] = useState(new Date());
 
   useEffect(() => {
     const t = setTimeout(() => setLoading(false), 220);

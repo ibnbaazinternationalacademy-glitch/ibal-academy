@@ -2,15 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { useIBAL } from "@/lib/store";
-import { ROLE_DEFS, CATEGORY_META, can, type NotifCategory } from "@/lib/roles";
+import { ROLE_DEFS, CATEGORY_META, type NotifCategory } from "@/lib/roles";
 import type { Role, Application } from "@/lib/store";
 import { BackButton, Row, SectionTitle, Sheet, Toggle } from "@/components/app/kit";
 import { THEMES, resolveTheme, type ThemeId } from "@/lib/themes";
 import { signUp, signInWithGoogle } from "@/lib/auth";
 import { play as playSound } from "@/lib/audio";
-import {
-  Bell, Globe, Landmark, Moon, Palette, ScrollText, ShieldCheck, Sparkles, Sunrise, User, Volume2, ALargeSmall, GraduationCap, Radio, Users, ShieldAlert, Building2, Clock, CheckCircle2, Check, SunMoon, LogOut, Music4, VolumeX, Lightbulb, GraduationCap as GradIcon, Radio as RadioIcon, Mail,
-} from "lucide-react";
+import {Bell, Globe, Landmark, Moon, Palette, ScrollText, ShieldCheck, Sparkles, User, Volume2, ALargeSmall, GraduationCap, Radio, Users, ShieldAlert, Building2, Clock, CheckCircle2, Check, LogOut, VolumeX, Lightbulb, GraduationCap as GradIcon, Radio as RadioIcon} from "lucide-react";
 
 /* ============================================================
    SETTINGS — every switch answers; nothing is buried.
@@ -39,7 +37,7 @@ const CATEGORY_KEYS_BY_ROLE: Record<Role, NotifCategory[]> = {
 };
 
 export default function SettingsScreen() {
-  const { user, toast, go, updateUser, signOut, reduceMotion, setReduceMotion, ambientOn, setAmbientOn, textLarge, setTextLarge, theme, setTheme, notifs, setNotifs, celebrateSound, setCelebrateSound, soundPrefs, setSoundPref, bindIdentity, applications, submitApplication } = useIBAL();
+  const { user, toast, go, signOut, reduceMotion, setReduceMotion, ambientOn, setAmbientOn, textLarge, setTextLarge, theme, setTheme, notifs, setNotifs, celebrateSound, setCelebrateSound, soundPrefs, setSoundPref, applications, submitApplication } = useIBAL();
   const [toggles, setToggles] = useState<Record<string, boolean>>({
     quiet: true, arabicNumerals: true, audioVoice: true,
   });
@@ -491,7 +489,7 @@ export default function SettingsScreen() {
           <div className="flex flex-col gap-3 text-[0.86rem] leading-[1.7] text-[var(--l-40)]">
             <p>· Your notes and margins are yours alone. Noor sees them only when you ask her to.</p>
             <p>· Your study record is stored locally so your streak survives without an account.</p>
-            <p>· Clearing this browser's storage ends the record completely — nothing lingers anywhere.</p>
+            <p>· Clearing this browser&apos;s storage ends the record completely — nothing lingers anywhere.</p>
           </div>
           <button
             onClick={() => { setPrivacyOpen(false); toast("The covenant stands — as written, as kept", "noor"); }}

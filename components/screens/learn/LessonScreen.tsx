@@ -12,7 +12,7 @@ import { COURSES, MULK_LESSONS, PEOPLE, TRANSCRIPT } from "@/lib/data";
 import type { MappedLesson } from "@/lib/cloud";
 import { signedUrl } from "@/lib/storage";
 import { Avatar } from "@/components/ui/controls";
-import { BackButton, EmptyState, LightBar, Tabs } from "@/components/app/kit";
+import { BackButton, EmptyState, Tabs } from "@/components/app/kit";
 import { celebrate } from "@/lib/celebrate";
 
 /* ============================================================
@@ -20,14 +20,21 @@ import { celebrate } from "@/lib/celebrate";
    light; Noor takes notes in the margin while you watch.
    ============================================================ */
 
+/* the door holds the gate: a server course's lesson lives in its own
+   real room below (real bytes, real completion); the mulk room follows
+   this branch. The room mounts once and never changes shape — hooks
+   hold their order for the whole life of the lesson. */
 export default function LessonScreen({ id }: { id: string }) {
-  const { go, toast, setNoorOpen, saved, toggleSave, nowPlaying, playMedia, markLessonDone, lessonDone, courses, studies, enroll } = useIBAL();
-  /* a server course's lesson lives in its own real room below —
-     real bytes, real completion; the mulk room follows this branch */
+  const { courses } = useIBAL();
   const serverCourse = courses.find((c) => c.id === id);
   if (serverCourse) {
     return <CloudLessonRoom key={id} courseId={id} />;
   }
+  return <MulkLessonRoom id={id} />;
+}
+
+function MulkLessonRoom({ id }: { id: string }) {
+  const { go, toast, setNoorOpen, saved, toggleSave, nowPlaying, playMedia, markLessonDone, lessonDone } = useIBAL();
   const course = COURSES.find((c) => c.id === id);
   /* the lesson you stand on is the first one the record shows
      unfinished — a fresh account begins at the opening */
@@ -555,7 +562,7 @@ const FLASHCARDS = [
    ============================================================ */
 
 function CloudLessonRoom({ courseId }: { courseId: string }) {
-  const { go, toast, courses, studies, enrolled, enroll, markCloudLessonDone, lessonDone, refreshAcademy } = useIBAL();
+  const { go, courses, studies, enrolled, enroll, markCloudLessonDone, lessonDone, refreshAcademy } = useIBAL();
   const course = courses.find((c) => c.id === courseId);
   const [lessons, setLessons] = useState<MappedLesson[]>([]);
   const [idx, setIdx] = useState(0);

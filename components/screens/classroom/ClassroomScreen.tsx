@@ -194,7 +194,7 @@ function TeacherView() {
                 <StatNum n={String(teacherCourses.length)} l="COURSE VESSELS" border={false} />
                 <StatNum n={String(announcements.length)} l="ANNOUNCEMENTS SENT" />
               </div>
-              <p className="mono text-[0.58rem] tracking-[0.14em] text-[var(--l-20)]">THE ROOM'S RECORD GROWS AS YOU TEACH — NOTHING HERE IS PROJECTED</p>
+              <p className="mono text-[0.58rem] tracking-[0.14em] text-[var(--l-20)]">THE ROOM&apos;S RECORD GROWS AS YOU TEACH — NOTHING HERE IS PROJECTED</p>
             </div>
           </div>
         </section>

@@ -6,7 +6,7 @@ import {
 import type { Post, Msg, Conversation } from "@/lib/data-core";
 import type { ReactionKey } from "@/components/lumen/ReactionBar";
 import type { Role, NotifCategory, ApplicationKind } from "@/lib/roles";
-import { ROLES, ROLE_MIGRATION, NOTIF_CATEGORIES, can } from "@/lib/roles";
+import { ROLES, ROLE_MIGRATION, can } from "@/lib/roles";
 import { DEFAULT_THEME, applyTheme, watchSystemTheme, isThemeId, type ThemeId } from "@/lib/themes";
 import {
   currentIdentity, onAuthChange, signOut as cloudSignOut,
@@ -24,9 +24,7 @@ import {
   pullMySaved, setSavedServer, pullReelsFeed, pushReel, setReelLike,
   pullGroups, pushGroup, joinGroup, pullGroupThreads, pushGroupThread,
   pullThreadReplies, pushGroupThreadReply,
-  pushPeerNotification, pullNotifications, markNotificationsRead,
-  openLiveSession, endLiveSession, registerForSession, markMyAttendance,
-  persistLiveChat, hydrateLiveChat, saveReplayPath, pullLiveSessions,
+  pushPeerNotification, pullNotifications, pullLiveSessions,
   type MappedCourse, type MappedLesson, type MappedLibItem, type MappedReel,
   type MappedGroup, type MappedThread, type MappedReply, type MappedLiveSession,
   type CertificateRow, type StudyState, type SavedKind,
@@ -379,20 +377,7 @@ const LS_KEY = "ibal.state.v1";
 /* THE HONEST IDENTITY — no name is invented for anyone. A person
    who has not written their name is addressed as Guest, truthfully,
    until they write one. A persona is never fabricated for them. */
-const DEFAULT_USER: User = {
-  id: "",
-  email: null,
-  guest: false,
-  name: "Guest",
-  initials: "GU",
-  ar: "",
-  role: "student",
-  interests: [],
-  arabicLevel: "reading",
-  goalMinutes: 30,
-  institution: null,
-  intention: "understand",
-};
+
 
 /* the teacher's own vessels — created in the classroom, kept by the
    account. Students arrive through real enrollment, never by claim. */
@@ -1297,11 +1282,6 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     }
   }, [toast]);
 
-  /* the teacher's vessel — a real course row the server keeps */
-  const createCourse = useCallback((title: string) => {
-    void createCourseFull({ title, category: "Tafsīr", level: "Beginner", lessonMinutes: 15, about: "" });
-  }, []);
-
   /* the academy's full publish — a real course row with its real shape */
   const createCourseFull = useCallback(async (d: { title: string; category: string; level: string; lessonMinutes: number; about: string }): Promise<boolean> => {
     const r = await pushCourse({ title: d.title, category: d.category, level: d.level, lessonMinutes: d.lessonMinutes, about: d.about });
@@ -1318,6 +1298,11 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     toast("A real course is published — the shelf holds it", "noor");
     return true;
   }, [audit, toast]);
+
+  /* the teacher's vessel — a real course row the server keeps */
+  const createCourse = useCallback((title: string) => {
+    void createCourseFull({ title, category: "Tafsīr", level: "Beginner", lessonMinutes: 15, about: "" });
+  }, [createCourseFull]);
 
   const deleteCourseCloud = useCallback(async (id: string): Promise<boolean> => {
     const ok = await deleteCourse(id);
@@ -1598,7 +1583,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       link: "profile/settings",
     });
     return app.id;
-  }, [user, pushNotif]);
+  }, [user, pushNotif, toast]);
 
   /* THE one place a role changes after the door. Capability-guarded:
      only a hand holding platform.users may review — the same law the
@@ -1673,7 +1658,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       pushNotif({ category: "learning", priority: "normal", kind: "learn", title: "Lesson complete", body: "The lesson stands finished in your record. The next one opens when you do.", time: "now", link: "learn" });
       if (!opts?.quiet) toast("Lesson complete — the streak grows by one day", "noor");
     }
-  }, [touchStreak, toast]);
+  }, [touchStreak, toast, pushNotif]);
 
   /* the quiz's honest record — the best score is kept, the toast tells the truth */
   const recordQuizScore = useCallback((id: string, score: number, of: number) => {
@@ -1685,7 +1670,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     });
     pushNotif({ category: "learning", priority: "normal", kind: "grade", title: "Quiz answered", body: `Your best on ${id === "l12" ? "Lesson 12" : id}: ${score} of ${of}. The record keeps it.`, time: "now", link: "profile" });
     touchStreak(5);
-  }, [touchStreak]);
+  }, [touchStreak, pushNotif]);
 
   /* ---- chat that survives the reload ------------------------------ */
   const setChatDraft = useCallback((convId: string, text: string) => {
@@ -1772,11 +1757,13 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       chatDrafts, setChatDraft, chatExtra, pushChatMsg,
       toasts, toast, dismissToast,
     }),
-    [hydrated, user, completeOnboarding, signOut, route, dir, go, back, searchOpen, noorOpen,
+    [hydrated, user, completeOnboarding, signOut, route, dir, go, back, searchOpen, noorOpen, setNoorOpen,
       saved, toggleSave, likes, toggleLike, reactions, setReaction, noorSeed,
       follows, toggleFollow, enrolled, enroll,
       feedPosts, people, serverConvs, cloudSyncing, refreshCloud, startDM, subscribeThread,
+      teacherCourses, createCourse,
       myPosts, addPost, removeMyPost, notifItems, unreadNotifs, markNotifRead, markNotifsRead, pushNotif,
+      announcements, announce, comments, addComment, arrivePublic, bindIdentity, soundPrefs,
       auditLog, audit, flags, setFlag, noorState, reduceMotion, ambientOn,
       textLarge, theme, setTheme, notifs, celebrateSound,
       nowPlaying, playMedia, toggleMedia, seekMedia, tickMedia, playQueueIndex, closeMedia,

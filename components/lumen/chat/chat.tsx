@@ -2,11 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import {
-  Archive, ArchiveRestore, BarChart3, Bell, BellOff, Bookmark, BookmarkCheck, Check, CheckCheck, ChevronLeft, ChevronRight, Pause,
-  FileText, Film, Flame, Forward, GraduationCap, Image as ImageIcon, Landmark, Link2, Mic,
-  MoonStar, Paperclip, Pin, Play, Plus, Radio, Reply, Search, Send, Smile, Sparkles, Trash2, UserPlus, Users, X,
-} from "lucide-react";
+import {Archive, ArchiveRestore, BarChart3, Bell, BellOff, Bookmark, BookmarkCheck, Check, CheckCheck, ChevronLeft, ChevronRight, Pause, FileText, Flame, Forward, GraduationCap, Image as ImageIcon, Landmark, Link2, Mic, MoonStar, Paperclip, Pin, Play, Plus, Radio, Reply, Search, Send, Smile, Sparkles, Trash2, UserPlus, Users, X} from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { CONVERSATIONS, PEOPLE, STICKERS, type Conversation, type Msg } from "@/lib/data";
 import { vaultURL, revokeURL } from "@/lib/vault";
@@ -83,7 +79,8 @@ export function ChatList({
     Object.fromEntries(CONVERSATIONS.filter((c) => c.muted).map((c) => [c.id, true])),
   );
   const ctx = useIBALSafe();
-  const serverConvs = ctx?.serverConvs ?? [];
+  /* a stable identity — the directory list must not rebuild every render */
+  const serverConvs = useMemo(() => ctx?.serverConvs ?? [], [ctx?.serverConvs]);
   /* the platform's real hands — a directory search reaches the
      server's own roster; a hand found here opens a true DM */
   const [found, setFound] = useState<Person[]>([]);
@@ -309,22 +306,34 @@ export function ConvoAvatar({ c, size }: { c: Conversation; size: number }) {
    THE THREAD — messages, actions, receipts, presence
    ============================================================ */
 
-export function ChatThread({
-  convoId, onBack, onToast, override,
-}: {
+/* the door holds the gate — the room only mounts when a real
+   conversation stands behind it. Hooks live in the room, which
+   mounts once and stays mounted: their order never flips. */
+export function ChatThread(props: {
   convoId: string;
   onBack?: () => void;
   onToast?: (t: string, tone?: "ok" | "noor") => void;
   /* the laboratory's own room — the bench that holds every kind */
   override?: Conversation;
 }) {
-  const convo = override ?? CONVERSATIONS.find((c) => c.id === convoId);
-  const say = (t: string, tone: "ok" | "noor" = "ok") => onToast?.(t, tone);
-  const ctx = useIBALSafe();
-
+  const convo = props.override ?? CONVERSATIONS.find((c) => c.id === props.convoId);
   /* no room and no bench — nothing to render. Production threads
      arrive from the server; the bench arrives from the laboratory. */
   if (!convo) return null;
+  return <ThreadRoom key={convo.id} convo={convo} {...props} />;
+}
+
+function ThreadRoom({
+  convoId, onBack, onToast, override: _override, convo,
+}: {
+  convoId: string;
+  onBack?: () => void;
+  onToast?: (t: string, tone?: "ok" | "noor") => void;
+  override?: Conversation;
+  convo: Conversation;
+}) {
+  const say = (t: string, tone: "ok" | "noor" = "ok") => onToast?.(t, tone);
+  const ctx = useIBALSafe();
 
   const [msgs, setMsgs] = useState<Msg[]>(convo.messages);
   const [myReactions, setMyReactions] = useState<Record<string, ReactionKey>>({});
@@ -577,8 +586,7 @@ export function ChatThread({
   }, [filtered]);
 
   const anyTrayOpen = emojiOpen || stickerOpen || attachOpen;
-  const closeTrays = () => { setEmojiOpen(false); setStickerOpen(false); setAttachOpen(false); };
-
+  
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* ---- header ---- */}
@@ -1033,8 +1041,7 @@ export function MessageBubble({
   const system = m.kind === "system";
   const ctx = useIBALSafe();
   const person = !mine && !noor ? PEOPLE[m.who] : null;
-  const mentions = m.mentions ?? [];
-  const { didLongPress: _didLp, ...hold } = useLongPress(onActions);
+    const { didLongPress: _didLp, ...hold } = useLongPress(onActions);
   const first = group?.first ?? true;
   const last = group?.last ?? true;
 
@@ -1231,16 +1238,18 @@ export function MessageBubble({
 function MediaImage({ m, mine }: { m: Msg; mine: boolean }) {
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const mediaKey = m.media?.key;
   useEffect(() => {
     let alive = true;
     let leased: string | null = null;
-    vaultURL(m.media!.key).then((u) => {
+    if (!mediaKey) return;
+    vaultURL(mediaKey).then((u) => {
       if (!alive) { revokeURL(u); return; }
       leased = u;
       if (u) setUrl(u); else setFailed(true);
     });
     return () => { alive = false; if (leased) revokeURL(leased); };
-  }, [m.media!.key]);
+  }, [mediaKey]);
   const ratio = m.media?.w && m.media?.h ? m.media.w / m.media.h : 16 / 9;
   return (
     <button
@@ -1321,7 +1330,7 @@ function VoiceBubble({ m, mine }: { m: Msg; mine: boolean }) {
       });
     }, 500);
     return () => clearInterval(iv);
-  }, [playing, dur, speed, audioRef.current]);
+  }, [playing, dur, speed]);
 
   const seek = (clientX: number) => {
     const el = waveRef.current;
@@ -1446,7 +1455,7 @@ function VoiceBubble({ m, mine }: { m: Msg; mine: boolean }) {
       {m.summary && (
         <p className="rounded-[var(--r-sm)] px-3 py-2 text-[0.74rem] leading-[1.55]" style={{ background: "var(--bubble-note)", color: "var(--bubble-note-ink)" }}>
           <span className="mono mr-1.5 inline-flex items-center gap-1 text-[0.46rem] tracking-[0.14em]" style={{ color: "var(--aura-violet)" }}>
-            <Sparkles size={9} /> NOOR'S SUMMARY
+            <Sparkles size={9} /> NOOR&apos;S SUMMARY
           </span>
           <br />
           {m.summary}
@@ -1499,7 +1508,7 @@ function CelebrateBubble({ m }: { m: Msg }) {
 }
 
 /* a clip travels as a small stage — its opening is a real act */
-function VideoBubble({ m, mine, onOpen }: { m: Msg; mine: boolean; onOpen: () => void }) {
+function VideoBubble({ m, mine: _mine, onOpen }: { m: Msg; mine: boolean; onOpen: () => void }) {
   const v = m.video!;
   return (
     <div className="w-[264px] max-w-full">
@@ -1530,7 +1539,7 @@ function VideoBubble({ m, mine, onOpen }: { m: Msg; mine: boolean; onOpen: () =>
 /* the room gathers its voice — one tap joins the tally.
    The tally itself is the truth: the vote handler moves the
    counts; the bubble only renders what they now say. */
-function PollBubble({ m, mine, convo, onVote }: { m: Msg; mine: boolean; convo: Conversation; onVote: (optId: string) => void }) {
+function PollBubble({ m, mine: _mine, convo, onVote }: { m: Msg; mine: boolean; convo: Conversation; onVote: (optId: string) => void }) {
   const p = m.poll!;
   const total = p.options.reduce((n, o) => n + o.votes, 0);
   return (
@@ -1641,7 +1650,7 @@ function SummaryBubble({ m, onToast, onAskNoor }: { m: Msg; onToast?: (t: string
   return (
     <div className="flex w-[320px] max-w-full flex-col gap-2.5 px-1.5 py-1">
       <p className="mono flex items-center gap-1.5 text-[0.46rem] tracking-[0.16em]" style={{ color: "var(--aura-violet)" }}>
-        <Sparkles size={10} /> NOOR'S SUMMARY
+        <Sparkles size={10} /> NOOR&apos;S SUMMARY
       </p>
       <p className="text-[0.86rem] font-medium text-[rgba(244,241,234,0.95)]">{m.summaryOf}</p>
       <div className="flex flex-col gap-1.5">

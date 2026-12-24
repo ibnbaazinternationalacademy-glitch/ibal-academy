@@ -4,7 +4,7 @@ import { motion } from "framer-motion";
 import {
   BarChart3, Hand, LogOut, Mic, MicOff, Presentation, Shield, Video, VideoOff,
 } from "lucide-react";
-import { EASE, DUR } from "@/lib/motion";
+
 
 /* ============================================================
    LIVE DOCK — one hand, every control.

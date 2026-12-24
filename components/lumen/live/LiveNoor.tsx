@@ -49,11 +49,12 @@ export default function LiveNoor({
   const visible = seedPts.filter((p) => p.t <= elapsed);
   const incoming = visible.length > 0 && elapsed - visible[visible.length - 1].t < 6;
   const latest = visible[visible.length - 1];
+  const latestId = latest?.id ?? null;
   const seenRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (latest) seenRef.current = latest.id;
-  }, [latest?.id]);
+    if (latestId) seenRef.current = latestId;
+  }, [latestId]);
 
   return (
     <div className="flex min-h-0 flex-col">

@@ -7,7 +7,7 @@ import { DUR, EASE } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { LIVE, PEOPLE } from "@/lib/data";
 import { can } from "@/lib/roles";
-import { Chip } from "@/components/ui/controls";
+
 import { ErrorState, SectionTitle } from "@/components/app/kit";
 import BroadcastDesk from "@/components/lumen/live/BroadcastDesk";
 
@@ -28,7 +28,7 @@ export default function LiveScreen() {
   /* the schedule, seated — the launch seminar's own door + every real
      session the ledger holds; a replay exists only where bytes were
      really carried to the shelf */
-  const { liveSessions, refreshAcademy } = useIBAL();
+  const { liveSessions } = useIBAL();
   const rest = [
     ...LIVE,
     ...liveSessions

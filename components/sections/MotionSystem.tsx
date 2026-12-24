@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Reveal, Section, Plinth, EASE, DUR } from "@/lib/motion";
+import { Section, Plinth, EASE } from "@/lib/motion";
 import { X } from "lucide-react";
 
 const DURATIONS: [string, string, number][] = [

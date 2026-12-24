@@ -2,13 +2,11 @@
 
 import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import {
-  BadgeCheck, Check, Copy, Gift, GraduationCap, Landmark, Link2, Mail, Share2, Sparkles, TrendingUp, User as UserIcon, Users,
-} from "lucide-react";
+import {BadgeCheck, Check, Gift, GraduationCap, Landmark, Link2, Share2, TrendingUp, User as UserIcon, Users} from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { INVITE_AUDIENCES, REFERRAL_STATS } from "@/lib/data";
-import { can } from "@/lib/roles";
+
 import { Avatar } from "@/components/ui/controls";
 import { CoverArt, SectionTitle, StatNum } from "@/components/app/kit";
 

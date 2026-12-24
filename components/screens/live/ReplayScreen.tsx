@@ -29,7 +29,7 @@ export default function ReplayScreen() {
      signed for this hand; otherwise the device's own recording */
   const sid = route.startsWith("live/replay/") ? route.slice("live/replay/".length) : "";
   const serverSession = isServerId(sid) ? liveSessions.find((s) => s.id === sid) : null;
-  const [playing, setPlaying] = useState(false);
+  const [, setPlaying] = useState(false);
   const [pos, setPos] = useState(0);
 
   /* ---- a real recording, or the honest absence of one ----------
@@ -75,9 +75,7 @@ export default function ReplayScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const total = recDur ?? 0;
-  const pct = total > 0 ? (pos / total) * 100 : 0;
-
+  
   return (
     <div className="flex flex-col gap-7 pt-1">
       <div className="flex items-center justify-between">

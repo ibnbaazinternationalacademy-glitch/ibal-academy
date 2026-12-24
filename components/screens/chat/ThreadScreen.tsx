@@ -8,12 +8,12 @@ import {
 } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
-import { CONVERSATIONS, PEOPLE, STICKERS, type Conversation, type Msg } from "@/lib/data";
+import { CONVERSATIONS, STICKERS, type Conversation, type Msg } from "@/lib/data";
 import { Avatar } from "@/components/ui/controls";
 import { Sheet } from "@/components/app/kit";
-import { useLongPress } from "@/components/app/gestures";
+
 import { pickFiles, compressImage, putMedia, startVoice, humanSize } from "@/lib/media";
-import type { MediaPut } from "@/lib/media";
+
 import { revokeURL } from "@/lib/vault";
 import type { ReactionKey } from "@/components/lumen/ReactionBar";
 import { ConvoAvatar, MessageBubble, nameOf, syncPeopleRegistry, EMOJI_SETS, PollComposerSheet, QuizComposerSheet, isDayToken } from "@/components/lumen/chat/chat";
@@ -37,7 +37,7 @@ const WORD_LABEL: Record<ReactionKey, string> = {
    knows — the server's own roster, never a seeded list */
 
 export default function ThreadScreen({ id }: { id?: string }) {
-  const { back, toast, go, serverConvs, people } = useIBAL();
+  const { back, go, serverConvs } = useIBAL();
   /* a server room is the room it claims to be — the id the inbox
      carried resolves to the conversation the platform keeps */
   const serverConv = serverConvs.find((c) => c.id === id);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Camera, CameraOff, ChevronLeft, Eye, Flag, Heart, Mic, MicOff, MonitorUp,
@@ -9,7 +9,6 @@ import {
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { can } from "@/lib/roles";
-import { play as playSound } from "@/lib/audio";
 import { SEMINAR } from "@/lib/data-core";
 import { Avatar } from "@/components/ui/controls";
 import type { ReactionKey } from "@/components/lumen/ReactionBar";
@@ -94,7 +93,7 @@ export default function BroadcastScreen({
     if (roomState?.status === "open") { clear(); return; }
     const t = setTimeout(clear, 12000);
     return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [autoOpen, roomState?.status]);
 
   /* ---- the rig and the WebRTC legs --------------------------------- */
@@ -137,7 +136,7 @@ export default function BroadcastScreen({
     if (!hostView || !roomOpen || roomState?.status === "ended") return;
     if (rig.status === "error" && roomState?.streaming) busRef.current?.patchState({ streaming: false });
     if (rig.status === "live" && roomState?.streaming === false) busRef.current?.patchState({ streaming: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [hostView, roomOpen, roomState?.status, roomState?.streaming, rig.status]);
 
   /* ---- join the room ------------------------------------------------ */
@@ -195,6 +194,23 @@ export default function BroadcastScreen({
     );
     busRef.current = handle;
 
+    /* THE EVENING'S LEDGER — the room the door's flag opened is the
+       room the ledger remembers: the row opens with the hall and the
+       host's own seat registers into it. Without this row the platform
+       keeps no evening: no attendance, no kept words, no replay shelf. */
+    if (autoOpen && user && !user.guest) {
+      void (async () => {
+        const r = await openLiveSession(SEMINAR.title, ROOM);
+        if (r.ok) {
+          sessionRef.current = r.sessionId;
+          joinedAtRef.current = Date.now();
+          await registerForSession(r.sessionId);
+        } else {
+          toast(`The hall is live, but its record could not open — ${r.error}`, "live");
+        }
+      })();
+    }
+
     /* the subscriber exists even before an offer — the offer may arrive any heartbeat */
     subRef.current = attachSubscriber(
       handle?.id ?? "",
@@ -209,8 +225,19 @@ export default function BroadcastScreen({
 
     return () => {
       /* the host that leaves the hall closes it — no ghost rooms,
-         no orphan cameras: the rig dies with its owner */
-      if (autoOpen && handle) { handle.end(); rigStop(); pubRef.current?.close(); }
+         no orphan cameras: the rig dies with its owner, and the
+         ledger's row closes with the evening it remembers */
+      if (autoOpen && handle) {
+        handle.end();
+        rigStop();
+        pubRef.current?.close();
+        if (sessionRef.current) {
+          const sid = sessionRef.current;
+          const minutes = joinedAtRef.current ? Math.round((Date.now() - joinedAtRef.current) / 60000) : 0;
+          void markMyAttendance(sid, minutes, chatCountRef.current > 0).then(() => endLiveSession(sid));
+          sessionRef.current = null;
+        }
+      }
       /* a viewer's seat also writes its minutes before it goes —
          the ledger keeps the honest count of the time held */
       if (!autoOpen && sessionRef.current && joinedAtRef.current) {
@@ -254,7 +281,7 @@ export default function BroadcastScreen({
       }
     })();
     return () => { alive = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [roomOpen, user]);
 
   /* ---- the host's publisher: born when the rig goes live ------------- */
@@ -262,14 +289,14 @@ export default function BroadcastScreen({
     if (!iAmHost || !rigStreamRef() || pubRef.current) return;
     pubRef.current = startPublisher((ev) => busRef.current?.signal(ev), setPubStats);
     return () => { pubRef.current?.close(); pubRef.current = null; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [iAmHost, rig.status]);
 
   /* the camera came back after its death — the senders must carry
      the new tracks, or the hall watches a frozen lamp forever */
   useEffect(() => {
     if (iAmHost && rig.status === "live") pubRef.current?.swapTracks();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [iAmHost, rig.status]);
 
   /* ---- the viewer asks for the stream until it flows ------------------ */
@@ -283,7 +310,7 @@ export default function BroadcastScreen({
     ask();
     const iv = setInterval(ask, 2600);
     return () => clearInterval(iv);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [roomOpen, roomState?.streaming, iAmHost]);
 
   /* the room's line, measured — a ping every four seconds */
@@ -410,28 +437,10 @@ export default function BroadcastScreen({
   const [mic, setMic] = useState(true);
   const [camOn, setCamOn] = useState(true);
 
-  const goLive = async () => {
-    const s = await rigStart();
-    if (!s) {
-      toast(rig.error ?? "The camera did not open — check the permission and try again", "ok");
-      return;
-    }
-    busRef.current?.open({
-      title: SEMINAR.title, host: user?.name ?? "The host", hostId: "",
-      streaming: true, slowMode: false, pinned: null, poll: null,
-    });
-    /* the ledger opens with the hall — the bus carries the evening,
-       the row remembers it */
-    const r = await openLiveSession(SEMINAR.title, ROOM);
-    if (r.ok) {
-      sessionRef.current = r.sessionId;
-      joinedAtRef.current = Date.now();
-    } else {
-      toast("You are live — but the session's record could not be opened", "live");
-    }
-    playSound("live.join");
-    toast("You are LIVE — the hall hears you now", "live");
-  };
+  /* GO LIVE lives on the seminar door: it lights the rig, carries the
+     opening flag, and this screen opens the hall from that flag — the
+     ledger row opens with it (the join effect above). A second go-live
+     function here would be a second truth. */
 
   const endLive = async () => {
     if (recSession) await stopRecording(true);
@@ -538,7 +547,7 @@ export default function BroadcastScreen({
     mine: c.who === busRef.current?.id,
   }));
 
-  const chatRail = (mobile = false) => (
+  const chatRail = (_mobile = false) => (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1" style={{ scrollbarWidth: "none" }}>
         <AnimatePresence initial={false}>

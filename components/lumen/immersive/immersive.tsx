@@ -53,7 +53,7 @@ export function useImmersiveChrome(idleMs = IDLE_MS) {
   }, [arm, reduce]);
 
   useEffect(() => {
-    const onMove = (e: PointerEvent) => {
+    const onMove = (_e: PointerEvent) => {
       const now = Date.now();
       if (now - lastMove.current < 400) return;
       lastMove.current = now;

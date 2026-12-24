@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import {
   ChevronUp, Headphones, ListMusic, Pause, Play, Sparkles, X,
 } from "lucide-react";
@@ -95,7 +95,7 @@ export default function MiniPlayer({ demo }: { demo?: MiniPlayerDemo }) {
               {np.playing ? <Pause size={15} color="var(--s-2)" /> : <Play size={15} color="var(--s-2)" className="ml-0.5" />}
             </button>
             <button
-              onClick={() => { demo ? demo.onClose() : ctx?.closeMedia(); setExpanded(false); }}
+              onClick={() => { if (demo) demo.onClose(); else ctx?.closeMedia(); setExpanded(false); }}
               aria-label="Close the player"
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--l-20)] transition-colors hover:text-[var(--l-60)]"
             >

@@ -21,6 +21,15 @@ import ConnectionDot, { useLinkQuality } from "@/components/lumen/live/Connectio
    BORN IN /design (Live Laboratory) · PROMOTED TO PRODUCTION
    ============================================================ */
 
+type DeviceState = "granted" | "declined" | "absent" | "asking";
+
+const DEVICE_STATES: Record<DeviceState, { line: string; on: boolean }> = {
+  granted: { line: "Ready — the browser has granted it", on: true },
+  declined: { line: "Declined — you can still join and listen", on: false },
+  absent: { line: "Unavailable on this device — join and listen", on: false },
+  asking: { line: "The browser will ask when the room opens", on: false },
+};
+
 export default function WaitingRoom({ id }: { id?: string }) {
   const { go, toast, user } = useIBAL();
   /* the route carries its session — the waiting room belongs to
@@ -41,7 +50,6 @@ export default function WaitingRoom({ id }: { id?: string }) {
      states below come from the real Permissions API / getUserMedia
      — never from a toggle pretending to be a status. The toggles
      remain, as intent: how you wish to arrive inside the room. */
-  type DeviceState = "granted" | "declined" | "absent" | "asking";
   const [micState, setMicState] = useState<DeviceState>("asking");
   const [camState, setCamState] = useState<DeviceState>("asking");
   const probedRef = useRef(false);
@@ -80,13 +88,6 @@ export default function WaitingRoom({ id }: { id?: string }) {
     void probe();
     return () => { cancelled = true; };
   }, []);
-
-  const DEVICE_STATES: Record<DeviceState, { line: string; on: boolean }> = {
-    granted: { line: "Ready — the browser has granted it", on: true },
-    declined: { line: "Declined — you can still join and listen", on: false },
-    absent: { line: "Unavailable on this device — join and listen", on: false },
-    asking: { line: "The browser will ask when the room opens", on: false },
-  };
 
   /* the room fills when the host opens it — presence is the bus's
      truth, never a random walk invented for the wait */

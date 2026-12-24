@@ -21,7 +21,7 @@ import { PEOPLE, type Post } from "@/lib/data";
    ============================================================ */
 
 export default function PostCard({ post, onProfile }: { post: Post; onProfile?: (id: string) => void }) {
-  const { saved, toggleSave, likes, toggleLike, comments, addComment, removeMyPost, go, toast, user } = useIBAL();
+  const { saved, toggleSave, likes, toggleLike, comments, removeMyPost, go, toast, user } = useIBAL();
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [shared, setShared] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -251,7 +251,7 @@ function MenuItem({ label, onClick }: { label: string; onClick: () => void }) {
 
 /* ---- generated post art ---------------------------------------- */
 
-function PostArt({ seed }: { seed: string }) {
+function PostArt({ seed: _seed }: { seed: string }) {
   return (
     <div
       aria-hidden="true"

@@ -7,7 +7,7 @@ import {
   Radio, Users, X,
 } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
-import { HOST_EVENTS, PEOPLE, type HostEvent } from "@/lib/data";
+import { HOST_EVENTS, type HostEvent } from "@/lib/data";
 import { useIBAL } from "@/lib/store";
 import { Avatar, Button, Field } from "@/components/ui/controls";
 import { Sheet } from "@/components/app/kit";

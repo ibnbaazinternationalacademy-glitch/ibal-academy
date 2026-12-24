@@ -46,8 +46,7 @@ export default function ImmersiveLiveDesktop() {
   }, []);
 
   const clock = `${String(Math.floor(elapsed / 60)).padStart(2, "0")}:${String(elapsed % 60).padStart(2, "0")}`;
-  const present = presenting || !visible;
-
+  
   const react = (k: ReactionKey) => {
     setPulse({ id: ++pulseRef.current, k });
     poke();

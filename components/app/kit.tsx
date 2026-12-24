@@ -2,10 +2,8 @@
 
 import { useEffect, useRef, useState, useId } from "react";
 import { createPortal } from "react-dom";
-import { motion, AnimatePresence, useDragControls, type PanInfo } from "framer-motion";
-import {
-  AlertTriangle, ArrowLeft, ChevronRight, RefreshCw, Search, Sparkles, WifiOff,
-} from "lucide-react";
+import { motion, AnimatePresence, useDragControls, type PanInfo, type Variants } from "framer-motion";
+import {ArrowLeft, ChevronRight, RefreshCw, Search, Sparkles, WifiOff} from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL, type NavDir } from "@/lib/store";
 import { NoorDot } from "@/components/noor/NoorOrb";
@@ -90,7 +88,7 @@ export function useModal(open: boolean, onClose: () => void) {
 
 /* ---- screen frame: the grammar of arriving ------------------- */
 
-const VARIANTS: Record<NavDir, any> = {
+const VARIANTS: Record<NavDir, Variants> = {
   push: {
     initial: { opacity: 0, x: 36, filter: "blur(10px)" },
     animate: { opacity: 1, x: 0, filter: "blur(0px)", transition: { duration: DUR.glide, ease: EASE.rise } },
@@ -617,7 +615,7 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange?: (v: bo
 }
 
 export function Row({
-  icon: Icon, title, meta, onClick, right, seed,
+  icon: Icon, title, meta, onClick, right, seed: _seed,
 }: {
   icon?: React.ComponentType<{ size?: number; strokeWidth?: number; color?: string }>;
   title: string;

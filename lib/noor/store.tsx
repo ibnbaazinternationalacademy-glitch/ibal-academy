@@ -17,7 +17,7 @@ import type {
 } from "./types";
 import { convoToMarkdown, download, emptyNoor, exportAll, loadNoor, memoryToText, saveNoor } from "./storage";
 import { resolveProvider, type GenerateEvent } from "./providers";
-import { logAttempt, modeOf, runTool } from "./tools";
+import { logAttempt, modeOf } from "./tools";
 import { seedMemory, seedPrompts, titleFrom } from "./prompts";
 
 /* the words currently arriving — held apart until the answer stands */
