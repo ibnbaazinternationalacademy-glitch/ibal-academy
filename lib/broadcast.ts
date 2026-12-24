@@ -17,16 +17,84 @@
 
    On top of the rig stands the WebRTC leg: the host's stream
    is published to every viewer over RTCPeerConnection, with
-   signaling carried by the live bus. Public STUN only — no
-   TURN is configured on this platform yet, so a symmetric
-   NAT may hold a pair back; that limit is stated, not hidden.
+   signaling carried by the live bus. Public STUN carries the
+   base reach; a TURN relay is merged at runtime when the
+   platform's own flag (feature_flags row key='turn', JSON in
+   note) provides one — a symmetric NAT (the phone networks'
+   usual shape) then gets a real path instead of a held pair.
+   Absent, unreadable or disabled flag → STUN only, honestly.
    ============================================================ */
 
 import type { SignalEvent } from "@/lib/liveBus";
 
 const ICE_SERVERS: RTCIceServer[] = [
-  { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
+  {
+    urls: [
+      "stun:stun.l.google.com:19302",
+      "stun:stun1.l.google.com:19302",
+      "stun:stun.cloudflare.com:3478",
+    ],
+  },
 ];
+
+/* the list the next RTCPeerConnection will carry — STUN until a
+   TURN relay merges in, never a promise the platform can't keep */
+let iceServersNow: RTCIceServer[] = ICE_SERVERS;
+
+export function iceServers(): RTCIceServer[] {
+  return iceServersNow;
+}
+
+export function setIceServers(servers: RTCIceServer[]): void {
+  iceServersNow = servers;
+}
+
+/* THE TURN DOOR — the platform's relay, fetched at runtime.
+
+   A viewer on a phone network sits behind a symmetric NAT; STUN
+   alone cannot open a pair there, and the seminar must reach
+   every phone. The relay's coordinates live in the platform's
+   own flag table (key='turn'), readable by anonymous hands under
+   a policy scoped to that single row, so a guest's browser can
+   merge the relay without signing in. The credentials in that
+   row are public to the room's visitors by design — rotate the
+   key after the gathering. No row, no JSON, no urls → the call
+   returns and STUN keeps carrying, stated, not hidden.
+
+   Fire-and-forget: the first paint never waits on it, and a
+   host that goes live minutes after the page loaded gives the
+   fetch a wide margin. */
+export async function loadTurnConfig(): Promise<void> {
+  try {
+    if (typeof window === "undefined") return;
+    const { supabase } = await import("@/lib/supabase");
+    const sb = await supabase();
+    if (!sb) return;
+    const { data, error } = await sb
+      .from("feature_flags")
+      .select("enabled, note")
+      .eq("key", "turn")
+      .maybeSingle();
+    if (error || !data?.enabled || !data.note) return;
+    const cfg = JSON.parse(data.note) as {
+      urls?: string[] | string;
+      username?: string;
+      credential?: string;
+    };
+    const urls = Array.isArray(cfg.urls) ? cfg.urls : cfg.urls ? [cfg.urls] : [];
+    if (!urls.length) return;
+    setIceServers([
+      ...ICE_SERVERS,
+      {
+        urls,
+        ...(cfg.username ? { username: cfg.username } : {}),
+        ...(cfg.credential ? { credential: cfg.credential } : {}),
+      },
+    ]);
+  } catch {
+    /* no relay tonight — STUN carries what it can, honestly */
+  }
+}
 
 /* ---- the rig's state, told honestly --------------------------- */
 
@@ -381,7 +449,7 @@ export function startPublisher(
   let statTimer: ReturnType<typeof setInterval> | null = null;
 
   const mkPc = (viewerId: string): Peer => {
-    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    const pc = new RTCPeerConnection({ iceServers: iceServers() });
     const peer: Peer = { pc, offerSent: false, bytesPrev: 0, tsPrev: 0 };
     peers.set(viewerId, peer);
     stream.getTracks().forEach((t) => {
@@ -528,7 +596,7 @@ export function attachSubscriber(
         /* a late second offer while one lives — replace cleanly */
         ensureClosed();
       }
-      pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+      pc = new RTCPeerConnection({ iceServers: iceServers() });
       pc.ontrack = (e) => {
         const [remote] = e.streams;
         if (remote) onStream(remote);

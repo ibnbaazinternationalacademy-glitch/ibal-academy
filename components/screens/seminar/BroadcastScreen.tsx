@@ -23,6 +23,7 @@ import {
 import {
   rigStart, rigStop, rigSetMic, rigSetVideo, rigSwitchCamera, rigShareScreen,
   stopScreenShare, rigStreamRef, subscribeRig, startPublisher, attachSubscriber,
+  loadTurnConfig,
   type RigState, type PublisherHandle, type PublisherStats, type SubscriberHandle,
 } from "@/lib/broadcast";
 import AuthSheet from "./AuthSheet";
@@ -134,6 +135,9 @@ export default function BroadcastScreen({
 
   /* ---- join the room ------------------------------------------------ */
   useEffect(() => {
+    /* the relay's coordinates merge the moment they arrive — every
+       peer connection born after this carries the TURN door with it */
+    void loadTurnConfig();
     /* a remount mid-open brings its own camera — the rig is the single
        owner, so this is a no-op when the door already lit it */
     if (autoOpen && !rigStreamRef()) void rigStart().then(() => { /* the publisher's effect wakes with the rig */ });
