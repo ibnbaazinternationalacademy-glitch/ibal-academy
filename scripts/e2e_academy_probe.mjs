@@ -216,8 +216,8 @@ let reelPath = null;
     ok("attendance row", !att, att?.message ?? "");
     const { error: end } = await teacher.from("live_sessions").update({ status: "ended", ended_at: new Date().toISOString() }).eq("id", sess.id);
     ok("session ended", !end);
-    await teacher.from("live_sessions").delete().eq("id", sess.id);
-    ok("probe session deleted");
+    const { error: dend } = await teacher.from("live_sessions").delete().eq("id", sess.id);
+    ok("probe session deleted", !dend, dend?.message ?? "");
   }
 }
 
