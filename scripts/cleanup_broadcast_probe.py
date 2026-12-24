@@ -10,7 +10,7 @@ Run: python3 scripts/cleanup_broadcast_probe.py
 import json, os, sys, urllib.request
 
 PROJ = "tzzwxykmmqprdqqwzlub"
-PATTERN = '^(viewer|sweep)-[0-9]+@example\.com'
+PATTERN = r'^(viewer|sweep)-[0-9]+@example\.com'
 
 
 def mgmt_token():
@@ -60,12 +60,12 @@ def run_dsn(d, sql):
 FIND = f"select u.id, u.email from auth.users u where u.email ~ '{PATTERN}';"
 CLEAN = """
 begin;
-delete from public.follows where follower_id in (select id from auth.users where email ~ '{p}') or following_id in (select id from auth.users where email ~ '{p}');
+delete from public.follows where follower_id in (select id from auth.users where email ~ '{p}') or followee_id in (select id from auth.users where email ~ '{p}');
 delete from public.comments where author_id in (select id from public.profiles where id in (select id from auth.users where email ~ '{p}'));
 delete from public.post_likes where user_id in (select id from public.profiles where id in (select id from auth.users where email ~ '{p}'));
 delete from public.posts where author_id in (select id from public.profiles where id in (select id from auth.users where email ~ '{p}'));
 delete from public.profiles where id in (select id from auth.users where email ~ '{p}');
-delete from auth.refresh_tokens where user_id in (select id from auth.users where email ~ '{p}');
+delete from auth.refresh_tokens where user_id::uuid in (select id from auth.users where email ~ '{p}');
 delete from auth.sessions where user_id in (select id from auth.users where email ~ '{p}');
 delete from auth.mfa_factors where user_id in (select id from auth.users where email ~ '{p}');
 delete from auth.identities where user_id in (select id from auth.users where email ~ '{p}');
