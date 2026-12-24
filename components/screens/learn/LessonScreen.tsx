@@ -9,6 +9,8 @@ import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { ListenButton } from "@/components/app/MiniPlayer";
 import { COURSES, MULK_LESSONS, PEOPLE, TRANSCRIPT } from "@/lib/data";
+import type { MappedLesson } from "@/lib/cloud";
+import { signedUrl } from "@/lib/storage";
 import { Avatar } from "@/components/ui/controls";
 import { BackButton, EmptyState, LightBar, Tabs } from "@/components/app/kit";
 import { celebrate } from "@/lib/celebrate";
@@ -19,7 +21,13 @@ import { celebrate } from "@/lib/celebrate";
    ============================================================ */
 
 export default function LessonScreen({ id }: { id: string }) {
-  const { go, toast, setNoorOpen, saved, toggleSave, nowPlaying, playMedia, markLessonDone, lessonDone } = useIBAL();
+  const { go, toast, setNoorOpen, saved, toggleSave, nowPlaying, playMedia, markLessonDone, lessonDone, courses, studies, enroll } = useIBAL();
+  /* a server course's lesson lives in its own real room below —
+     real bytes, real completion; the mulk room follows this branch */
+  const serverCourse = courses.find((c) => c.id === id);
+  if (serverCourse) {
+    return <CloudLessonRoom key={id} courseId={id} />;
+  }
   const course = COURSES.find((c) => c.id === id);
   /* the lesson you stand on is the first one the record shows
      unfinished — a fresh account begins at the opening */
@@ -536,3 +544,218 @@ const FLASHCARDS = [
     ref: "AL-QURṬUBĪ",
   },
 ];
+
+
+/* ============================================================
+   THE CLOUD LESSON ROOM — a server course's own video room.
+   The bytes come from the lesson-videos vault under the
+   enrolled-hand policy; the completion is a real row the
+   moment the hand says so; the certificate's RPC waits at one
+   hundred percent. Enrolled hands watch; others see the door.
+   ============================================================ */
+
+function CloudLessonRoom({ courseId }: { courseId: string }) {
+  const { go, toast, courses, studies, enrolled, enroll, markCloudLessonDone, lessonDone, refreshAcademy } = useIBAL();
+  const course = courses.find((c) => c.id === courseId);
+  const [lessons, setLessons] = useState<MappedLesson[]>([]);
+  const [idx, setIdx] = useState(0);
+  const [src, setSrc] = useState<string | null>(null);
+  const [mediaErr, setMediaErr] = useState<string | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const startedAt = useRef<number>(0);
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const pulled = await new Promise<MappedLesson[]>((resolve) => {
+        void (async () => {
+          const { pullLessons } = await import("@/lib/cloud");
+          const r = await pullLessons(courseId);
+          resolve(r.ok ? r.lessons : []);
+        })();
+      });
+      if (!alive) return;
+      setLessons(pulled);
+      const firstOpen = pulled.findIndex((l) => !(lessonDone[l.id] || studies.completions[l.id]));
+      setIdx(firstOpen >= 0 ? firstOpen : 0);
+    })();
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [courseId]);
+
+  const lesson = lessons[idx] ?? null;
+  const isEnrolled = !!enrolled[courseId] || !!studies.enrolled[courseId];
+  const doneOf = (lessonId: string) => !!(lessonDone[lessonId] || studies.completions[lessonId]);
+  const doneCount = lessons.filter((l) => doneOf(l.id)).length;
+  const pct = lessons.length ? Math.round((doneCount / lessons.length) * 100) : 0;
+
+  /* the vault's signed door opens per lesson — a private room,
+     a fresh key each visit */
+  useEffect(() => {
+    setSrc(null);
+    setMediaErr(null);
+    if (!lesson?.mediaPath || !isEnrolled) return;
+    let alive = true;
+    void (async () => {
+      const url = await signedUrl("lesson-videos", lesson.mediaPath as string, 3600);
+      if (!alive) return;
+      if (url) setSrc(url);
+      else setMediaErr("The video's key could not be cut — try again in a moment");
+    })();
+    return () => { alive = false; };
+  }, [lesson?.mediaPath, isEnrolled]);
+
+  if (!course) {
+    return (
+      <div className="flex flex-col gap-8 pt-6">
+        <BackButton to="learn" label="Courses" />
+        <EmptyState
+          title="That course is not on the shelf"
+          hint="The link pointed at a course that has not been published here."
+          action="Browse courses"
+          onAction={() => go("learn")}
+        />
+      </div>
+    );
+  }
+
+  const complete = async () => {
+    if (!lesson) return;
+    const watched = startedAt.current ? Math.round((Date.now() - startedAt.current) / 1000) : lesson.min * 60;
+    const newPct = await markCloudLessonDone(courseId, lesson.id, course.title, watched);
+    if (newPct !== null) {
+      celebrate({
+        eyebrow: `LESSON ${lesson.n} OF ${lessons.length} · COMPLETE`,
+        title: "The lesson is settling in.",
+        lines: [
+          newPct >= 100
+            ? `Every lesson stands in your record — the certificate's serial has been minted against the course's own teacher.`
+            : `Lesson ${lesson.n} stands in your record — ${newPct}% of the course now holds.`,
+        ],
+        actions: [
+          ...(idx < lessons.length - 1 ? [{ label: "Next lesson", onClick: () => setIdx(idx + 1), primary: true }] : []),
+          { label: "Back to course", onClick: () => go(`learn/course/${courseId}`) },
+        ],
+        share: {
+          id: "lesson",
+          eyebrow: "A LESSON COMPLETE",
+          title: "The lesson is settling in",
+          sub: `Lesson ${lesson.n} of ${course.title} — kept in the record.`,
+          stat: String(lesson.n),
+          statLabel: `OF ${lessons.length} LESSONS`,
+        },
+      });
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-7 pt-1">
+      <div className="flex items-center justify-between">
+        <BackButton to={`learn/course/${courseId}`} />
+        {isEnrolled && lessons.length > 0 && (
+          <span className="mono text-[0.6rem] tracking-[0.16em] text-[var(--l-40)]">{doneCount} / {lessons.length} · {pct}%</span>
+        )}
+      </div>
+
+      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-10">
+        <div className="flex min-w-0 flex-col gap-7">
+          {/* the scene — a real video when the vault holds one */}
+          <div className="relative aspect-video w-full overflow-hidden rounded-[var(--r-lg)] bg-[var(--s-1)]" style={{ boxShadow: "0 40px 100px -40px rgba(0,0,0,0.95)" }}>
+            {src ? (
+              <video
+                ref={videoRef}
+                src={src}
+                controls
+                playsInline
+                className="h-full w-full object-cover"
+                onPlay={() => { if (!startedAt.current) startedAt.current = Date.now(); }}
+                onError={() => setMediaErr("The video refused to play — the file may still be travelling")}
+              />
+            ) : isEnrolled ? (
+              <div className="flex h-full w-full flex-col items-center justify-center gap-3">
+                {lesson?.mediaPath ? (
+                  mediaErr ? (
+                    <>
+                      <p className="max-w-[36ch] text-center text-[0.86rem] text-[var(--l-40)]">{mediaErr}</p>
+                      <button onClick={() => { setMediaErr(null); setSrc(null); }} className="mono rounded-full px-5 py-2.5 text-[0.6rem] tracking-[0.14em] text-[var(--noor)]" style={{ boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.3)" }}>CUT THE KEY AGAIN</button>
+                    </>
+                  ) : (
+                    <p className="mono text-[0.6rem] tracking-[0.18em] text-[var(--l-40)]">CUTTING THE VIDEO&apos;S KEY…</p>
+                  )
+                ) : (
+                  <div className="flex flex-col items-center gap-3">
+                    <p className="serif text-[1.15rem] text-[var(--l-80)]">{lesson ? `Lesson ${lesson.n} — ${lesson.title}` : "The course awaits its lessons"}</p>
+                    <p className="max-w-[42ch] text-center text-[0.85rem] leading-[1.7] text-[var(--l-40)]">
+                      {lesson ? "This lesson rides on its reading and notes — the teacher has not attached video yet." : "The teacher has not poured the lessons yet — they arrive as real teaching, never as placeholders."}
+                    </p>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="flex h-full w-full flex-col items-center justify-center gap-4 px-6 text-center">
+                <p className="serif text-[1.2rem] text-[var(--l-80)]">Take your seat first</p>
+                <p className="max-w-[40ch] text-[0.85rem] leading-[1.7] text-[var(--l-40)]">Enrollment is free and forever — the vault serves its lessons to enrolled hands only.</p>
+                <button
+                  onClick={() => { enroll(courseId, course.title); void refreshAcademy(); }}
+                  className="min-h-[48px] rounded-full px-8 text-[0.86rem] font-medium text-black transition-all duration-300 hover:scale-[1.01]"
+                  style={{ background: "var(--l-100)", boxShadow: "0 0 30px -8px rgba(239,230,209,0.55)" }}
+                >
+                  Begin this course — free, forever
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* the lesson's own face */}
+          <div>
+            <span className="kicker">{`LESSON ${lesson?.n ?? 1} · ${course.category.toUpperCase()}`}</span>
+            <h1 className="serif mt-2 text-[1.5rem] text-[var(--l-100)]">{lesson?.title ?? course.title}</h1>
+            {course.about && <p className="mt-3 max-w-[62ch] text-[0.92rem] leading-[1.8] text-[var(--l-60)]">{course.about}</p>}
+          </div>
+
+          {/* the completion — one honest row, pressed by the hand */}
+          {isEnrolled && lesson && (
+            <button
+              onClick={() => void complete()}
+              disabled={doneOf(lesson.id)}
+              className={`min-h-[52px] w-full rounded-full text-[0.88rem] font-medium transition-all duration-300 ${doneOf(lesson.id) ? "text-[var(--ok)]" : "text-black hover:scale-[1.01] active:scale-[0.99]"}`}
+              style={doneOf(lesson.id)
+                ? { boxShadow: "inset 0 0 0 1px rgba(110,231,183,0.35)" }
+                : { background: "var(--l-100)", boxShadow: "0 0 30px -8px rgba(239,230,209,0.55)" }}
+            >
+              {doneOf(lesson.id) ? "COMPLETED — THE RECORD HOLDS IT" : "Mark this lesson complete"}
+            </button>
+          )}
+        </div>
+
+        {/* the curriculum rail */}
+        <aside className="sticky top-24 hidden max-h-[calc(100dvh-140px)] flex-col overflow-y-auto rounded-[var(--r-lg)] lg:flex" style={{ boxShadow: "inset 0 0 0 1px var(--l-06)", background: "rgba(255,255,255,0.015)" }} aria-label="Curriculum">
+          <div className="sticky top-0 z-10 flex items-baseline justify-between px-5 pb-3 pt-5" style={{ background: "linear-gradient(180deg, rgba(2,2,3,0.94), rgba(2,2,3,0.8) 72%, transparent)" }}>
+            <p className="mono text-[0.6rem] tracking-[0.16em] text-[var(--l-40)]">CURRICULUM</p>
+            <p className="mono text-[0.56rem] tracking-[0.12em] text-[var(--l-20)]">{lessons.length} LESSONS</p>
+          </div>
+          <div className="flex flex-col gap-1 px-3 pb-4">
+            {lessons.length === 0 && (
+              <p className="px-3 py-4 text-[0.84rem] leading-[1.7] text-[var(--l-40)]">The teacher has not poured the lessons yet.</p>
+            )}
+            {lessons.map((l, i) => (
+              <button
+                key={l.id}
+                onClick={() => setIdx(i)}
+                className={`group flex min-h-[52px] items-center gap-4 rounded-[var(--r-md)] px-3.5 py-2.5 text-left transition-colors duration-300 hover:bg-[rgba(255,255,255,0.045)] ${i === idx ? "bg-[rgba(255,255,255,0.06)]" : ""}`}
+              >
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full" style={{ background: "var(--s-3)" }}>
+                  {doneOf(l.id) ? <span className="mono text-[0.6rem] text-[var(--ok)]">✓</span> : <Play size={12} color="var(--noor)" fill="var(--noor)" className="ml-0.5" />}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[0.88rem] font-medium text-[var(--l-100)]">{l.title}</span>
+                  <span className="mono mt-1 block text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">LESSON {l.n} · {l.min} MIN</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}

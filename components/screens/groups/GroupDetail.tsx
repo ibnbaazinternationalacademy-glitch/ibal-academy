@@ -6,7 +6,7 @@ import { CalendarDays, FileText, MessageSquare, ShieldCheck } from "lucide-react
 import { DUR, EASE } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { can } from "@/lib/roles";
-import { GROUPS, PEOPLE } from "@/lib/data";
+import type { MappedThread } from "@/lib/cloud";
 import { Avatar } from "@/components/ui/controls";
 import { BackButton, EmptyState, Tabs } from "@/components/app/kit";
 
@@ -18,8 +18,8 @@ import { BackButton, EmptyState, Tabs } from "@/components/app/kit";
    ============================================================ */
 
 export default function GroupDetail({ id }: { id: string }) {
-  const { toast, user } = useIBAL();
-  const group = GROUPS.find((g) => g.id === id);
+  const { toast, user, groups, people, pullThreadsFor, pushThreadIn, pushReplyIn, pullRepliesFor } = useIBAL();
+  const group = groups.find((g) => g.id === id);
   const [tab, setTab] = useState("Discussion");
 
   if (!group) {
@@ -36,7 +36,8 @@ export default function GroupDetail({ id }: { id: string }) {
     );
   }
 
-  const host = PEOPLE[group.host] ?? { initials: group.name.slice(0, 2).toUpperCase(), name: group.name, verified: false, title: "", ar: "", id: group.id };
+  const hostP = people[group.hostId];
+  const host = { initials: hostP?.initials?.slice(0, 2) ?? group.name.slice(0, 2).toUpperCase(), name: hostP?.name ?? group.host, verified: false, title: "", ar: "", id: group.hostId };
 
   return (
     <div className="flex flex-col gap-8 pt-1">

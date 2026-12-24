@@ -6,7 +6,7 @@ import { Users } from "lucide-react";
 import { DUR, EASE } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { usePullToRefresh } from "@/components/app/gestures";
-import { GROUPS, PEOPLE } from "@/lib/data";
+import type { MappedGroup } from "@/lib/cloud";
 import { Avatar, Chip } from "@/components/ui/controls";
 import { SearchBar, SectionTitle } from "@/components/app/kit";
 import { InviteSheet, InviteDoorButton } from "@/components/lumen/Invite";
@@ -16,18 +16,16 @@ import { InviteSheet, InviteDoorButton } from "@/components/lumen/Invite";
    ============================================================ */
 
 export default function GroupsScreen() {
-  const { go, follows, toast } = useIBAL();
+  const { go, toast, groups, people, joinGroupServer, createGroupCloud, user } = useIBAL();
   const [inviteOpen, setInviteOpen] = useState(false);
   const { indicator: pullHint } = usePullToRefresh(async () => {
     await new Promise((r) => setTimeout(r, 900));
     toast("The circles renewed", "noor");
   });
 
-  /* joining is real — the account's own record, kept. A circle's
-     members arrive by joining; no count is claimed for them. */
-  const isJoined = (id: string) => !!follows[`group:${id}`];
-  const mine = GROUPS.filter((g) => isJoined(g.id));
-  const rest = GROUPS.filter((g) => !isJoined(g.id));
+  /* joining is real — the server's own membership row */
+  const mine = groups.filter((g) => g.joined);
+  const rest = groups.filter((g) => !g.joined);
 
   return (
     <>
@@ -81,13 +79,13 @@ export default function GroupsScreen() {
 function GroupRow({
   group: g, i, onClick,
 }: {
-  group: (typeof GROUPS)[number];
+  group: MappedGroup;
   i: number;
   onClick: () => void;
 }) {
-  const { follows, toggleFollow } = useIBAL();
-  /* the honest join — the account's own record, keyed to the circle */
-  const joined = !!follows[`group:${g.id}`];
+  const { joinGroupServer, toast } = useIBAL();
+  /* the honest join — the server's own membership row */
+  const joined = g.joined;
   return (
     <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05, duration: DUR.glide, ease: EASE.rise }}>
       <div className="glass grain flex items-center gap-4 rounded-[var(--r-md)] p-4.5">
@@ -101,13 +99,13 @@ function GroupRow({
               <span className="ar shrink-0 text-[0.95rem] text-[var(--l-40)]">{g.ar}</span>
             </span>
             <span className="mono mt-1.5 block truncate text-[0.58rem] tracking-[0.14em] text-[var(--l-20)]">
-              {g.kind.toUpperCase()} · HOST {PEOPLE[g.host]?.name?.toUpperCase() ?? ""}
+              {g.kind.toUpperCase()} · HOST {String(g.host).toUpperCase()}
             </span>
             <span className="mt-2 line-clamp-2 block text-[0.82rem] leading-snug text-[var(--l-40)]">{g.about}</span>
           </span>
         </button>
         <button
-          onClick={() => toggleFollow(`group:${g.id}`, g.name)}
+          onClick={() => { void joinGroupServer(g.id, !joined).then((ok) => { if (!ok) toast("The seat could not be taken — try again in a moment", "live"); }); }}
           aria-pressed={joined}
           className={`mono shrink-0 self-center rounded-full border px-4.5 py-2.5 text-[0.6rem] tracking-[0.16em] transition-all duration-300 ${joined ? "border-[rgba(239,230,209,0.5)] text-[var(--noor)] glow-warm" : "border-[rgba(239,230,209,0.3)] text-[var(--noor)] hover:bg-[rgba(239,230,209,0.08)]"}`}
         >

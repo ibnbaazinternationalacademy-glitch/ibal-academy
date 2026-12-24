@@ -20,6 +20,8 @@ import {
   joinLive, startRecording, rememberRecording,
   type LiveHandle, type RoomState, type BusChat, type BusReport, type RecSession,
 } from "@/lib/liveBus";
+import { openLiveSession, endLiveSession, registerForSession, markMyAttendance, persistLiveChat, saveReplayPath, pullLiveSessions, hydrateLiveChat } from "@/lib/cloud";
+import { uploadFile } from "@/lib/storage";
 import {
   rigStart, rigStop, rigSetMic, rigSetVideo, rigSwitchCamera, rigShareScreen,
   stopScreenShare, rigStreamRef, subscribeRig, startPublisher, attachSubscriber,
@@ -119,6 +121,11 @@ export default function BroadcastScreen({
   const [chatSheet, setChatSheet] = useState(false);
   const helloTries = useRef(0);
   const lastSendRef = useRef(0);
+  /* THE LIVE MEMORY — the session's own row in the platform's ledger:
+     the host opens it at GO LIVE, every signed-in hand registers into
+     it, the words persist into it, the replay lands on its shelf */
+  const sessionRef = useRef<string | null>(null);
+  const joinedAtRef = useRef<number>(0);
 
   const roomOpen = roomState?.status === "open";
   const iAmHost = roomState ? roomState.hostId === busRef.current?.id : false;
@@ -204,6 +211,12 @@ export default function BroadcastScreen({
       /* the host that leaves the hall closes it — no ghost rooms,
          no orphan cameras: the rig dies with its owner */
       if (autoOpen && handle) { handle.end(); rigStop(); pubRef.current?.close(); }
+      /* a viewer's seat also writes its minutes before it goes —
+         the ledger keeps the honest count of the time held */
+      if (!autoOpen && sessionRef.current && joinedAtRef.current) {
+        const minutes = Math.round((Date.now() - joinedAtRef.current) / 60000);
+        void markMyAttendance(sessionRef.current, minutes, chatCountRef.current > 0);
+      }
       subRef.current?.close();
       handle?.leave();
       busRef.current = null;
@@ -214,6 +227,35 @@ export default function BroadcastScreen({
 
   /* the rig's state, subscribed once */
   useEffect(() => subscribeRig(setRig), []);
+
+  /* THE SIGNED-IN SEAT — when the hall is open and the hand is real,
+     it registers into the session's ledger: the seat is held, the
+     earlier words are hydrated back into the room, the minutes count */
+  useEffect(() => {
+    if (!roomOpen || !user || user.guest) return;
+    let alive = true;
+    void (async () => {
+      const r = await pullLiveSessions(10);
+      if (!alive) return;
+      const live = r.sessions.find((s) => s.room === ROOM && s.status === "live");
+      if (!live) return;
+      sessionRef.current = live.id;
+      joinedAtRef.current = Date.now();
+      await registerForSession(live.id);
+      const hist = await hydrateLiveChat(live.id, 80);
+      if (alive && hist.ok && hist.msgs.length) {
+        setChat((cs) => {
+          const ids = new Set(cs.map((c) => c.id));
+          const add = hist.msgs
+            .filter((m) => !ids.has(m.id))
+            .map((m) => ({ id: m.id, room: ROOM, who: m.senderId, name: m.senderName, text: m.body, at: m.at, deleted: false }) as BusChat);
+          return [...add, ...cs];
+        });
+      }
+    })();
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomOpen, user]);
 
   /* ---- the host's publisher: born when the rig goes live ------------- */
   useEffect(() => {
@@ -325,6 +367,12 @@ export default function BroadcastScreen({
     }
     lastSendRef.current = Date.now();
     busRef.current?.send(t);
+    /* the word also lands in the ledger — signed-in hands only; the
+       guests' words ride the room and are honestly ephemeral */
+    if (sessionRef.current && user && !user.guest) {
+      const elapsed = joinedAtRef.current ? Math.round((Date.now() - joinedAtRef.current) / 1000) : 0;
+      void persistLiveChat(sessionRef.current, t, elapsed);
+    }
     setChatDraft("");
   };
 
@@ -372,6 +420,15 @@ export default function BroadcastScreen({
       title: SEMINAR.title, host: user?.name ?? "The host", hostId: "",
       streaming: true, slowMode: false, pinned: null, poll: null,
     });
+    /* the ledger opens with the hall — the bus carries the evening,
+       the row remembers it */
+    const r = await openLiveSession(SEMINAR.title, ROOM);
+    if (r.ok) {
+      sessionRef.current = r.sessionId;
+      joinedAtRef.current = Date.now();
+    } else {
+      toast("You are live — but the session's record could not be opened", "live");
+    }
     playSound("live.join");
     toast("You are LIVE — the hall hears you now", "live");
   };
@@ -379,6 +436,13 @@ export default function BroadcastScreen({
   const endLive = async () => {
     if (recSession) await stopRecording(true);
     stopScreenShare();
+    /* the ledger closes with the hall — minutes counted, seat held */
+    if (sessionRef.current) {
+      const minutes = joinedAtRef.current ? Math.round((Date.now() - joinedAtRef.current) / 60000) : 0;
+      await markMyAttendance(sessionRef.current, minutes, chatCountRef.current > 0);
+      await endLiveSession(sessionRef.current);
+      sessionRef.current = null;
+    }
     busRef.current?.end();
     rigStop();
     pubRef.current?.close();
@@ -419,7 +483,27 @@ export default function BroadcastScreen({
     setRecPaused(false);
     if (taken) {
       rememberRecording("seminar", taken.key, { dur: taken.dur, title: SEMINAR.title, at: Date.now() });
-      if (!silent) toast("Recording kept — the replay carries it", "noor");
+      /* the replay climbs to its shelf — the session's own row points
+         at it; a recording that stays only on this device is a replay
+         this platform cannot honestly promise */
+      if (sessionRef.current && user && !user.guest) {
+        const sid = sessionRef.current;
+        const fname = `${Date.now()}-seminar.webm`;
+        void (async () => {
+          const { vaultGet } = await import("@/lib/vault");
+          const stored = await vaultGet(taken.key);
+          if (!stored) { toast("The replay stayed local — its bytes could not be read", "live"); return; }
+          const up = await uploadFile("replays", `${sid}/${fname}`, new File([stored.blob], fname, { type: stored.mime || "video/webm" }), undefined, { asGiven: true });
+          if (up.ok) {
+            await saveReplayPath(sid, up.path);
+            toast("The replay reached its shelf — it outlives tonight", "noor");
+          } else {
+            toast(`The replay stayed local — ${up.error}`, "live");
+          }
+        })();
+      } else if (!silent) {
+        toast("Recording kept on this device — sign in as the host to shelf it", "ok");
+      }
     } else if (!silent) toast("The recording came back empty", "ok");
   };
 

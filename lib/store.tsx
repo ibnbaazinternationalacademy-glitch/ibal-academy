@@ -17,6 +17,19 @@ import {
   setServerReaction, setServerFollow, pushMessage, pullMessages,
   subscribeThread as subscribeThreadChannel, pushApplication, ensureDM,
   pullOwnProfile, setServerLike, isServerId, type Person,
+  pullCatalog, pullLessons, pushLesson, setLessonMedia, deleteLesson,
+  enrollCourse, pullMyStudies, markCloudLessonComplete, pullMyCertificates,
+  claimCourseCertificate, pushCourse, deleteCourse,
+  pullLibrary, pushLibraryItem, deleteLibraryItem,
+  pullMySaved, setSavedServer, pullReelsFeed, pushReel, setReelLike,
+  pullGroups, pushGroup, joinGroup, pullGroupThreads, pushGroupThread,
+  pullThreadReplies, pushGroupThreadReply,
+  pushPeerNotification, pullNotifications, markNotificationsRead,
+  openLiveSession, endLiveSession, registerForSession, markMyAttendance,
+  persistLiveChat, hydrateLiveChat, saveReplayPath, pullLiveSessions,
+  type MappedCourse, type MappedLesson, type MappedLibItem, type MappedReel,
+  type MappedGroup, type MappedThread, type MappedReply, type MappedLiveSession,
+  type CertificateRow, type StudyState, type SavedKind,
 } from "@/lib/cloud";
 import {
   play as playSound, bindFirstGesture, setSoundPrefs as pushSoundPrefs,
@@ -217,7 +230,36 @@ type Ctx = {
   toggleFollow: (id: string, name?: string) => void;
   enrolled: Record<string, boolean>;
   enroll: (id: string, title: string) => void;
-  /* the teacher's real vessels — created, kept, never seeded */
+  /* the academy's real shelves — the server's own truth, never seeds */
+  courses: MappedCourse[];
+  library: MappedLibItem[];
+  reels: MappedReel[];
+  groups: MappedGroup[];
+  liveSessions: MappedLiveSession[];
+  certificates: CertificateRow[];
+  studies: StudyState;
+  studyLoaded: boolean;
+  cloudSaved: Record<string, boolean>;
+  refreshAcademy: () => Promise<void>;
+  createCourseFull: (d: { title: string; category: string; level: string; lessonMinutes: number; about: string }) => Promise<boolean>;
+  deleteCourseCloud: (id: string) => Promise<boolean>;
+  pullLessonsFor: (courseId: string) => Promise<MappedLesson[]>;
+  addLessonToCourse: (courseId: string, title: string, minutes: number) => Promise<MappedLesson | null>;
+  setLessonMediaFor: (lessonId: string, path: string) => Promise<boolean>;
+  removeLessonFrom: (lessonId: string) => Promise<boolean>;
+  markCloudLessonDone: (courseId: string, lessonId: string, courseTitle: string, seconds?: number) => Promise<number | null>;
+  publishLibraryItem: (d: { title: string; kind: "book" | "research" | "article" | "pdf" | "audio"; desc?: string; pages?: number; filePath?: string; audioPath?: string }) => Promise<boolean>;
+  removeLibraryItem: (id: string) => Promise<boolean>;
+  setSavedOn: (kind: SavedKind, id: string, on: boolean) => Promise<boolean>;
+  uploadReelCloud: (d: { caption: string; tag: string; videoPath: string; durationS?: number }) => Promise<boolean>;
+  likeReelServer: (reelId: string, on: boolean) => Promise<boolean>;
+  createGroupCloud: (d: { name: string; about: string; kind: "interest" | "class" | "institution" }) => Promise<boolean>;
+  joinGroupServer: (groupId: string, on: boolean) => Promise<boolean>;
+  pullThreadsFor: (groupId: string) => Promise<MappedThread[]>;
+  pushThreadIn: (groupId: string, title: string, body: string) => Promise<boolean>;
+  pullRepliesFor: (threadId: string) => Promise<MappedReply[]>;
+  pushReplyIn: (threadId: string, body: string) => Promise<boolean>;
+  /* the teacher's vessels — now the server's own courses, mirrored */
   teacherCourses: TeacherCourse[];
   createCourse: (title: string) => void;
   /* announcements — written once, kept, shown where they belong */
@@ -444,6 +486,19 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [comments, setComments] = useState<PostComment[]>([]);
   const [notifItems, setNotifItems] = useState<NotifItem[]>([]);
+  /* the academy's real shelves — filled from the server, never from a file */
+  const [courses, setCourses] = useState<MappedCourse[]>([]);
+  const [library, setLibrary] = useState<MappedLibItem[]>([]);
+  const [reels, setReels] = useState<MappedReel[]>([]);
+  const [groups, setGroups] = useState<MappedGroup[]>([]);
+  const [liveSessions, setLiveSessions] = useState<MappedLiveSession[]>([]);
+  const [certificates, setCertificates] = useState<CertificateRow[]>([]);
+  const [studies, setStudies] = useState<StudyState>({ enrolled: {}, completions: {}, ok: false });
+  const [studyLoaded, setStudyLoaded] = useState(false);
+  const [cloudSaved, setCloudSaved] = useState<Record<string, boolean>>({});
+  /* the academy pull rides its own ref so the general cloud sync can
+     reach it regardless of declaration order */
+  const refreshAcademyRef = useRef<() => Promise<void>>(async () => {});
   const [auditLog, setAuditLog] = useState<AuditEntry[]>([]);
   const [flags, setFlags] = useState<Record<string, boolean>>(DEFAULT_FLAGS);
   const [noorState, setNoorState] = useState<"idle" | "thinking" | "responding">("idle");
@@ -898,6 +953,22 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
           messages: [],
         })));
       }
+      /* the academy's shelves, the bell's memory — real rows all */
+      await refreshAcademyRef.current();
+      const notifs = await pullNotifications(40);
+      if (notifs.ok && notifs.notifs.length) {
+        const cloud: NotifItem[] = notifs.notifs.map((n) => ({
+          id: n.id, category: (n.category === "social" ? "community" : n.category === "live" ? "live" : n.category === "learning" ? "learning" : "system") as NotifItem["category"],
+          priority: n.priority, title: n.title, body: n.body,
+          time: dayStamp(new Date(n.ts).toISOString()), ts: n.ts, read: n.read,
+        }));
+        setNotifItems((local) => {
+          const byId = new Map<string, NotifItem>();
+          for (const l of local) byId.set(l.id, l);
+          for (const c of cloud) byId.set(c.id, c);
+          return [...byId.values()].sort((a, b) => b.ts - a.ts);
+        });
+      }
     } finally {
       setCloudSyncing(false);
     }
@@ -1161,6 +1232,10 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
         setServerFollow(id, next).then((ok) => {
           if (!ok) toast("The follow could not travel — it stays with you for now", "live");
         });
+        const me = userRef.current;
+        if (next && me && !me.guest) {
+          void pushPeerNotification({ userId: id, category: "social", kind: "follow", title: `${me.name} started following your voice`, link: "social" });
+        }
       }
     },
     [follows, toast]
@@ -1169,11 +1244,26 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
   const enroll = useCallback(
     (id: string, title: string) => {
       setEnrolled((s) => ({ ...s, [id]: true }));
+      /* a real enrollment is a real row — and the teacher hears the bell */
+      if (isServerId(id)) {
+        enrollCourse(id).then((ok) => {
+          if (!ok) {
+            toast("The seat could not be taken — the course may not exist yet", "live");
+            return;
+          }
+          setStudies((s) => ({ ...s, enrolled: { ...s.enrolled, [id]: { pct: s.enrolled[id]?.pct ?? 0, currentN: s.enrolled[id]?.currentN ?? 1 } } }));
+        });
+        const teacher = courses.find((c) => c.id === id)?.teacherId;
+        const me = userRef.current;
+        if (teacher && me && !me.guest) {
+          void pushPeerNotification({ userId: teacher, category: "learning", kind: "enroll", title: `${me.name} enrolled in ${title}`, body: "A new seat was taken in your course.", link: `learn/course/${id}` });
+        }
+      }
       /* a real enrollment is a real event — the bell carries it */
       pushNotif({ category: "learning", priority: "normal", kind: "learn", title: "Enrolled", body: `You sit in ${title} now — the first lesson opens when you do.`, time: "now", link: `learn/course/${id}` });
       toast(`Enrolled — ${title}`, "noor");
     },
-    [toast, pushNotif]
+    [toast, pushNotif, courses]
   );
 
   const addPost = useCallback((p: Post) => {
@@ -1207,15 +1297,220 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     }
   }, [toast]);
 
-  /* the teacher's vessel — created in the classroom, kept by the account */
+  /* the teacher's vessel — a real course row the server keeps */
   const createCourse = useCallback((title: string) => {
-    setTeacherCourses((c) => [
-      { id: `tc-${Date.now().toString(36)}`, title, createdAt: Date.now(), note: "First lesson awaits its first draft" },
-      ...c,
+    void createCourseFull({ title, category: "Tafsīr", level: "Beginner", lessonMinutes: 15, about: "" });
+  }, []);
+
+  /* the academy's full publish — a real course row with its real shape */
+  const createCourseFull = useCallback(async (d: { title: string; category: string; level: string; lessonMinutes: number; about: string }): Promise<boolean> => {
+    const r = await pushCourse({ title: d.title, category: d.category, level: d.level, lessonMinutes: d.lessonMinutes, about: d.about });
+    if (!r.ok) {
+      toast(`The course could not be published — ${r.error}`, "live");
+      return false;
+    }
+    setCourses((c) => (c.some((x) => x.id === r.course.id) ? c : [r.course, ...c]));
+    setTeacherCourses((t) => [
+      { id: r.course.id, title: r.course.title, createdAt: Date.now(), note: "Published — the shelf is real" },
+      ...t.filter((x) => x.id !== r.course.id),
     ]);
-    audit("classroom.created", title);
-    toast("A new course vessel — the first lesson is yours to pour", "noor");
+    audit("course.published", d.title);
+    toast("A real course is published — the shelf holds it", "noor");
+    return true;
   }, [audit, toast]);
+
+  const deleteCourseCloud = useCallback(async (id: string): Promise<boolean> => {
+    const ok = await deleteCourse(id);
+    if (ok) {
+      setCourses((c) => c.filter((x) => x.id !== id));
+      setTeacherCourses((t) => t.filter((x) => x.id !== id));
+      toast("The course was taken down", "ok");
+    } else {
+      toast("The course could not be taken down — it is not yours, or the wire failed", "live");
+    }
+    return ok;
+  }, [toast]);
+
+  const pullLessonsFor = useCallback(async (courseId: string): Promise<MappedLesson[]> => {
+    const r = await pullLessons(courseId);
+    return r.ok ? r.lessons : [];
+  }, []);
+
+  const addLessonToCourse = useCallback(async (courseId: string, title: string, minutes: number): Promise<MappedLesson | null> => {
+    const existing = await pullLessons(courseId);
+    const n = (existing.lessons.length ? Math.max(...existing.lessons.map((l) => l.n)) : 0) + 1;
+    const r = await pushLesson(courseId, { title, minutes, n });
+    if (!r.ok) {
+      toast(`The lesson could not be added — ${r.error}`, "live");
+      return null;
+    }
+    setCourses((cs) => cs.map((c) => (c.id === courseId ? { ...c, lessonsCount: c.lessonsCount + 1 } : c)));
+    return r.lesson;
+  }, [toast]);
+
+  const setLessonMediaFor = useCallback(async (lessonId: string, path: string): Promise<boolean> => {
+    const ok = await setLessonMedia(lessonId, path);
+    if (!ok) toast("The lesson's media could not be attached", "live");
+    return ok;
+  }, [toast]);
+
+  const removeLessonFrom = useCallback(async (lessonId: string): Promise<boolean> => {
+    const ok = await deleteLesson(lessonId);
+    if (ok) toast("The lesson was removed", "ok");
+    return ok;
+  }, [toast]);
+
+  /* a real completion is a real row — and at one hundred percent
+     the certificate's RPC mints the serial itself */
+  const markCloudLessonDone = useCallback(async (courseId: string, lessonId: string, courseTitle: string, seconds = 0): Promise<number | null> => {
+    const r = await markCloudLessonComplete(courseId, lessonId, seconds);
+    if (!r.ok) {
+      toast("The completion could not be recorded — check your seat on the course", "live");
+      return null;
+    }
+    setLessonDone((m) => ({ ...m, [lessonId]: true }));
+    setStudies((s) => ({ ...s, enrolled: { ...s.enrolled, [courseId]: { pct: r.pct, currentN: s.enrolled[courseId]?.currentN ?? 1 } } }));
+    if (r.pct >= 100) {
+      const cert = await claimCourseCertificate(courseId);
+      if (cert.ok && cert.serial && cert.serial !== "already-issued") {
+        setCertificates((cs) => [{ id: cert.serial, title: courseTitle, grade: "Complete", serial: cert.serial, issuedAt: new Date().toISOString() }, ...cs]);
+        pushNotif({ category: "learning", priority: "high", kind: "learn", title: "Certificate earned", body: `${courseTitle} is complete — serial ${cert.serial}. The record holds it.`, time: "now", link: "profile" });
+        toast(`Certificate earned — ${cert.serial}`, "noor");
+      }
+    }
+    return r.pct;
+  }, [toast, pushNotif]);
+
+  const publishLibraryItem = useCallback(async (d: { title: string; kind: "book" | "research" | "article" | "pdf" | "audio"; desc?: string; pages?: number; filePath?: string; audioPath?: string }): Promise<boolean> => {
+    const r = await pushLibraryItem(d);
+    if (!r.ok) {
+      toast(`The shelf refused the item — ${r.error ?? "unknown"}`, "live");
+      return false;
+    }
+    await refreshAcademyRef.current();
+    audit("library.published", d.title);
+    toast("The reading room holds it now", "noor");
+    return true;
+  }, [audit, toast]);
+
+  const removeLibraryItem = useCallback(async (id: string): Promise<boolean> => {
+    const ok = await deleteLibraryItem(id);
+    if (ok) {
+      setLibrary((l) => l.filter((x) => x.id !== id));
+      toast("The item left the shelf", "ok");
+    }
+    return ok;
+  }, [toast]);
+
+  const setSavedOn = useCallback(async (kind: SavedKind, id: string, on: boolean): Promise<boolean> => {
+    const ok = await setSavedServer(kind, id, on);
+    if (ok) setCloudSaved((s) => ({ ...s, [`${kind}:${id}`]: on }));
+    return ok;
+  }, []);
+
+  const uploadReelCloud = useCallback(async (d: { caption: string; tag: string; videoPath: string; durationS?: number }): Promise<boolean> => {
+    const r = await pushReel(d);
+    if (!r.ok) {
+      toast(`The reel could not be published — ${r.error ?? "unknown"}`, "live");
+      return false;
+    }
+    const feed = await pullReelsFeed();
+    if (feed.ok) {
+      setReels(feed.reels);
+      setPeople((p) => ({ ...p, ...feed.people }));
+    }
+    toast("The reel stands on the wall", "noor");
+    return true;
+  }, [toast]);
+
+  const likeReelServer = useCallback(async (reelId: string, on: boolean): Promise<boolean> => {
+    const ok = await setReelLike(reelId, on);
+    if (ok) {
+      setReels((rs) => rs.map((r) => (r.id === reelId ? { ...r, liked: on, likeCount: Math.max(0, r.likeCount + (on ? 1 : -1)) } : r)));
+    }
+    return ok;
+  }, []);
+
+  const createGroupCloud = useCallback(async (d: { name: string; about: string; kind: "interest" | "class" | "institution" }): Promise<boolean> => {
+    const r = await pushGroup(d);
+    if (!r.ok) {
+      toast(`The circle could not be opened — ${r.error ?? "unknown"}`, "live");
+      return false;
+    }
+    await refreshAcademyRef.current();
+    toast("The circle is open — its seats fill with real hands", "noor");
+    return true;
+  }, [toast]);
+
+  const joinGroupServer = useCallback(async (groupId: string, on: boolean): Promise<boolean> => {
+    const ok = await joinGroup(groupId, on);
+    if (ok) setGroups((gs) => gs.map((g) => (g.id === groupId ? { ...g, joined: on, memberCount: Math.max(0, g.memberCount + (on ? 1 : -1)) } : g)));
+    return ok;
+  }, []);
+
+  const pullThreadsFor = useCallback(async (groupId: string): Promise<MappedThread[]> => {
+    const r = await pullGroupThreads(groupId);
+    if (r.ok) setPeople((p) => ({ ...p, ...r.people }));
+    return r.ok ? r.threads : [];
+  }, []);
+
+  const pushThreadIn = useCallback(async (groupId: string, title: string, body: string): Promise<boolean> => {
+    const r = await pushGroupThread(groupId, title, body);
+    return r.ok;
+  }, []);
+
+  const pullRepliesFor = useCallback(async (threadId: string): Promise<MappedReply[]> => {
+    const r = await pullThreadReplies(threadId);
+    if (r.ok) setPeople((p) => ({ ...p, ...r.people }));
+    return r.ok ? r.replies : [];
+  }, []);
+
+  const pushReplyIn = useCallback(async (threadId: string, body: string): Promise<boolean> => {
+    const r = await pushGroupThreadReply(threadId, body);
+    return r.ok;
+  }, []);
+
+  /* the academy's whole shelf, pulled in one breath — courses,
+     library, reels, circles, the live record, my studies and saves */
+  const refreshAcademy = useCallback(async () => {
+    const [cat, lib, rel, grp, live, studies, certs, saved] = await Promise.all([
+      pullCatalog(), pullLibrary(), pullReelsFeed(), pullGroups(),
+      pullLiveSessions(30), pullMyStudies(), pullMyCertificates(), pullMySaved(),
+    ]);
+    if (cat.ok) {
+      setCourses(cat.courses);
+      setPeople((p) => ({ ...p, ...cat.people }));
+    }
+    if (lib.ok) {
+      setLibrary(lib.items);
+      setPeople((p) => ({ ...p, ...lib.people }));
+    }
+    if (rel.ok) {
+      setReels(rel.reels);
+      setPeople((p) => ({ ...p, ...rel.people }));
+    }
+    if (grp.ok) {
+      setGroups(grp.groups);
+      setPeople((p) => ({ ...p, ...grp.people }));
+    }
+    if (live.ok) {
+      setLiveSessions(live.sessions);
+      setPeople((p) => ({ ...p, ...live.people }));
+    }
+    if (studies.ok) setStudies(studies);
+    if (certs.ok) setCertificates(certs.certs);
+    if (saved.ok) setCloudSaved(saved.saved);
+    setStudyLoaded(true);
+    setTeacherCourses((t) => {
+      const server = cat.ok ? cat.courses.filter((c) => c.mine).map((c) => ({ id: c.id, title: c.title, createdAt: Date.now(), note: "Published — the shelf is real" })) : [];
+      const byId = new Map<string, TeacherCourse>();
+      for (const l of t) byId.set(l.id, l);
+      for (const s of server) byId.set(s.id, s);
+      return [...byId.values()];
+    });
+  }, []);
+  refreshAcademyRef.current = refreshAcademy;
+
 
   /* an announcement — written once, kept, delivered where it was addressed */
   const announce = useCallback((text: string, to: string[]) => {
@@ -1449,6 +1744,11 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       enrolled, enroll,
       feedPosts, people, serverConvs, cloudSyncing, refreshCloud, startDM, subscribeThread,
       teacherCourses, createCourse,
+      courses, library, reels, groups, liveSessions, certificates, studies, studyLoaded,
+      cloudSaved, refreshAcademy, createCourseFull, deleteCourseCloud, pullLessonsFor,
+      addLessonToCourse, setLessonMediaFor, removeLessonFrom, markCloudLessonDone,
+      publishLibraryItem, removeLibraryItem, setSavedOn, uploadReelCloud, likeReelServer,
+      createGroupCloud, joinGroupServer, pullThreadsFor, pushThreadIn, pullRepliesFor, pushReplyIn,
       announcements, announce,
       comments, addComment,
       myPosts, addPost, removeMyPost,
@@ -1483,7 +1783,12 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       updateUser, applications, submitApplication, reviewApplication,
       streak, activityDays, lessonDone, quizBest, recordQuizScore, markLessonDone,
       chatDrafts, setChatDraft, chatExtra, pushChatMsg,
-      toasts, toast, dismissToast, setSoundPref]
+      toasts, toast, dismissToast, setSoundPref,
+      courses, library, reels, groups, liveSessions, certificates, studies, studyLoaded,
+      cloudSaved, refreshAcademy, createCourseFull, deleteCourseCloud, pullLessonsFor,
+      addLessonToCourse, setLessonMediaFor, removeLessonFrom, markCloudLessonDone,
+      publishLibraryItem, removeLibraryItem, setSavedOn, uploadReelCloud, likeReelServer,
+      createGroupCloud, joinGroupServer, pullThreadsFor, pushThreadIn, pullRepliesFor, pushReplyIn]
   );
 
   return <IBALCtx.Provider value={value}>{children}</IBALCtx.Provider>;

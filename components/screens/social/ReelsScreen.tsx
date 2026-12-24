@@ -6,7 +6,8 @@ import { Bookmark, ChevronLeft, Heart, MessageCircle, Pause, Play, Share2 } from
 import { useIBAL } from "@/lib/store";
 import { BackButton, Sheet } from "@/components/app/kit";
 import { Avatar } from "@/components/ui/controls";
-import { PEOPLE, REELS } from "@/lib/data";
+import type { MappedReel } from "@/lib/cloud";
+import { signedUrl } from "@/lib/storage";
 import { EASE } from "@/lib/motion";
 import { REACTIONS } from "@/components/lumen/ReactionBar";
 import ReelIdentity from "@/components/lumen/reels/ReelIdentity";
@@ -27,7 +28,7 @@ import ReelRelated from "@/components/lumen/reels/ReelRelated";
 const REEL_SECONDS = 28;
 
 export default function ReelsScreen() {
-  const { reactions, setReaction, saved, toggleSave, toast, back } = useIBAL();
+  const { reactions, setReaction, saved, toggleSave, toast, back, reels, likeReelServer, uploadReelCloud, user } = useIBAL();
   const [active, setActive] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [progress, setProgress] = useState(0);
@@ -36,12 +37,16 @@ export default function ReelsScreen() {
   const lastTap = useRef(0);
   const scrollRef = useRef<HTMLDivElement>(null);
 
+  /* the wall is the server's own truth — the local alias keeps the
+     screen's own naming; a reel that holds real bytes plays them */
+  const REEL_LIST: (MappedReel & { __signed?: string })[] = reels;
+
   /* double-tap anywhere on the current — the heart answers */
   const tapScene = () => {
     const now = Date.now();
     if (now - lastTap.current < 340) {
       setBurst((b) => b + 1);
-      const r = REELS[active];
+      const r = REEL_LIST[active];
       if (r && !reactions[r.id]) setReaction(r.id, "loved");
       lastTap.current = 0;
     } else lastTap.current = now;
@@ -53,14 +58,14 @@ export default function ReelsScreen() {
     if (!el) return;
     const onScroll = () => {
       const i = Math.round(el.scrollTop / el.clientHeight);
-      setActive(Math.min(REELS.length - 1, Math.max(0, i)));
+      setActive(Math.min(REEL_LIST.length - 1, Math.max(0, i)));
     };
     el.addEventListener("scroll", onScroll, { passive: true });
     return () => el.removeEventListener("scroll", onScroll);
   }, []);
 
   const jumpTo = (id: string) => {
-    const i = REELS.findIndex((r) => r.id === id);
+    const i = REEL_LIST.findIndex((r) => r.id === id);
     if (i < 0) return;
     const el = scrollRef.current;
     if (el) el.scrollTo({ top: i * el.clientHeight, behavior: "smooth" });
@@ -76,7 +81,7 @@ export default function ReelsScreen() {
   }, [playing, commentsFor]);
 
   useEffect(() => {
-    if (progress >= 100 && active < REELS.length - 1) {
+    if (progress >= 100 && active < REEL_LIST.length - 1) {
       const el = scrollRef.current;
       if (el) el.scrollTo({ top: (active + 1) * el.clientHeight, behavior: "smooth" });
     }
@@ -93,8 +98,8 @@ export default function ReelsScreen() {
 
   /* hard clamp — a resize or momentum scroll must never push
      the index past the last short (render-time crash guard) */
-  const clamped = Math.min(REELS.length - 1, Math.max(0, active));
-  const current = REELS[clamped];
+  const clamped = Math.min(REEL_LIST.length - 1, Math.max(0, active));
+  const current = REEL_LIST[clamped];
 
   return (
     <div className="max-lg:h-[100dvh] lg:py-5">
@@ -114,7 +119,7 @@ export default function ReelsScreen() {
             className="h-full snap-y snap-mandatory overflow-y-auto max-lg:h-[100dvh] lg:rounded-[var(--r-lg)]"
             style={{ scrollbarWidth: "none" }}
           >
-          {REELS.length === 0 && (
+          {REEL_LIST.length === 0 && (
             <div className="flex h-full flex-col items-center justify-center gap-4 px-8 text-center">
               <span className="kicker">THE STAGE IS STILL DARK</span>
               <h2 className="serif text-[1.35rem] text-[var(--l-100)]">No teaching moments captured yet</h2>
@@ -124,7 +129,7 @@ export default function ReelsScreen() {
               <button onClick={() => history.back()} className="mono min-h-[44px] rounded-full px-5 text-[0.6rem] tracking-[0.16em] text-[var(--l-60)]">BACK</button>
             </div>
           )}
-          {REELS.map((r, i) => {
+          {REEL_LIST.map((r, i) => {
             const live = i === active;
             return (
               <div key={r.id} className="relative h-full w-full snap-start overflow-hidden" onPointerDown={tapScene}>
@@ -178,7 +183,10 @@ export default function ReelsScreen() {
                     at the thumb, on a desk at mid-height */}
                 <div className="absolute right-3.5 z-10 flex flex-col items-center gap-4 max-lg:bottom-24 lg:top-[38%] lg:-translate-y-1/2">
                   <button
-                    onClick={() => setReaction(r.id, reactions[r.id] ? null : "loved")}
+                    onClick={() => {
+                      setReaction(r.id, reactions[r.id] ? null : "loved");
+                      if (r.liked !== undefined) void likeReelServer(r.id, !r.liked);
+                    }}
                     aria-pressed={!!reactions[r.id]}
                     aria-label={reactions[r.id] ? "Your word is set — tap to release it" : "Say a word"}
                     className={`flex min-h-[54px] flex-col items-center gap-1.5 transition-transform active:scale-95 ${reactions[r.id] ? "glow-warm" : ""}`}
@@ -229,7 +237,7 @@ export default function ReelsScreen() {
                   </div>
                   <div className="flex flex-wrap items-center gap-2.5">
                     <span className="mono rounded-full px-3 py-1.5 text-[0.52rem] tracking-[0.16em] text-[var(--noor-deep)]" style={{ background: "rgba(217,198,155,0.10)", boxShadow: "inset 0 0 0 1px rgba(217,198,155,0.22)" }}>{r.tag}</span>
-                    <span className="mono hidden rounded-full px-3 py-1.5 text-[0.52rem] tracking-[0.16em] text-[var(--l-40)] lg:inline" style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}>{PEOPLE[r.author]?.name.toUpperCase()}</span>
+                    <span className="mono hidden rounded-full px-3 py-1.5 text-[0.52rem] tracking-[0.16em] text-[var(--l-40)] lg:inline" style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}>{String(r.author).toUpperCase()}</span>
                   </div>
                   <p className="mt-2.5 text-[0.86rem] leading-[1.6] text-[var(--l-60)]" style={{ textShadow: "0 1px 12px rgba(0,0,0,0.5)" }}>{r.caption}</p>
                   <div className="mt-3 max-w-[360px] hidden lg:block">
@@ -268,7 +276,7 @@ export default function ReelsScreen() {
         {/* ============ the context column — desktop only ============ */}
         <aside className="hidden flex-col gap-5 lg:flex">
           <div className="glass grain rounded-[var(--r-md)] px-5 py-5">
-            <p className="kicker !text-[0.54rem]">NOW PLAYING · {active + 1} OF {REELS.length}</p>
+            <p className="kicker !text-[0.54rem]">NOW PLAYING · {active + 1} OF {REEL_LIST.length}</p>
             <div className="mt-4">
               {current && <ReelIdentity authorId={current.author} />}
             </div>
@@ -305,14 +313,14 @@ export default function ReelsScreen() {
       {/* replies to a short — small, honest, yours */}
       <ReelComments
         open={commentsFor !== null}
-        reel={commentsFor !== null ? REELS[commentsFor] : null}
+        reel={commentsFor !== null ? REEL_LIST[commentsFor] : null}
         onClose={() => setCommentsFor(null)}
       />
     </div>
   );
 }
 
-function ReelComments({ open, reel, onClose }: { open: boolean; reel: (typeof REELS)[number] | null; onClose: () => void }) {
+function ReelComments({ open, reel, onClose }: { open: boolean; reel: Pick<MappedReel, "id" | "author" | "caption" | "tag"> | null; onClose: () => void }) {
   const { user, toast, comments, addComment } = useIBAL();
   const [text, setText] = useState("");
 

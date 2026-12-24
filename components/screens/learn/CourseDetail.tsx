@@ -5,7 +5,8 @@ import { motion } from "framer-motion";
 import { BadgeCheck, Play, Star } from "lucide-react";
 import { DUR, EASE } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
-import { COURSES, COURSE_COVERS, MULK_LESSONS, PEOPLE } from "@/lib/data";
+import { COURSE_COVERS, MULK_LESSONS } from "@/lib/data";
+import type { MappedLesson } from "@/lib/cloud";
 import { Avatar, Chip } from "@/components/ui/controls";
 import { BackButton, CoverArt, EmptyState, LightBar, StatNum, Tabs } from "@/components/app/kit";
 
@@ -15,10 +16,26 @@ import { BackButton, CoverArt, EmptyState, LightBar, StatNum, Tabs } from "@/com
    ============================================================ */
 
 export default function CourseDetail({ id }: { id: string }) {
-  const { go, enrolled, enroll, saved, toggleSave, toast, lessonDone } = useIBAL();
-  const course = COURSES.find((c) => c.id === id);
+  const { go, enrolled, enroll, saved, toggleSave, toast, lessonDone, courses, people, pullLessonsFor, studies, cloudSaved, setSavedOn, addLessonToCourse, setLessonMediaFor, user } = useIBAL();
+  const course = courses.find((c) => c.id === id);
+  const isServerCourse = !!course;
   const [tab, setTab] = useState("Overview");
   const [wide, setWide] = useState(false);
+  /* the curriculum is the course's own real lesson list — pulled from
+     the server the moment the door opens */
+  const [lessons, setLessons] = useState<MappedLesson[]>([]);
+  useEffect(() => {
+    if (!isServerCourse) return;
+    let alive = true;
+    pullLessonsFor(id).then((ls) => { if (alive) setLessons(ls); });
+    return () => { alive = false; };
+  }, [id, isServerCourse, pullLessonsFor]);
+  /* the teacher's own desk — the course's lessons are authored here:
+     a real row per lesson, and real bytes when a video is carried */
+  const [lessonTitle, setLessonTitle] = useState("");
+  const [lessonMin, setLessonMin] = useState("15");
+  const [lessonFile, setLessonFile] = useState<File | null>(null);
+  const [authoring, setAuthoring] = useState(false);
 
   /* the desk gets the curriculum as a permanent companion —
      Udemy/Notion's law: the outline never leaves the screen */
@@ -44,21 +61,23 @@ export default function CourseDetail({ id }: { id: string }) {
     );
   }
 
-  const teacher = PEOPLE[course.teacher];
-  const isEnrolled = !!enrolled[course.id];
-  const isSaved = !!saved[course.id];
+  const teacher = course ? people[course.teacherId] : undefined;
+  const isEnrolled = course ? !!enrolled[course.id] || !!studies.enrolled[course.id] : false;
+  const isSaved = course ? !!saved[course.id] || !!cloudSaved[`course:${course.id}`] : false;
 
-  /* the curriculum keeps its keying convention: plain ids for al-Mulk,
-     `${course.id}-l${l.n}` elsewhere. Nothing here is locked — gating
-     was a fabrication; whether a lesson is done or next is decided by
-     the account's real record (store.lessonDone), never by seed. */
-  const base = course.id === "mulk" ? MULK_LESSONS : MULK_LESSONS.map((l) => ({ ...l, id: `${course.id}-l${l.n}` }));
-  const firstOpenIdx = base.findIndex((l) => !lessonDone[l.id]);
-  const doneCount = base.filter((l) => lessonDone[l.id]).length;
-  const pct = Math.round((doneCount / base.length) * 100);
-  const lessons = base.map((l, i) => ({
+  /* the curriculum keeps its keying convention: a server course's own
+     real lessons; done-ness is the record's — the account's server
+     completions first, the local ledger second */
+  const doneOf = (lessonId: string) => !!(lessonDone[lessonId] || studies.completions[lessonId]);
+  const base: { id: string; n: number; title: string; min: number }[] = isServerCourse
+    ? lessons.map((l) => ({ id: l.id, n: l.n, title: l.title, min: l.min }))
+    : MULK_LESSONS.map((l) => ({ ...l, id: `${id}-l${l.n}` }));
+  const firstOpenIdx = base.findIndex((l) => !doneOf(l.id));
+  const doneCount = base.filter((l) => doneOf(l.id)).length;
+  const pct = base.length ? Math.round((doneCount / base.length) * 100) : (studies.enrolled[course?.id ?? ""]?.pct ?? 0);
+  const lessonRows = base.map((l, i) => ({
     ...l,
-    state: (lessonDone[l.id] ? "done" : i === firstOpenIdx && isEnrolled ? "current" : "open") as "done" | "current" | "open",
+    state: (doneOf(l.id) ? "done" : i === firstOpenIdx && isEnrolled ? "current" : "open") as "done" | "current" | "open",
   }));
 
   return (
@@ -67,7 +86,10 @@ export default function CourseDetail({ id }: { id: string }) {
       <div className="flex items-center justify-between pt-1">
         <BackButton />
         <button
-          onClick={() => toggleSave(course.id, course.title)}
+          onClick={() => {
+            toggleSave(course.id, course.title);
+            if (isServerCourse) void setSavedOn("course", course.id, !isSaved);
+          }}
           className={`glass glass--veil rounded-full px-5 py-2.5 text-[0.78rem] transition-all duration-300 ${isSaved ? "text-[var(--noor)] glow-warm" : "text-[var(--l-60)] hover:text-[var(--l-100)]"}`}
         >
           {isSaved ? "Saved" : "Save"}
@@ -93,7 +115,7 @@ export default function CourseDetail({ id }: { id: string }) {
               <p className="flex items-center gap-2 text-[0.92rem] font-medium text-[var(--l-100)]">
                 {teacher.name} <BadgeCheck size={13} color="var(--noor)" />
               </p>
-              <p className="mono mt-1 text-[0.58rem] tracking-[0.14em] text-[var(--l-40)]">{teacher.title.toUpperCase()}</p>
+              <p className="mono mt-1 text-[0.58rem] tracking-[0.14em] text-[var(--l-40)]">TEACHER · {teacher.handle.toUpperCase()}</p>
             </div>
           </button>
           <div className="flex items-center">
@@ -127,7 +149,7 @@ export default function CourseDetail({ id }: { id: string }) {
 
       {tab === "Curriculum" && !wide && (
         <motion.div {...rise} className="flex flex-col gap-2.5">
-          {lessons.map((l) => <LessonRow key={l.id} l={l} onOpen={() => go(`learn/lesson/${course.id}`)} />)}
+          {lessonRows.map((l) => <LessonRow key={l.id} l={l} onOpen={() => go(`learn/lesson/${course.id}`)} />)}
         </motion.div>
       )}
 
@@ -141,6 +163,50 @@ export default function CourseDetail({ id }: { id: string }) {
             hint="Reviews are written by hands that finished the course. None are kept here yet — the words will gather as the cohorts complete it."
           />
         </motion.div>
+      )}
+
+      {/* the teacher's desk — lessons are poured here, one row at a time */}
+      {course.mine && user && !user.guest && (
+        <div className="glass glass--veil rounded-[var(--r-md)] p-5" style={{ boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.14)" }}>
+          <p className="mono mb-3.5 text-[0.6rem] tracking-[0.16em] text-[var(--l-40)]">YOUR DESK — POUR THE LESSONS</p>
+          <div className="flex flex-col gap-3">
+            <input value={lessonTitle} onChange={(e) => setLessonTitle(e.target.value)} placeholder="The lesson's own title" className="rounded-[var(--r-sm)] bg-[rgba(255,255,255,0.04)] px-4 py-3 text-[0.9rem] text-[var(--l-100)] outline-none" style={{ boxShadow: "inset 0 0 0 1px var(--l-10)" }} />
+            <div className="flex flex-wrap items-center gap-3">
+              <input value={lessonMin} onChange={(e) => setLessonMin(e.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric" className="w-[72px] rounded-[var(--r-sm)] bg-[rgba(255,255,255,0.04)] px-3 py-2.5 text-[0.85rem] text-[var(--l-100)] outline-none" style={{ boxShadow: "inset 0 0 0 1px var(--l-10)" }} aria-label="Minutes" />
+              <span className="mono text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">MINUTES</span>
+              <input type="file" accept="video/*,audio/*" onChange={(e) => setLessonFile(e.target.files?.[0] ?? null)} className="text-[0.78rem] text-[var(--l-60)]" aria-label="Lesson media" />
+            </div>
+            <button
+              onClick={() => {
+                if (!lessonTitle.trim()) { toast("The lesson needs a title", "ok"); return; }
+                setAuthoring(true);
+                void (async () => {
+                  const created = await addLessonToCourse(course.id, lessonTitle.trim(), Math.max(1, parseInt(lessonMin || "15", 10)));
+                  if (created && lessonFile) {
+                    const { uploadFile } = await import("@/lib/storage");
+                    const safe = lessonFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+                    const up = await uploadFile("lesson-videos", `${course.id}/${Date.now()}-${safe}`, lessonFile, undefined, { asGiven: true });
+                    if (!up.ok) { toast(`The lesson stands, but the media did not travel — ${up.error}`, "live"); }
+                    else if (!(await setLessonMediaFor(created.id, up.path))) { toast("The lesson stands, but its media could not be attached", "live"); }
+                  }
+                  if (created) {
+                    setLessonTitle(""); setLessonMin("15"); setLessonFile(null);
+                    pullLessonsFor(course.id).then(setLessons);
+                  }
+                  setAuthoring(false);
+                })();
+              }}
+              disabled={authoring}
+              className="min-h-[48px] w-full rounded-full text-[0.86rem] font-medium text-black disabled:opacity-60"
+              style={{ background: "var(--l-100)" }}
+            >
+              {authoring ? "POURING…" : "ADD THIS LESSON"}
+            </button>
+            {course.mine && lessons.length > 0 && (
+              <p className="mono text-[0.54rem] tracking-[0.14em] text-[var(--l-20)]">{lessons.length} LESSONS PUBLISHED — STUDENTS SEE THEM THE MOMENT THEY LAND</p>
+            )}
+          </div>
+        </div>
       )}
 
       {/* enroll / continue — the fade bleeds by 20px; clip it (clip
@@ -187,7 +253,7 @@ export default function CourseDetail({ id }: { id: string }) {
           <p className="mono text-[0.56rem] tracking-[0.12em] text-[var(--l-20)]">{course.lessonsCount} LESSONS</p>
         </div>
         <div className="flex flex-col gap-1 px-3 pb-4">
-          {lessons.map((l) => (
+          {lessonRows.map((l) => (
             <LessonRow
               key={l.id}
               l={l}

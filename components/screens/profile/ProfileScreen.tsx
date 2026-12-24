@@ -51,7 +51,7 @@ const ACH_ICONS: Record<string, React.ComponentType<{ size?: number; color?: str
 type EarnedCert = { id: string; title: string; issuer: string; note: string };
 
 export default function ProfileScreen() {
-  const { user, go, saved, likes, follows, enrolled, myPosts, feedPosts, toast, streak, activityDays, quizBest, lessonDone, updateUser } = useIBAL();
+  const { user, go, saved, likes, follows, enrolled, myPosts, feedPosts, toast, streak, activityDays, quizBest, lessonDone, updateUser, certificates: cloudCerts } = useIBAL();
   const [tab, setTab] = useState("Achievements");
   const [certOpen, setCertOpen] = useState<EarnedCert | null>(null);
   const [cardSpec, setCardSpec] = useState<ShareSpec | null>(null);
@@ -171,9 +171,12 @@ export default function ProfileScreen() {
   const mulkCourse = COURSES.find((c) => c.id === "mulk");
   const passMark = QUIZ.length; // quizBest keeps raw best scores — passing means a whole answer
   const mulkPassed = MULK_LESSONS.length > 0 && MULK_LESSONS.every((l) => (quizBest[l.id] ?? 0) >= passMark);
-  const certificates: EarnedCert[] = mulkPassed && mulkCourse
-    ? [{ id: "mulk", title: mulkCourse.title, issuer: "IBAL", note: "every lesson's quiz answered whole" }]
-    : [];
+  const certificates: EarnedCert[] = [
+    ...(mulkPassed && mulkCourse
+      ? [{ id: "mulk", title: mulkCourse.title, issuer: "IBAL", note: "every lesson's quiz answered whole" }]
+      : []),
+    ...cloudCerts.map((c) => ({ id: c.serial, title: c.title, issuer: "IBAL", note: `serial ${c.serial}` })),
+  ];
 
   /* achievements are earned from the record or not yet reached —
      nothing here is granted by seed, and halaqah attendance is

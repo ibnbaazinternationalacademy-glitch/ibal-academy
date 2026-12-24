@@ -6,6 +6,8 @@ import { DUR, EASE } from "@/lib/motion";
 import { motion } from "framer-motion";
 import { useIBAL } from "@/lib/store";
 import { findRecording } from "@/lib/liveBus";
+import { signedUrl } from "@/lib/storage";
+import { isServerId } from "@/lib/cloud";
 import { revokeURL } from "@/lib/vault";
 import { getMedia } from "@/lib/media";
 import { BackButton } from "@/components/app/kit";
@@ -22,7 +24,11 @@ import { BackButton } from "@/components/app/kit";
 const fmt = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 export default function ReplayScreen() {
-  const { toast, saved, toggleSave, playMedia } = useIBAL();
+  const { toast, saved, toggleSave, playMedia, route, liveSessions } = useIBAL();
+  /* the route may carry a server session id — the ledger's replay,
+     signed for this hand; otherwise the device's own recording */
+  const sid = route.startsWith("live/replay/") ? route.slice("live/replay/".length) : "";
+  const serverSession = isServerId(sid) ? liveSessions.find((s) => s.id === sid) : null;
   const [playing, setPlaying] = useState(false);
   const [pos, setPos] = useState(0);
 
@@ -38,6 +44,18 @@ export default function ReplayScreen() {
   useEffect(() => {
     let alive = true;
     let leased: string | null = null;
+    void (async () => {
+    if (serverSession?.replayPath) {
+      const url = await signedUrl("replays", serverSession.replayPath, 7200);
+      if (!alive) return;
+      setChecked(true);
+      if (url) {
+        setRecTitle(serverSession.title);
+        leased = url;
+        setRecURL(url);
+      }
+      return;
+    }
     const rec = findRecording("main-hall");
     if (!rec) {
       setChecked(true);
@@ -52,6 +70,7 @@ export default function ReplayScreen() {
       leased = u;
       setRecURL(u);
     });
+    })();
     return () => { alive = false; if (leased) revokeURL(leased); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

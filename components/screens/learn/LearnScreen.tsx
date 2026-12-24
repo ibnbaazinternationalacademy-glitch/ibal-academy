@@ -6,7 +6,7 @@ import { GraduationCap, Radio } from "lucide-react";
 import { DUR, EASE } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { usePullToRefresh } from "@/components/app/gestures";
-import { CATEGORIES, COURSES, COURSE_COVERS, LIVE, MULK_LESSONS, PEOPLE } from "@/lib/data";
+import { CATEGORIES, COURSE_COVERS, MULK_LESSONS } from "@/lib/data";
 import { Avatar, Chip } from "@/components/ui/controls";
 import { CoverArt, EmptyState, LightBar, SearchBar, SectionTitle } from "@/components/app/kit";
 
@@ -16,19 +16,24 @@ import { CoverArt, EmptyState, LightBar, SearchBar, SectionTitle } from "@/compo
    ============================================================ */
 
 export default function LearnScreen() {
-  const { go, enrolled, lessonDone, activityDays, toast, user } = useIBAL();
+  const { go, enrolled, lessonDone, activityDays, toast, user, courses, liveSessions, people, refreshAcademy } = useIBAL();
   const { indicator: pullHint } = usePullToRefresh(async () => {
-    await new Promise((r) => setTimeout(r, 900));
+    await refreshAcademy();
     toast("Your studies renewed — the shelves were dusted", "noor");
   });
   const [cat, setCat] = useState("All");
   const [notified, setNotified] = useState<Record<string, boolean>>({});
 
-  const list = cat === "All" ? COURSES : COURSES.filter((c) => c.category === cat);
+  /* the catalog is the server's own truth — plus the live record */
+  const list = cat === "All" ? courses : courses.filter((c) => c.category === cat);
   /* my courses are the enrollments the account actually made —
      a fresh account gathers none, and the section says so */
-  const myCourses = COURSES.filter((c) => enrolled[c.id]);
-  const liveSoon = LIVE;
+  const myCourses = courses.filter((c) => enrolled[c.id]);
+  /* the live rail: the launch seminar's own door + every real session */
+  const liveSoon = liveSessions
+    .filter((s) => s.status === "live" || s.status === "soon")
+    .slice(0, 4)
+    .map((s) => ({ id: s.id, title: s.title, when: s.status === "live" ? "LIVE NOW" : "Soon", teacher: s.hostId, room: "hall" }));
 
   /* the week as it stands — measured from the record of days, not
      from a template: a day glows only when minutes were kept in it */
@@ -138,7 +143,7 @@ export default function LearnScreen() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[0.94rem] font-medium text-[var(--l-100)]">{c.title}</p>
                     <p className="mono mt-1 text-[0.58rem] tracking-[0.14em] text-[var(--l-40)]">
-                      {isMulk ? `LESSON ${next ? next.n : c.lessonsCount} / ${c.lessonsCount}` : `${c.lessonsCount} LESSONS`} · {PEOPLE[c.teacher]?.name?.toUpperCase() ?? ""}
+                      {isMulk ? `LESSON ${next ? next.n : c.lessonsCount} / ${c.lessonsCount}` : `${c.lessonsCount} LESSONS`} · {people[c.teacherId]?.name?.toUpperCase() ?? ""}
                     </p>
                     {isMulk && <div className="mt-2.5 max-w-[240px]"><LightBar value={pct} /></div>}
                   </div>
@@ -210,9 +215,9 @@ export default function LearnScreen() {
                 <div className="p-5.5">
                   <h3 className="serif text-[1.15rem] leading-snug text-[var(--l-100)]">{c.title}</h3>
                   <div className="mt-4 flex items-center gap-3">
-                    <Avatar initials={PEOPLE[c.teacher]?.initials ?? c.title.slice(0, 2).toUpperCase()} size={32} />
+                    <Avatar initials={people[c.teacherId]?.initials?.slice(0, 2) ?? c.title.slice(0, 2).toUpperCase()} size={32} />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[0.8rem] text-[var(--l-80)]">{PEOPLE[c.teacher]?.name}</p>
+                      <p className="truncate text-[0.8rem] text-[var(--l-80)]">{people[c.teacherId]?.name ?? c.teacher}</p>
                       <p className="mono mt-0.5 text-[0.54rem] tracking-[0.14em] text-[var(--l-40)]">{c.lessonsCount} LESSONS · {c.lessonMin} MIN · {c.level.toUpperCase()}</p>
                     </div>
                     <span className="serif italic shrink-0 text-[1rem] text-[var(--noor-deep)]">{c.level}</span>
@@ -235,7 +240,7 @@ export default function LearnScreen() {
               <Radio size={15} color="var(--live)" />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[0.9rem] font-medium text-[var(--l-100)]">{l.title}</p>
-                <p className="mono mt-1 text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">{l.when.toUpperCase()} · {PEOPLE[l.teacher]?.name?.toUpperCase() ?? ""} · {l.room.toUpperCase()}</p>
+                <p className="mono mt-1 text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">{l.when.toUpperCase()} · {people[l.teacher]?.name?.toUpperCase() ?? ""} · {l.room.toUpperCase()}</p>
               </div>
               <span className="mono shrink-0 text-[0.58rem] tracking-[0.14em] text-[var(--noor)]">TAKE A SEAT</span>
             </button>

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { Bell, BellOff, Radio } from "lucide-react";
+import { Bell, BellOff, Play, Radio } from "lucide-react";
 import { DUR, EASE } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { LIVE, PEOPLE } from "@/lib/data";
@@ -25,8 +25,26 @@ export default function LiveScreen() {
   const isHost = can(user?.role, "host.live");
   const [reminders, setReminders] = useState<Record<string, boolean>>({});
 
-  /* the schedule, seated — soon first, then the later gatherings */
-  const rest = LIVE;
+  /* the schedule, seated — the launch seminar's own door + every real
+     session the ledger holds; a replay exists only where bytes were
+     really carried to the shelf */
+  const { liveSessions, refreshAcademy } = useIBAL();
+  const rest = [
+    ...LIVE,
+    ...liveSessions
+      .filter((s) => s.status !== "ended")
+      .map((s) => ({
+        id: `s-${s.id}`,
+        title: s.title,
+        teacher: s.hostId,
+        hostName: s.hostName,
+        when: s.status === "live" ? "LIVE NOW" : new Date(s.startsAt).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }),
+        status: "soon" as const,
+        room: s.room === "live:seminar" ? "Main Hall" : s.room,
+        note: `Held by ${s.hostName} — the hall opens when the lamp turns red`,
+      })),
+  ];
+  const replays = liveSessions.filter((s) => s.status === "ended" && s.replayPath);
 
   return (
     <div className="flex flex-col gap-11 pt-2">
@@ -100,12 +118,33 @@ export default function LiveScreen() {
         </div>
       </section>
 
-      {/* past — a replay exists only when a real room was recorded */}
+      {/* past — a replay exists only where real bytes reached the shelf */}
       <section>
-        <SectionTitle kicker="KEPT WITH CARE" title="Recent replays" action="Open library" />
-        <p className="glass glass--veil rounded-[var(--r-md)] px-5 py-6 text-[0.88rem] leading-[1.8] text-[var(--l-40)]">
-          No gathering has been recorded yet. When a real room closes, its replay is kept here — the platform does not pretend a history it does not have.
-        </p>
+        <SectionTitle kicker="KEPT WITH CARE" title="Recent replays" action="Open library" onAction={() => go("library")} />
+        {replays.length === 0 ? (
+          <p className="glass glass--veil rounded-[var(--r-md)] px-5 py-6 text-[0.88rem] leading-[1.8] text-[var(--l-40)]">
+            No gathering has been recorded yet. When a real room closes and its recording is shelved, the replay is kept here — the platform does not pretend a history it does not have.
+          </p>
+        ) : (
+          <div className="flex flex-col gap-3">
+            {replays.map((s) => (
+              <button
+                key={s.id}
+                onClick={() => go(`live/replay/${s.id}`)}
+                className="glass glass--veil flex min-h-[64px] items-center gap-4 rounded-[var(--r-md)] px-5 py-4 text-left transition-colors hover:bg-[rgba(255,255,255,0.05)]"
+              >
+                <Play size={15} color="var(--noor)" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[0.9rem] font-medium text-[var(--l-100)]">{s.title}</span>
+                  <span className="mono mt-1 block truncate text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">
+                    ENDED · HELD BY {String(s.hostName).toUpperCase()} · {new Date(s.startsAt).toLocaleDateString([], { month: "short", day: "numeric" })}
+                  </span>
+                </span>
+                <span className="mono shrink-0 text-[0.58rem] tracking-[0.14em] text-[var(--noor)]">WATCH</span>
+              </button>
+            ))}
+          </div>
+        )}
       </section>
       </div>
 

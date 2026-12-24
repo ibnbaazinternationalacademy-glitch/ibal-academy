@@ -1,6 +1,6 @@
 "use client";
 
-import type { Post, Msg } from "@/lib/data-core";
+import type { Post, Msg, Course, Lesson, LibItem, Group } from "@/lib/data-core";
 import type { PostComment } from "@/lib/store";
 import { supabase, isCloudConfigured } from "@/lib/supabase";
 
@@ -621,6 +621,811 @@ export async function pushApplication(
   });
   if (error) return { ok: false, error: error.message };
   return { ok: true };
+}
+
+
+/* ============================================================
+   THE ACADEMY — courses, lessons, enrollments, completions,
+   certificates. The learn pillar's real backend: a course is a
+   real row a real teacher wrote; a completion is a real fact
+   the student's own hand recorded; a certificate is a real
+   document with a real serial. Empty results are honest.
+   ============================================================ */
+
+export type MappedCourse = Course & { teacherId: string; mine: boolean };
+export type MappedLesson = Lesson & { mediaPath: string | null };
+export type StudyState = {
+  enrolled: Record<string, { pct: number; currentN: number }>;
+  completions: Record<string, boolean>;
+  ok: boolean;
+  error?: string;
+};
+
+type CourseRow = {
+  id: string; slug: string; title: string; title_ar: string | null; teacher_id: string;
+  category: string | null; lessons_count: number; lesson_minutes: number;
+  level: string | null; lang: string; about: string | null; created_at: string;
+};
+
+function mapCourse(row: CourseRow, people: Record<string, Person>, myId: string | null): MappedCourse {
+  return {
+    id: row.id,
+    title: row.title,
+    ar: row.title_ar ?? "",
+    teacher: people[row.teacher_id]?.name ?? "A teacher of the house",
+    teacherId: row.teacher_id,
+    mine: !!myId && row.teacher_id === myId,
+    category: row.category ?? "Tafsīr",
+    lessonsCount: row.lessons_count,
+    lessonMin: row.lesson_minutes,
+    level: row.level ?? "Beginner",
+    lang: row.lang,
+    about: row.about ?? "",
+  };
+}
+
+async function peopleMap(db: Db, ids: string[]): Promise<Record<string, Person>> {
+  const uniq = [...new Set(ids.filter(Boolean))];
+  if (!uniq.length) return {};
+  const { data } = await db.from("profiles").select("id, handle, name").in("id", uniq);
+  const out: Record<string, Person> = {};
+  for (const row of data ?? []) out[row.id] = personOf(row);
+  return out;
+}
+
+export type CatalogResult = { courses: MappedCourse[]; people: Record<string, Person>; ok: boolean; error?: string };
+
+export async function pullCatalog(): Promise<CatalogResult> {
+  const empty: CatalogResult = { courses: [], people: {}, ok: false };
+  if (!isCloudConfigured()) return empty;
+  const db = await supabase();
+  if (!db) return empty;
+  try {
+    const { data: sess } = await db.auth.getSession();
+    const myId = sess.session?.user?.id ?? null;
+    const { data: rows, error } = await db
+      .from("courses")
+      .select("id, slug, title, title_ar, teacher_id, category, lessons_count, lesson_minutes, level, lang, about, created_at")
+      .order("created_at", { ascending: false })
+      .limit(120);
+    if (error || !rows) return { ...empty, error: error?.message };
+    const people = await peopleMap(db, rows.map((r: CourseRow) => r.teacher_id));
+    return { courses: rows.map((r: CourseRow) => mapCourse(r, people, myId)), people, ok: true };
+  } catch (e) {
+    return { ...empty, error: e instanceof Error ? e.message : "catalog unreachable" };
+  }
+}
+
+function slugOf(title: string, uid: string): string {
+  const base = title.toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "course";
+  return `${base}-${uid.slice(0, 8)}-${Date.now().toString(36)}`;
+}
+
+export async function pushCourse(draft: {
+  title: string; category: string; level: string; lessonMinutes: number; about?: string; ar?: string;
+}): Promise<{ ok: true; course: MappedCourse } | { ok: false; error: string }> {
+  const db = await supabase();
+  if (!db) return { ok: false, error: "cloud-not-configured" };
+  const { data: sess } = await db.auth.getSession();
+  const myId = sess.session?.user?.id;
+  if (!myId) return { ok: false, error: "not-signed-in" };
+  const { data, error } = await db.from("courses").insert({
+    slug: slugOf(draft.title, myId),
+    title: draft.title,
+    title_ar: draft.ar ?? null,
+    teacher_id: myId,
+    category: draft.category,
+    level: draft.level,
+    lesson_minutes: draft.lessonMinutes,
+    lessons_count: 0,
+    about: draft.about ?? null,
+    lang: "ar",
+  }).select("id, slug, title, title_ar, teacher_id, category, lessons_count, lesson_minutes, level, lang, about, created_at").single();
+  if (error || !data) return { ok: false, error: error?.message ?? "the course could not be written" };
+  return { ok: true, course: mapCourse(data as CourseRow, { [myId]: personOf({ id: myId, handle: "me", name: null }) }, myId) };
+}
+
+export async function deleteCourse(id: string): Promise<boolean> {
+  const db = await supabase();
+  if (!db || !isServerId(id)) return false;
+  const { error } = await db.from("courses").delete().eq("id", id);
+  return !error;
+}
+
+export async function pullLessons(courseId: string): Promise<{ lessons: MappedLesson[]; ok: boolean; error?: string }> {
+  if (!isCloudConfigured() || !isServerId(courseId)) return { lessons: [], ok: false };
+  const db = await supabase();
+  if (!db) return { lessons: [], ok: false };
+  const { data: rows, error } = await db
+    .from("lessons")
+    .select("id, course_id, n, title, minutes, media_path")
+    .eq("course_id", courseId)
+    .order("n", { ascending: true });
+  if (error || !rows) return { lessons: [], ok: false, error: error?.message };
+  return {
+    lessons: rows.map((r) => ({ id: r.id, n: r.n, title: r.title, min: r.minutes, mediaPath: r.media_path ?? null })),
+    ok: true,
+  };
+}
+
+export async function pushLesson(courseId: string, draft: { title: string; minutes: number; n: number }): Promise<{ ok: true; lesson: MappedLesson } | { ok: false; error: string }> {
+  const db = await supabase();
+  if (!db) return { ok: false, error: "cloud-not-configured" };
+  const { data, error } = await db.from("lessons").insert({
+    course_id: courseId,
+    n: draft.n,
+    title: draft.title,
+    minutes: draft.minutes,
+  }).select("id, course_id, n, title, minutes, media_path").single();
+  if (error || !data) return { ok: false, error: error?.message ?? "the lesson could not be written" };
+  return { ok: true, lesson: { id: data.id, n: data.n, title: data.title, min: data.minutes, mediaPath: data.media_path ?? null } };
+}
+
+export async function setLessonMedia(lessonId: string, mediaPath: string): Promise<boolean> {
+  const db = await supabase();
+  if (!db || !isServerId(lessonId)) return false;
+  const { error } = await db.from("lessons").update({ media_path: mediaPath }).eq("id", lessonId);
+  return !error;
+}
+
+export async function deleteLesson(lessonId: string): Promise<boolean> {
+  const db = await supabase();
+  if (!db || !isServerId(lessonId)) return false;
+  const { error } = await db.from("lessons").delete().eq("id", lessonId);
+  return !error;
+}
+
+export async function enrollCourse(courseId: string): Promise<boolean> {
+  const db = await supabase();
+  if (!db || !isServerId(courseId)) return false;
+  const { error } = await db.from("enrollments").insert({ course_id: courseId });
+  return !error || /duplicate/i.test(error.message);
+}
+
+export async function pullMyStudies(): Promise<StudyState> {
+  const empty: StudyState = { enrolled: {}, completions: {}, ok: false };
+  if (!isCloudConfigured()) return empty;
+  const db = await supabase();
+  if (!db) return empty;
+  try {
+    const { data: sess } = await db.auth.getSession();
+    if (!sess.session) return { ...empty, ok: true };
+    const { data: ens, error: e1 } = await db.from("enrollments").select("course_id, progress_pct, current_lesson_n");
+    if (e1) return { ...empty, error: e1.message };
+    const { data: comps, error: e2 } = await db.from("lesson_completions").select("lesson_id");
+    if (e2) return { ...empty, error: e2.message };
+    const enrolled: Record<string, { pct: number; currentN: number }> = {};
+    for (const e of ens ?? []) enrolled[e.course_id] = { pct: Number(e.progress_pct), currentN: e.current_lesson_n };
+    const completions: Record<string, boolean> = {};
+    for (const c of comps ?? []) completions[c.lesson_id] = true;
+    return { enrolled, completions, ok: true };
+  } catch (e) {
+    return { ...empty, error: e instanceof Error ? e.message : "studies unreachable" };
+  }
+}
+
+/* the honest ledger — one completion row, then the enrollment's own
+   progress recomputed from the course's real lesson count */
+export async function markCloudLessonComplete(
+  courseId: string, lessonId: string, secondsWatched: number,
+): Promise<{ ok: boolean; pct: number; error?: string }> {
+  const db = await supabase();
+  if (!db || !isServerId(lessonId) || !isServerId(courseId)) return { ok: false, pct: 0, error: "not-a-server-lesson" };
+  const { error } = await db.from("lesson_completions").upsert(
+    { lesson_id: lessonId, seconds_watched: Math.max(0, Math.floor(secondsWatched)) },
+    { onConflict: "user_id,lesson_id" },
+  );
+  if (error) return { ok: false, pct: 0, error: error.message };
+  const [{ count: total }, { data: done }, { data: rows }] = await Promise.all([
+    db.from("lessons").select("id", { count: "exact", head: true }).eq("course_id", courseId),
+    db.from("lesson_completions").select("lesson_id, lessons!inner(course_id)").eq("lessons.course_id", courseId),
+    db.from("enrollments").select("id").eq("course_id", courseId),
+  ]);
+  const doneCount = done?.length ?? 0;
+  const pct = total && total > 0 ? Math.round((doneCount / total) * 100) : 0;
+  if (rows?.length) {
+    await db.from("enrollments").update({ progress_pct: pct }).eq("course_id", courseId);
+  }
+  return { ok: true, pct };
+}
+
+export type CertificateRow = { id: string; title: string; grade: string | null; serial: string; issuedAt: string };
+
+export async function pullMyCertificates(): Promise<{ certs: CertificateRow[]; ok: boolean }> {
+  if (!isCloudConfigured()) return { certs: [], ok: false };
+  const db = await supabase();
+  if (!db) return { certs: [], ok: false };
+  const { data: rows, error } = await db.from("certificates").select("id, title, grade, serial, issued_at").order("issued_at", { ascending: false });
+  if (error) return { certs: [], ok: false };
+  return {
+    certs: (rows ?? []).map((r) => ({ id: r.id, title: r.title, grade: r.grade ?? null, serial: r.serial, issuedAt: r.issued_at })),
+    ok: true,
+  };
+}
+
+/* the certificate is issued by a real teacher's hand — the database
+   checks the teach capability itself; the serial is minted once */
+export async function issueCertificate(userId: string, title: string, grade?: string): Promise<{ ok: true; serial: string } | { ok: false; error: string }> {
+  const db = await supabase();
+  if (!db || !isServerId(userId)) return { ok: false, error: "not-a-server-student" };
+  const serial = `IBAL-${new Date().getFullYear()}-${Math.random().toString(36).slice(2, 10).toUpperCase()}`;
+  const { data: sess } = await db.auth.getSession();
+  const myId = sess.session?.user?.id ?? null;
+  const { error } = await db.from("certificates").insert({ user_id: userId, title, grade: grade ?? null, serial, issuer_id: myId });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, serial };
+}
+
+/* THE COMPLETION CEREMONY — the student claims the certificate; the
+   database verifies every lesson really stands complete, then mints
+   the serial with the course's own teacher as issuer. */
+export async function claimCourseCertificate(courseId: string): Promise<{ ok: true; serial: string } | { ok: false; error: string }> {
+  const db = await supabase();
+  if (!db || !isServerId(courseId)) return { ok: false, error: "not-a-server-course" };
+  const { data, error } = await db.rpc("issue_course_certificate", { p_course: courseId });
+  if (error) {
+    const msg = /not-signed-in/.test(error.message) ? "Sign in first"
+      : /course-not-complete/.test(error.message) ? "The course is not finished yet"
+      : error.message;
+    return { ok: false, error: msg };
+  }
+  return { ok: true, serial: String(data ?? "") };
+}
+
+/* ============================================================
+   THE READING ROOM — library items, saved things.
+   ============================================================ */
+
+export type MappedLibItem = LibItem & { authorId: string; mine: boolean; filePath: string | null; audioPath: string | null };
+
+export async function pullLibrary(): Promise<{ items: MappedLibItem[]; people: Record<string, Person>; ok: boolean; error?: string }> {
+  const empty = { items: [] as MappedLibItem[], people: {}, ok: false };
+  if (!isCloudConfigured()) return empty;
+  const db = await supabase();
+  if (!db) return empty;
+  try {
+    const { data: sess } = await db.auth.getSession();
+    const myId = sess.session?.user?.id ?? null;
+    const { data: rows, error } = await db
+      .from("library_items")
+      .select("id, title, author_id, kind, meta, pages, cover_seed, file_path, audio_path, created_at")
+      .order("created_at", { ascending: false })
+      .limit(120);
+    if (error || !rows) return { ...empty, error: error?.message };
+    const people = await peopleMap(db, rows.map((r) => r.author_id));
+    const KIND_UP: Record<string, LibItem["kind"]> = { book: "Book", research: "Research", article: "Article", pdf: "PDF", audio: "Audio" };
+    return {
+      items: rows.map((r) => ({
+        id: r.id,
+        title: r.title,
+        author: people[r.author_id]?.name ?? "A voice of the house",
+        kind: KIND_UP[r.kind] ?? "PDF",
+        meta: (r.meta && typeof r.meta === "object" && "desc" in (r.meta as object) ? String((r.meta as Record<string, unknown>).desc) : "") || "",
+        seed: r.cover_seed ?? r.id.slice(0, 6),
+        authorId: r.author_id,
+        mine: !!myId && r.author_id === myId,
+        filePath: r.file_path ?? null,
+        audioPath: r.audio_path ?? null,
+      })),
+      people,
+      ok: true,
+    };
+  } catch (e) {
+    return { ...empty, error: e instanceof Error ? e.message : "library unreachable" };
+  }
+}
+
+export async function pushLibraryItem(draft: {
+  title: string; kind: "book" | "research" | "article" | "pdf" | "audio";
+  desc?: string; pages?: number; filePath?: string; audioPath?: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const db = await supabase();
+  if (!db) return { ok: false, error: "cloud-not-configured" };
+  const { data: sess } = await db.auth.getSession();
+  const myId = sess.session?.user?.id;
+  if (!myId) return { ok: false, error: "not-signed-in" };
+  const { error } = await db.from("library_items").insert({
+    title: draft.title,
+    author_id: myId,
+    kind: draft.kind,
+    meta: { desc: draft.desc ?? "" },
+    pages: draft.pages ?? null,
+    cover_seed: draft.title.slice(0, 6) || "lib",
+    file_path: draft.filePath ?? null,
+    audio_path: draft.audioPath ?? null,
+  });
+  return error ? { ok: false, error: error.message } : { ok: true };
+}
+
+export async function deleteLibraryItem(id: string): Promise<boolean> {
+  const db = await supabase();
+  if (!db || !isServerId(id)) return false;
+  const { error } = await db.from("library_items").delete().eq("id", id);
+  return !error;
+}
+
+/* ---- saved things — a shelf that follows the hand ------------- */
+
+export type SavedKind = "post" | "library_item" | "surah" | "lesson" | "course" | "replay" | "reel";
+
+export async function pullMySaved(): Promise<{ saved: Record<string, boolean>; ok: boolean }> {
+  if (!isCloudConfigured()) return { saved: {}, ok: false };
+  const db = await supabase();
+  if (!db) return { saved: {}, ok: false };
+  const { data: rows, error } = await db.from("saved_items").select("entity_type, entity_id");
+  if (error) return { saved: {}, ok: false };
+  const saved: Record<string, boolean> = {};
+  for (const r of rows ?? []) saved[`${r.entity_type}:${r.entity_id}`] = true;
+  return { saved, ok: true };
+}
+
+export async function setSavedServer(kind: SavedKind, entityId: string, on: boolean): Promise<boolean> {
+  const db = await supabase();
+  if (!db) return false;
+  if (!on) {
+    const { error } = await db.from("saved_items").delete().eq("entity_type", kind).eq("entity_id", entityId);
+    return !error;
+  }
+  const { error } = await db.from("saved_items").insert({ entity_type: kind, entity_id: entityId });
+  return !error || /duplicate/i.test(error.message);
+}
+
+/* ============================================================
+   THE SHORTS WALL — real moments, real bytes, real hearts.
+   ============================================================ */
+
+export type MappedReel = {
+  id: string; author: string; authorId: string; mine: boolean;
+  caption: string; tag: string; summary: string[];
+  videoPath: string | null; likeCount: number; liked: boolean;
+};
+
+export async function pullReelsFeed(): Promise<{ reels: MappedReel[]; people: Record<string, Person>; ok: boolean; error?: string }> {
+  const empty = { reels: [] as MappedReel[], people: {}, ok: false };
+  if (!isCloudConfigured()) return empty;
+  const db = await supabase();
+  if (!db) return empty;
+  try {
+    const { data: sess } = await db.auth.getSession();
+    const myId = sess.session?.user?.id ?? null;
+    const { data: rows, error } = await db
+      .from("reels")
+      .select("id, author_id, caption, tag, video_path, duration_s, summary, like_count, created_at")
+      .order("created_at", { ascending: false })
+      .limit(60);
+    if (error || !rows) return { ...empty, error: error?.message };
+    const { data: likes } = await db.from("reel_likes").select("reel_id");
+    const likedSet = new Set((likes ?? []).map((l) => l.reel_id));
+    const people = await peopleMap(db, rows.map((r) => r.author_id));
+    return {
+      reels: rows.map((r) => ({
+        id: r.id,
+        author: people[r.author_id]?.name ?? "A voice of the house",
+        authorId: r.author_id,
+        mine: !!myId && r.author_id === myId,
+        caption: r.caption ?? "",
+        tag: r.tag ?? "",
+        summary: Array.isArray(r.summary) ? (r.summary as string[]) : [],
+        videoPath: r.video_path ?? null,
+        likeCount: r.like_count ?? 0,
+        liked: likedSet.has(r.id),
+      })),
+      people,
+      ok: true,
+    };
+  } catch (e) {
+    return { ...empty, error: e instanceof Error ? e.message : "reels unreachable" };
+  }
+}
+
+export async function pushReel(draft: { caption: string; tag: string; videoPath: string; durationS?: number }): Promise<{ ok: boolean; error?: string }> {
+  const db = await supabase();
+  if (!db) return { ok: false, error: "cloud-not-configured" };
+  const { error } = await db.from("reels").insert({
+    caption: draft.caption,
+    tag: draft.tag,
+    video_path: draft.videoPath,
+    duration_s: draft.durationS ?? null,
+    summary: [],
+  });
+  return error ? { ok: false, error: error.message } : { ok: true };
+}
+
+export async function setReelLike(reelId: string, on: boolean): Promise<boolean> {
+  const db = await supabase();
+  if (!db || !isServerId(reelId)) return false;
+  if (!on) {
+    const { error } = await db.from("reel_likes").delete().eq("reel_id", reelId);
+    return !error;
+  }
+  const { error } = await db.from("reel_likes").insert({ reel_id: reelId });
+  return !error || /duplicate/i.test(error.message);
+}
+
+/* ============================================================
+   THE CIRCLES — groups, threads, replies.
+   ============================================================ */
+
+export type MappedGroup = Group & { hostId: string; mine: boolean; memberCount: number; joined: boolean };
+
+export async function pullGroups(): Promise<{ groups: MappedGroup[]; people: Record<string, Person>; ok: boolean; error?: string }> {
+  const empty = { groups: [] as MappedGroup[], people: {}, ok: false };
+  if (!isCloudConfigured()) return empty;
+  const db = await supabase();
+  if (!db) return empty;
+  try {
+    const { data: sess } = await db.auth.getSession();
+    const myId = sess.session?.user?.id ?? null;
+    const { data: rows, error } = await db
+      .from("groups")
+      .select("id, name, name_ar, host_id, kind, about, created_at")
+      .order("created_at", { ascending: false })
+      .limit(80);
+    if (error || !rows) return { ...empty, error: error?.message };
+    const { data: mems } = await db.from("group_members").select("group_id, user_id");
+    const people = await peopleMap(db, rows.map((r) => r.host_id));
+    const kindUp: Record<string, Group["kind"]> = { interest: "Interest", class: "Class", institution: "Institution" };
+    return {
+      groups: rows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        ar: r.name_ar ?? "",
+        host: people[r.host_id]?.name ?? "A host of the house",
+        hostId: r.host_id,
+        mine: !!myId && r.host_id === myId,
+        kind: kindUp[r.kind] ?? "Interest",
+        about: r.about ?? "",
+        memberCount: (mems ?? []).filter((m) => m.group_id === r.id).length,
+        joined: !!myId && (mems ?? []).some((m) => m.group_id === r.id && m.user_id === myId),
+      })),
+      people,
+      ok: true,
+    };
+  } catch (e) {
+    return { ...empty, error: e instanceof Error ? e.message : "circles unreachable" };
+  }
+}
+
+export async function pushGroup(draft: { name: string; about: string; kind: "interest" | "class" | "institution" }): Promise<{ ok: boolean; error?: string }> {
+  const db = await supabase();
+  if (!db) return { ok: false, error: "cloud-not-configured" };
+  const { data: sess } = await db.auth.getSession();
+  const myId = sess.session?.user?.id;
+  if (!myId) return { ok: false, error: "not-signed-in" };
+  const { data: g, error } = await db.from("groups").insert({
+    name: draft.name, about: draft.about, kind: draft.kind, host_id: myId,
+  }).select("id").single();
+  if (error || !g) return { ok: false, error: error?.message ?? "the circle could not be opened" };
+  const { error: merr } = await db.from("group_members").insert({ group_id: g.id, user_id: myId, role: "host" });
+  if (merr) {
+    /* the circle opened but the seat did not hold — close it honestly
+       rather than leave a circle no one may enter */
+    await db.from("groups").delete().eq("id", g.id);
+    return { ok: false, error: merr.message };
+  }
+  return { ok: true };
+}
+
+export async function joinGroup(groupId: string, on: boolean): Promise<boolean> {
+  const db = await supabase();
+  if (!db || !isServerId(groupId)) return false;
+  if (!on) {
+    const { error } = await db.from("group_members").delete().eq("group_id", groupId);
+    return !error;
+  }
+  const { error } = await db.from("group_members").insert({ group_id: groupId, role: "member" });
+  return !error || /duplicate/i.test(error.message);
+}
+
+export type MappedThread = { id: string; groupId: string; title: string; body: string; author: string; authorId: string; mine: boolean; pinned: boolean; replies: number; lastReplyAt: string | null };
+
+export async function pullGroupThreads(groupId: string): Promise<{ threads: MappedThread[]; people: Record<string, Person>; ok: boolean; error?: string }> {
+  const empty = { threads: [] as MappedThread[], people: {}, ok: false };
+  if (!isCloudConfigured() || !isServerId(groupId)) return empty;
+  const db = await supabase();
+  if (!db) return empty;
+  try {
+    const { data: sess } = await db.auth.getSession();
+    const myId = sess.session?.user?.id ?? null;
+    const { data: rows, error } = await db
+      .from("group_threads")
+      .select("id, group_id, author_id, title, body, pinned, last_reply_at, created_at")
+      .eq("group_id", groupId)
+      .order("pinned", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(60);
+    if (error || !rows) return { ...empty, error: error?.message };
+    const { data: reps } = await db.from("group_thread_replies").select("thread_id");
+    const people = await peopleMap(db, rows.map((r) => r.author_id));
+    return {
+      threads: rows.map((r) => ({
+        id: r.id, groupId: r.group_id,
+        title: r.title, body: r.body ?? "",
+        author: people[r.author_id]?.name ?? "A voice of the circle",
+        authorId: r.author_id,
+        mine: !!myId && r.author_id === myId,
+        pinned: r.pinned,
+        replies: (reps ?? []).filter((x) => x.thread_id === r.id).length,
+        lastReplyAt: r.last_reply_at,
+      })),
+      people,
+      ok: true,
+    };
+  } catch (e) {
+    return { ...empty, error: e instanceof Error ? e.message : "threads unreachable" };
+  }
+}
+
+export async function pushGroupThread(groupId: string, title: string, body: string): Promise<{ ok: boolean; error?: string }> {
+  const db = await supabase();
+  if (!db || !isServerId(groupId)) return { ok: false, error: "not-a-server-circle" };
+  const { error } = await db.from("group_threads").insert({ group_id: groupId, title, body: body || null });
+  return error ? { ok: false, error: error.message } : { ok: true };
+}
+
+export type MappedReply = { id: string; threadId: string; body: string; author: string; authorId: string; mine: boolean; at: string };
+
+export async function pullThreadReplies(threadId: string): Promise<{ replies: MappedReply[]; people: Record<string, Person>; ok: boolean; error?: string }> {
+  const empty = { replies: [] as MappedReply[], people: {}, ok: false };
+  if (!isCloudConfigured() || !isServerId(threadId)) return empty;
+  const db = await supabase();
+  if (!db) return empty;
+  try {
+    const { data: sess } = await db.auth.getSession();
+    const myId = sess.session?.user?.id ?? null;
+    const { data: rows, error } = await db
+      .from("group_thread_replies")
+      .select("id, thread_id, author_id, body, created_at")
+      .eq("thread_id", threadId)
+      .order("created_at", { ascending: true });
+    if (error || !rows) return { ...empty, error: error?.message };
+    const people = await peopleMap(db, rows.map((r) => r.author_id));
+    return {
+      replies: rows.map((r) => ({
+        id: r.id, threadId: r.thread_id, body: r.body,
+        author: people[r.author_id]?.name ?? "A voice of the circle",
+        authorId: r.author_id,
+        mine: !!myId && r.author_id === myId,
+        at: dayOf(r.created_at),
+      })),
+      people,
+      ok: true,
+    };
+  } catch (e) {
+    return { ...empty, error: e instanceof Error ? e.message : "replies unreachable" };
+  }
+}
+
+export async function pushGroupThreadReply(threadId: string, body: string): Promise<{ ok: boolean; error?: string }> {
+  const db = await supabase();
+  if (!db || !isServerId(threadId)) return { ok: false, error: "not-a-server-thread" };
+  const { error } = await db.from("group_thread_replies").insert({ thread_id: threadId, body });
+  if (!error) {
+    await db.from("group_threads").update({ last_reply_at: new Date().toISOString() }).eq("id", threadId);
+  }
+  return error ? { ok: false, error: error.message } : { ok: true };
+}
+
+/* ============================================================
+   THE BELL'S MEMORY — notifications carry between hands and
+   sessions, so nothing said to a hand is lost when it returns.
+   ============================================================ */
+
+export type CloudNotif = {
+  id: string; category: string; priority: "normal" | "high" | "critical";
+  title: string; body: string; link: string | null; kind: string | null;
+  read: boolean; ts: number;
+};
+
+export async function pushPeerNotification(n: {
+  userId: string; category: "social" | "learning" | "live";
+  kind: "comment" | "like" | "reaction" | "follow" | "enroll" | "live-open";
+  title: string; body?: string; link?: string;
+}): Promise<boolean> {
+  const db = await supabase();
+  if (!db || !isServerId(n.userId)) return false;
+  const { data: sess } = await db.auth.getSession();
+  const myId = sess.session?.user?.id;
+  if (!myId || myId === n.userId) return false; /* no hand bells itself */
+  const { error } = await db.from("notifications").insert({
+    user_id: n.userId, category: n.category, kind: n.kind,
+    priority: "normal", title: n.title, body: n.body ?? null, link: n.link ?? null,
+  });
+  return !error;
+}
+
+export async function pullNotifications(limit = 40): Promise<{ notifs: CloudNotif[]; ok: boolean }> {
+  if (!isCloudConfigured()) return { notifs: [], ok: false };
+  const db = await supabase();
+  if (!db) return { notifs: [], ok: false };
+  const { data: rows, error } = await db
+    .from("notifications")
+    .select("id, category, priority, title, body, link, kind, read_at, created_at")
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) return { notifs: [], ok: false };
+  return {
+    notifs: (rows ?? []).map((r) => ({
+      id: r.id, category: r.category ?? "system",
+      priority: (r.priority as CloudNotif["priority"]) ?? "normal",
+      title: r.title, body: r.body ?? "", link: r.link, kind: r.kind,
+      read: !!r.read_at, ts: new Date(r.created_at).getTime(),
+    })),
+    ok: true,
+  };
+}
+
+export async function markNotificationsRead(ids?: string[]): Promise<boolean> {
+  const db = await supabase();
+  if (!db) return false;
+  const patch = { read_at: new Date().toISOString() };
+  if (ids?.length) {
+    const { error } = await db.from("notifications").update(patch).in("id", ids).is("read_at", null);
+    return !error;
+  }
+  const { error } = await db.from("notifications").update(patch).is("read_at", null);
+  return !error;
+}
+
+/* ============================================================
+   THE LIVE MEMORY — the gathering leaves a record: the session,
+   the seats that were held, the words that were spoken, the
+   replay's shelf. The bus remains the spine; this is the ledger.
+   ============================================================ */
+
+export async function openLiveSession(title: string, room: string): Promise<{ ok: true; sessionId: string } | { ok: false; error: string }> {
+  const db = await supabase();
+  if (!db) return { ok: false, error: "cloud-not-configured" };
+  const { data, error } = await db.from("live_sessions").insert({
+    title, room, status: "live", starts_at: new Date().toISOString(),
+  }).select("id").single();
+  if (error || !data) return { ok: false, error: error?.message ?? "the session could not be opened" };
+  return { ok: true, sessionId: data.id };
+}
+
+export async function endLiveSession(sessionId: string): Promise<boolean> {
+  const db = await supabase();
+  if (!db || !isServerId(sessionId)) return false;
+  const { error } = await db.from("live_sessions").update({
+    status: "ended", ended_at: new Date().toISOString(),
+  }).eq("id", sessionId);
+  return !error;
+}
+
+export async function registerForSession(sessionId: string): Promise<boolean> {
+  const db = await supabase();
+  if (!db || !isServerId(sessionId)) return false;
+  const { error } = await db.from("live_registrations").insert({ session_id: sessionId });
+  return !error || /duplicate/i.test(error.message);
+}
+
+export async function markMyAttendance(sessionId: string, minutes: number, spoke?: boolean): Promise<boolean> {
+  const db = await supabase();
+  if (!db || !isServerId(sessionId)) return false;
+  const { data: mine } = await db.from("live_attendance").select("id, minutes, spoke").eq("session_id", sessionId).maybeSingle();
+  if (mine) {
+    const { error } = await db.from("live_attendance").update({
+      minutes: (mine.minutes ?? 0) + Math.max(0, Math.floor(minutes)),
+      spoke: spoke || mine.spoke,
+    }).eq("id", mine.id);
+    return !error;
+  }
+  const { error } = await db.from("live_attendance").insert({
+    session_id: sessionId, minutes: Math.max(0, Math.floor(minutes)), spoke: !!spoke,
+  });
+  return !error || /duplicate/i.test(error.message);
+}
+
+export async function persistLiveChat(sessionId: string, body: string, elapsedS: number): Promise<boolean> {
+  const db = await supabase();
+  if (!db || !isServerId(sessionId) || !body.trim()) return false;
+  const { error } = await db.from("live_chat_messages").insert({
+    session_id: sessionId, body, elapsed_s: Math.max(0, Math.floor(elapsedS)),
+  });
+  return !error;
+}
+
+export async function hydrateLiveChat(sessionId: string, limit = 80): Promise<{ msgs: { id: string; senderId: string; senderName: string; body: string; at: number }[]; ok: boolean }> {
+  if (!isCloudConfigured() || !isServerId(sessionId)) return { msgs: [], ok: false };
+  const db = await supabase();
+  if (!db) return { msgs: [], ok: false };
+  const { data: rows, error } = await db
+    .from("live_chat_messages")
+    .select("id, sender_id, body, created_at")
+    .eq("session_id", sessionId)
+    .is("deleted_by", null)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) return { msgs: [], ok: false };
+  const people = await peopleMap(db, (rows ?? []).map((r) => r.sender_id));
+  return {
+    msgs: (rows ?? []).reverse().map((r) => ({
+      id: r.id, senderId: r.sender_id,
+      senderName: people[r.sender_id]?.name ?? "A voice of the hall",
+      body: r.body, at: new Date(r.created_at).getTime(),
+    })),
+    ok: true,
+  };
+}
+
+export async function saveReplayPath(sessionId: string, path: string): Promise<boolean> {
+  const db = await supabase();
+  if (!db || !isServerId(sessionId)) return false;
+  const { error } = await db.from("live_sessions").update({
+    replay_path: path, replay_ready_at: new Date().toISOString(),
+  }).eq("id", sessionId);
+  return !error;
+}
+
+export type MappedLiveSession = {
+  id: string; title: string; hostId: string; hostName: string;
+  status: "soon" | "live" | "ended"; startsAt: string; endedAt: string | null;
+  replayPath: string | null; mine: boolean; room: string;
+};
+
+export async function pullLiveSessions(limit = 30): Promise<{ sessions: MappedLiveSession[]; people: Record<string, Person>; ok: boolean; error?: string }> {
+  const empty = { sessions: [] as MappedLiveSession[], people: {}, ok: false };
+  if (!isCloudConfigured()) return empty;
+  const db = await supabase();
+  if (!db) return empty;
+  try {
+    const { data: sess } = await db.auth.getSession();
+    const myId = sess.session?.user?.id ?? null;
+    const { data: rows, error } = await db
+      .from("live_sessions")
+      .select("id, host_id, title, room, starts_at, ended_at, status, replay_path")
+      .order("created_at", { ascending: false })
+      .limit(limit);
+    if (error || !rows) return { ...empty, error: error?.message };
+    const people = await peopleMap(db, rows.map((r) => r.host_id));
+    return {
+      sessions: rows.map((r) => ({
+        id: r.id, title: r.title, hostId: r.host_id,
+        hostName: people[r.host_id]?.name ?? "The host",
+        status: (r.status as MappedLiveSession["status"]) ?? "ended",
+        startsAt: r.starts_at, endedAt: r.ended_at,
+        replayPath: r.replay_path ?? null,
+        mine: !!myId && r.host_id === myId,
+        room: r.room,
+      })),
+      people,
+      ok: true,
+    };
+  } catch (e) {
+    return { ...empty, error: e instanceof Error ? e.message : "live record unreachable" };
+  }
+}
+
+/* THE ROSTER — the seats taken in a teacher's own course: name,
+   progress, completion. The database lets a teacher read only the
+   enrollments of their own courses (0006), and nothing they may
+   alter. */
+export type RosterRow = { userId: string; name: string; handle: string; pct: number; currentN: number; joinedAt: string };
+
+export async function pullCourseRoster(courseId: string): Promise<{ rows: RosterRow[]; ok: boolean; error?: string }> {
+  if (!isCloudConfigured() || !isServerId(courseId)) return { rows: [], ok: false };
+  const db = await supabase();
+  if (!db) return { rows: [], ok: false };
+  const { data: rows, error } = await db
+    .from("enrollments")
+    .select("user_id, progress_pct, current_lesson_n, created_at, profiles!inner(handle, name)")
+    .eq("course_id", courseId)
+    .order("created_at", { ascending: false });
+  if (error || !rows) return { rows: [], ok: false, error: error?.message };
+  return {
+    rows: rows.map((r) => {
+      const prof = (Array.isArray(r.profiles) ? r.profiles[0] : r.profiles) as { name: string | null; handle: string } | undefined;
+      return {
+        userId: r.user_id,
+        name: prof?.name?.trim() || prof?.handle || "A student",
+        handle: prof?.handle ?? "",
+        pct: Number(r.progress_pct),
+        currentN: r.current_lesson_n,
+        joinedAt: r.created_at,
+      };
+    }),
+    ok: true,
+  };
 }
 
 export { isCloudConfigured };
