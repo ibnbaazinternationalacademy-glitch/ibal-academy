@@ -1,8 +1,8 @@
-# CURRENT_STATE.md — IBAL full survey (before stabilization)
+# CURRENT_STATE.md — IBAL full survey (production stabilization sprint)
 
-**Written:** 24 December 2026 (UTC) · **Repo HEAD:** `5952128` (main, pushed to origin) · **Survey method:** code read + live Supabase (management API SQL), live Vercel origin forensics, local production build.
+**Written:** 24 December 2026 (UTC) · **Repo HEAD:** `881d255` (main, pushed to origin) · **Survey method:** code read + live Supabase (management API SQL), live Vercel chunk forensics, local production build, real ICE relay allocation.
 
-RULE ZERO honored: the running application and the live database are the only sources of truth. Every claim below is checked, not remembered.
+RULE ZERO honored: the running application and the live database are the only sources of truth. Every claim below is checked, not remembered. This revision supersedes the `5952128` survey: three commits landed since (`1b3d813`, `50e68c6`, `881d255`) and every verification below was re-run against them.
 
 ---
 
@@ -14,30 +14,18 @@ RULE ZERO honored: the running application and the live database are the only so
 | Cloud client | `lib/supabase.ts` — env-config only (`NEXT_PUBLIC_SUPABASE_URL/_ANON_KEY_`); graceful honest degrade to local state when absent | `lib/supabase.ts` |
 | Data access | `lib/cloud.ts` (~900 lines) — the whole academy ledger speaks REST under RLS | grep: 40+ table touches |
 | Storage | `lib/storage.ts` — one upload door: XHR progress, bucket size laws, retry, signed URLs for private buckets | `lib/storage.ts` |
-| Realtime | Two legs: BroadcastChannel (same device) + Supabase Realtime **broadcast** channels (cross-device); no postgres_changes dependency by design | `lib/liveBus.ts:207,419`, `lib/cloud.ts:568` |
-| State | `lib/store.tsx` (1802 lines) — local cache key `ibal.state.v1` + `refreshAcademy()` pulling catalog/library/reels/circles/live/studies/certificates/saves in one breath | `lib/store.tsx` |
-| Roles | `lib/roles.ts` capability matrices; server-enforced by `has_cap()`/`profile_role()`/`is_admin()` SQL helpers used inside every policy | `supabase/migrations/0001_init.sql` |
+| Realtime | Two legs: BroadcastChannel (same device) + Supabase Realtime **broadcast** channels (cross-device); no postgres_changes dependency by design | `lib/liveBus.ts`, `lib/cloud.ts` |
+| State | `lib/store.tsx` (~1800 lines) — local cache key `ibal.state.v1` + `refreshAcademy()` pulling catalog/library/reels/circles/live/studies/certificates/saves in one breath | `lib/store.tsx` |
+| Roles | `lib/roles.ts` capability matrices; server-enforced by `has_cap()`/`profile_role()`/`is_admin()` SQL helpers inside every policy | `supabase/migrations/0001_init.sql` |
+| **Lint gate** | **NEW (1b3d813): ESLint 9 + eslint-config-next, 0 errors 0 warnings across 250+ files; no-console law; deps pinned to 0 vulnerabilities (postcss override)** | `eslint.config.mjs`, `npm run lint` |
 
-## 2. Folders
+## 2. Build gates (re-run today, HEAD `881d255`)
 
-```
-app/                    1 page + /seminar + /design (gated)
-components/screens/     41 screens in 17 domains (entry, home, learn, library, live, seminar,
-                        chat, groups, social, quran, noor, profile, ops, growth, classroom,
-                        institution, tools)
-components/app/         Shell, IBALApp (router), Overlays, MiniPlayer, gestures…
-components/ui/          shared controls/content/media/social
-lib/                    20 modules: cloud, storage, broadcast (WebRTC rig), liveBus,
-                        roles, store, supabase, media, audio, progress, themes, vault…
-supabase/migrations/    0001 init · 0002 storage · 0003 turn relay · 0004 media+notifications
-                        · 0005 certificate RPC · 0006 roster visibility
-scripts/                30+ harnesses (hostile_*, e2e_academy_probe.mjs, camera_death_probe.py,
-                        cleanup_*_probe.py, vercel-deploy.sh…)
-docs/                   20 reports/checklists (historical record)
-public/                 icons, manifest, robots, sitemap, og
-```
+- `npx tsc --noEmit` — **clean**
+- `npm run lint` (ESLint 9) — **0 errors, 0 warnings**
+- `npm run build` (production) — **clean, 218 kB first load**, 6 static routes
 
-## 3. Routes (hash routes inside `/`, plus 2 real paths)
+## 3. Routes
 
 Real paths: `/` (shell), `/seminar` (public hand-off), `/design` (404 without lab key — fail-closed, verified).
 
@@ -45,31 +33,30 @@ Hash routes: `home · learn · learn/course/:id · learn/lesson/:id · learn/qui
 
 ## 4. APIs / cloud touchpoints
 
-- Auth: signup, sign-in, password recovery (auth/v1); auto-profile via `handle_new_user` trigger.
-- REST (`/rest/v1`): profiles, courses, lessons, enrollments, lesson_completions, certificates, library_items, reels, reel_likes, groups, group_members, group_threads, group_thread_replies, group_events, group_resources, posts, comments, post_likes, follows, conversations, conversation_members, messages, notifications, notification_prefs, saved_items, live_sessions, live_registrations, live_chat_messages, live_attendance, quiz_attempts, quiz_questions, applications, invites, institutions, institution_members, memorization_items, reader_progress, search_recents, streaks, user_achievements, feature_flags.
-- RPC: `issue_course_certificate` (the completion ceremony), `has_cap`, `profile_role`, `is_admin`, `is_enrolled`, `is_group_member`, `is_live_participant`, `institution_role`, `write_audit`, `bump_reel_likes`, `auth_uid`, `rls_auto_enable`.
+- Auth: signup, sign-in, password recovery; auto-profile via `handle_new_user` trigger.
+- REST: profiles, courses, lessons, enrollments, lesson_completions, certificates, library_items, reels, reel_likes, groups, group_members, group_threads, group_thread_replies, group_events, group_resources, posts, comments, post_likes, follows, conversations, conversation_members, messages, notifications, notification_prefs, saved_items, live_sessions, live_registrations, live_chat_messages, live_attendance, quiz_attempts, quiz_questions, applications, invites, institutions, institution_members, memorization_items, reader_progress, search_recents, streaks, user_achievements, feature_flags.
+- RPC: `issue_course_certificate`, `record_attendance` (NEW, 0009), `has_cap`, `profile_role`, `is_admin`, `is_enrolled`, `is_group_member`, `is_live_participant`, `institution_role`, `write_audit`, `bump_reel_likes`, `auth_uid`, `rls_auto_enable`.
 - Realtime broadcast channels: `ibal-live-room:*` (signaling + chat + presence), `ibal-dm:*` (instant message relay).
 
 ## 5. Database (LIVE, verified via management API)
 
-- **56 public tables.** **RLS + ≥1 policy on every table** — audit query "tables without RLS or with zero policies" returns `[]`.
-- **10 storage buckets** live: `avatars` (public) + `chat-media, voice-notes, lesson-videos, replays, library-documents, group-resources, live-recordings, institution-documents, reels` (private, policies scoped per-path).
-- Triggers: `reel_likes_bump` (count truth), `handle_new_user`, `set_updated_at` family, member/message/notification guards, applications review flow.
-- Migrations applied to the live database: 0001–0006 (verified by behavior: TURN policy reads anon, reels bucket author-scoped, roster law works — the E2E probe proves each).
-- Data posture (honest launch): **6 users, 6 profiles, 1 real post, 0 courses, 0 live sessions, 0 reels, 0 groups, 0 notifications** — the probe residue sweep holds.
+- **56 public tables. RLS + ≥1 policy on every table.**
+- **10 storage buckets live** (avatars public; the rest private with per-path policies).
+- Migrations applied and verified by behavior: 0001–0006, plus **0007 owner-column auth.uid() defaults** (probe-proven: an honest write without an owner column now succeeds), **0008 certificate course binding** (`(user_id, course_id)` uniqueness — the second claim says `already-issued` for the SAME course, not the same title), **0009 `record_attendance` RPC** (one row per session+hand, minutes accumulate, idempotent under double close).
+- Data posture after today's residue sweep: **8 users (6 real + 2 idempotent QA probe accounts), 1 real post, 0 courses, 0 lessons, 0 live sessions, 0 certificates, 0 reels, 0 groups, 0 notifications, 1 real follow (broadcaster → real user), 0 probe storage objects.**
 
 ## 6. Auth
 
-- Supabase auth (email+password), auto-verified email config, `handle_new_user` mints profile with student role.
-- Protected roles (teacher/owner/staff/moderator/admin) are granted server-side only — no UI can choose a role; promotion is SQL by the owner (documented).
-- Session handling via supabase-js defaults (localStorage persistence); no token leakage found in bundle.
+- Supabase auth (email+password), auto-verified email config, `handle_new_user` mints student profile.
+- Protected roles (teacher/owner/staff/moderator/admin) granted server-side only; promotion is SQL by the owner (documented in launch checklist).
+- No token leakage in bundle (verified by chunk sweep).
 
 ## 7. Realtime / livestream
 
-- WebRTC rig (`lib/broadcast.ts`): module-level MediaStream owner, idempotent start, ask-ladder with retry, transient-verdict patience, `swapTracks` through every sender, camera-death honest error cards with "ASK THE CAMERA AGAIN".
-- Signaling: liveBus two legs; host-authority verification on moderation events; epoch law (stale ENDED can never overwrite a fresh open).
-- ICE: STUN base + TURN merged at runtime from `feature_flags` row `key='turn'` (anon-readable policy `feature_flags_select_anon_turn`). **Row exists, enabled, `note='{}'` — REAL TURN CREDENTIALS NOT YET WRITTEN.** See §10.
-- Durable evening: `live_sessions` row at GO LIVE, registrations, attendance minutes, persistent chat hydration, replay shelf with host-authority upload. (E2E probe: proven.)
+- WebRTC rig: idempotent start, ask-ladder with retry, transient-verdict patience, `swapTracks`, camera-death honest error cards.
+- Signaling: liveBus two legs; host-authority verification; epoch law (stale ENDED can never overwrite a fresh open); **host-staleness watchdog (881d255): a vanished host no longer leaves late viewers on eternal CONNECTING — 6.5s room / 8.5s joined watchdogs tell the truth.**
+- ICE: STUN base + TURN merged at runtime from `feature_flags` row `key='turn'` (anon-readable). **Row verified populated with Cloudflare-generated short-lived credentials (48h TTL); a real RFC 5245 ICE stack (aioice) obtained RELAY CANDIDATES on UDP (`104.30.149.219:42876`) and TCP (`104.30.136.181:34195`) — the relay WORKS end to end.** Rotation scheduled every 24h (credential half-life); `scripts/turn_refresh.py` is the one command.
+- Durable evening: `live_sessions` row at GO LIVE, registrations (idempotent upsert), attendance via the DB's own RPC, persistent chat hydration, replay shelf with host-authority upload.
 
 ## 8. Uploads / storage
 
@@ -77,38 +64,41 @@ Hash routes: `home · learn · learn/course/:id · learn/lesson/:id · learn/qui
 
 ## 9. Feature domains — one-line honest state
 
-- **Courses:** teacher publish/pour/delete, student enroll/progress/certificate — code complete, DB contract proven by E2E probe (49/49). No real course created yet by the owner.
-- **Certificates:** DB-verified completion ceremony (SECURITY DEFINER, refuses incomplete), serial minted, teacher issuer. Proven.
+- **Courses:** teacher publish/pour/delete, student enroll/progress/certificate — DB contract proven by the E2E probe (47/47 PASS, run today).
+- **Certificates:** DB-verified completion ceremony (refuses incomplete), serial minted, teacher issuer, per-course binding. Proven.
 - **Reels:** server feed, hearts with DB count trigger, author-scoped uploads. Proven.
 - **Groups:** circles, seats, threads, replies under RLS. Proven.
-- **Notifications:** peer-bells only ("other hands never self"), scoped kinds, merged into the bell. Proven.
-- **Admin/ops:** role-gated screens; protected roles SQL-provisioned; audit_log written by triggers/RPC.
+- **Notifications:** peer-bells only, scoped kinds, merged into the bell. Proven.
+- **Admin/ops:** role-gated screens; audit_log written by triggers/RPC.
 - **Profile/settings:** avatars upload, notification prefs, theme system, cloud profile sync.
-- **Search:** real corpus (server roster, real posts, real conversations) + command-K.
-- **Analytics:** teacher roster + completions; no separate analytics warehouse (honest boundary).
+- **Search:** real corpus + command-K.
+- **Quiz:** schema + attempts proven; no teacher-authored quiz rows yet (awaits first real teacher).
+- **Analytics:** teacher roster + completions; no separate warehouse (honest boundary).
 
-## 10. Deployment — THE GAP
+## 10. Deployment — THE GAP (re-verified today)
 
-- **Repo (GitHub `ibnbaazinternationalacademy-glitch/ibal-academy`, branch `main`):** HEAD `5952128`, pushed, clean tree.
-- **Production (`https://ibal-academy.vercel.app`):** serves commit `8bc004a` (THE CAMERA SPEAKS) — **three commits behind.** Chunk-forensics proof: all 40 production chunks fetched; ZERO occurrences of `feature_flags` (TURN door), `refreshAcademy`/`claimCourseCertificate` (academy ledger). The hash map of production chunks differs from a fresh HEAD build in exactly the 16 chunks that HEAD's last three commits changed.
-- **Consequence:** everything built in commits `a09ff7a` (TURN), `47f512f` (academy ledger), `5952128` (contract) is NOT reachable by users. This is the single most important gap.
-- **Why:** deploys are manual (`scripts/vercel-deploy.sh`) and the Vercel token lives only in the previous sandbox (lost on recycle). No Vercel Git integration is connected (pushes do NOT auto-deploy — confirmed: origin/main is ahead of production with no deploy in between).
-- **No localhost references** in shipped code (verified by grep).
+- **Repo (GitHub, branch `main`):** HEAD `881d255`, pushed, clean tree.
+- **Production (`https://ibal-academy.vercel.app`): serves commit `8bc004a` — SIX COMMITS BEHIND.**
+- **Proof:** full production chunk sweep via the webpack hash map (40/41 chunks fetched): production contains the `8bc004a`-era markers (`ASK THE CAMERA AGAIN`, `YOUR VOICE FOR THE EVENING`) and ZERO occurrences of `feature_flags` (TURN door), `claimCourseCertificate` (academy ledger), `record_attendance`, `menuitemcheckbox` (a11y), `hall went quiet` (staleness watchdog). Local HEAD build vs production hash map: only 15/41 chunk hashes match — 26 chunks differ.
+- **Consequence:** the TURN door, the entire academy ledger (courses/certificates/reels/groups/library), the a11y fixes, the staleness watchdog — none are reachable by users.
+- **Why:** deploys are manual (`scripts/vercel-deploy.sh`); the Vercel token was lost with the recycled sandbox; no Git integration is connected (pushes verified NOT to auto-deploy).
+- **Owner actions:** provide a Vercel token (or connect Git integration) → `VERCEL_TOKEN=… bash scripts/vercel-deploy.sh`. All three gates are green today, so the deploy is safe to run immediately.
+- **No localhost references** in shipped code (grep-verified).
 
 ## 11. Broken / Incomplete / Placeholder / Fake data / TODO / Dead code / Debt
 
-- **Broken (P0):** deploy pipeline — production three commits behind; TURN row still `{}` (no relay credentials — the seminar reaches phone networks on STUN only; symmetric-NAT viewers will fail to connect).
-- **Incomplete (P1):** no ESLint config (typecheck-only static gate); quiz authoring surfaces exist but no teacher-authored live quiz rows yet (schema + attempts proven, content awaits first teacher); weather API leg is rate-limited third-party (decorative, honest failure path).
-- **Placeholder (P2):** `supabase/migrations/0003` TURN row intentionally empty until Cloudflare Realtime credentials are minted; `lib/data-core.ts` seminar schedule constant (announced hour) is code, not a DB row — acceptable while admin UI does not exist, listed as debt.
-- **Fake data:** none found (defabrication sprint removed all seeds; zero TODO/FIXME/console.log in lib+components+app — grep-verified today).
-- **Dead code:** `lib/data.ts`/`lib/data-core.ts` retain some legacy local catalogs used for offline-first fallback — documented, not dead. `scripts/report-body.pdf` + `parse-diag/parse-trace` are one-off forensics artifacts (P3 cleanup).
-- **Unused files (P3):** 170 PNGs committed under `docs/screenshots/` + root `qa-*.png` (~tens of MB) — repo bloat; `download/`, `upload/` folders inside the repo are session artifacts committed by accident (`.env` inside is a harmless local SQLite path, still worth removing).
-- **Duplicate code (P3):** screen-level empty-state blocks repeat a common pattern — candidate for one shared component; not fixed now (no-redesign rule).
-- **Technical debt:** `lib/store.tsx` 1802 lines; hash-route router (no deep-linkable server routes for product pages); no automated CI (probe suites are manual-run harnesses); no ESLint/CI lint gate.
+- **Broken (P0):** deploy pipeline — production six commits behind (owner action above). Everything else probed today is functional.
+- **Incomplete (P1):** quiz authoring awaits the first real teacher's content (schema + attempts proven); TURN credential rotation depends on a scheduled runner — **a daily rotation job is now scheduled (fixed_rate 24h, `scripts/turn_refresh.py`); the sandbox/scheduler itself must survive, or run it from any cron: `source scripts/env.sh && python3 scripts/turn_refresh.py`**.
+- **Placeholder (P2):** `lib/data-core.ts` seminar schedule constant is code, not a DB row — acceptable until an admin UI exists.
+- **Fake data:** none (probe residue swept today — 22 probe accounts, 71 probe bells, 1 probe course/certificate/group/library-item, 15 probe storage objects removed; posture restored to 8 users / 1 real post).
+- **Dead code:** `lib/data.ts`/`lib/data-core.ts` legacy local catalogs serve the offline-first fallback — documented, not dead. One-off forensics artifacts under `scripts/` remain (P3).
+- **Unused files (P3):** ~170 committed PNGs under `docs/screenshots/` + root `qa-*.png` — repo bloat; repo-local `download/`, `upload/` untracked since 1b3d813.
+- **Duplicate code (P3):** screen-level empty-state blocks repeat a common pattern — candidate for one shared component (no-redesign rule).
+- **Technical debt:** `lib/store.tsx` ~1800 lines; hash-route router (no deep-linkable server routes); no CI runner (probe suites are manual harnesses — the harnesses exist and pass).
 
 ## 12. What "ready" requires (ranked)
 
-1. Deploy HEAD to production (owner action: provide Vercel token or connect Git integration) — until then the academy ledger is invisible to users.
-2. Mint Cloudflare Realtime TURN credentials and write the `feature_flags.turn` row (API path attempted; needs Realtime scope on the CF token — see IBAL_FINAL_AUDIT.md).
-3. First real course created by the first real teacher.
-4. Owner-provisioned teacher account (SQL) — documented in launch checklist.
+1. **Deploy HEAD to production** (owner: Vercel token or Git integration) — the single remaining P0.
+2. First real course created by the first real teacher.
+3. Owner-provisioned teacher account (SQL) — documented in launch checklist.
+4. Optional: custom domain + SSL on Vercel, email provider (SMTP) for real recovery emails, monitoring endpoint.
