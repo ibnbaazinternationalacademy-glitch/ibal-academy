@@ -123,6 +123,15 @@ export default function BroadcastScreen({
   const iAmHost = roomState ? roomState.hostId === busRef.current?.id : false;
   const hostView = iAmHost; /* the host's own screen — preview + tools */
 
+  /* the room's honest face follows the rig: a dead camera stops
+     promising a stream, a recovered one resumes it */
+  useEffect(() => {
+    if (!hostView || !roomOpen || roomState?.status === "ended") return;
+    if (rig.status === "error" && roomState?.streaming) busRef.current?.patchState({ streaming: false });
+    if (rig.status === "live" && roomState?.streaming === false) busRef.current?.patchState({ streaming: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hostView, roomOpen, roomState?.status, roomState?.streaming, rig.status]);
+
   /* ---- join the room ------------------------------------------------ */
   useEffect(() => {
     /* a remount mid-open brings its own camera — the rig is the single
@@ -207,6 +216,13 @@ export default function BroadcastScreen({
     if (!iAmHost || !rigStreamRef() || pubRef.current) return;
     pubRef.current = startPublisher((ev) => busRef.current?.signal(ev), setPubStats);
     return () => { pubRef.current?.close(); pubRef.current = null; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [iAmHost, rig.status]);
+
+  /* the camera came back after its death — the senders must carry
+     the new tracks, or the hall watches a frozen lamp forever */
+  useEffect(() => {
+    if (iAmHost && rig.status === "live") pubRef.current?.swapTracks();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [iAmHost, rig.status]);
 
@@ -541,7 +557,15 @@ export default function BroadcastScreen({
             </p>
           </div>
           {hostView && rig.status === "error" && rig.error && (
-            <p className="max-w-[42ch] text-[0.82rem] leading-[1.6] text-[var(--warn)]">{rig.error}</p>
+            <div className="flex max-w-[46ch] flex-col gap-2.5 rounded-[var(--r-sm)] p-4" style={{ boxShadow: "inset 0 0 0 1px rgba(255,107,107,0.4)", background: "rgba(0,0,0,0.55)", backdropFilter: "blur(10px)" }}>
+              <p className="text-[0.82rem] leading-[1.6] text-[var(--warn)]">{rig.error}</p>
+              <button
+                onClick={() => { void rigStart(); }}
+                className="mono w-fit rounded-full border border-[rgba(239,230,209,0.35)] px-4 py-2 text-[0.56rem] tracking-[0.14em] text-[var(--l-80)] transition-colors hover:text-[var(--l-100)]"
+              >
+                ASK THE CAMERA AGAIN
+              </button>
+            </div>
           )}
         </div>
       )}

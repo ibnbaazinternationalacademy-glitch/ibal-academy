@@ -11,7 +11,7 @@ import { SEMINAR } from "@/lib/data-core";
 import { Chip, Avatar } from "@/components/ui/controls";
 import { SectionTitle, StatNum } from "@/components/app/kit";
 import { listenRoom, type RoomState } from "@/lib/liveBus";
-import { rigStart, subscribeRig, type RigState } from "@/lib/broadcast";
+import { rigStart, rigSnapshot, subscribeRig, type RigState } from "@/lib/broadcast";
 import AuthSheet from "./AuthSheet";
 
 /* ============================================================
@@ -126,14 +126,20 @@ export default function SeminarScreen() {
   };
 
   /* the host's own GO LIVE — the camera opens first; the room
-     follows only if the camera truly granted it */
+     follows only if the camera truly granted it. The failure
+     speaks its real reason, held on the desk until it is fixed
+     — a transient toast is how a host gets stranded. */
+  const [rigError, setRigError] = useState<string | null>(null);
   const goLive = async () => {
     if (rigBusy) return;
     setRigBusy(true);
+    setRigError(null);
     const s = await rigStart();
     setRigBusy(false);
     if (!s) {
-      toast(rig?.error ?? "The camera and microphone must open before the hall does", "ok");
+      const why = rigSnapshot().error ?? "The camera and microphone must open before the hall does";
+      setRigError(why);
+      toast(why, "ok");
       return;
     }
     playSound("live.join");
@@ -207,6 +213,18 @@ export default function SeminarScreen() {
               >
                 <Radio size={13} /> {rigBusy ? "ASKING THE CAMERA…" : "GO LIVE — OPEN THE HALL"}
               </button>
+              {rigError && (
+                <div className="flex flex-col gap-2.5 rounded-[var(--r-sm)] p-4" style={{ boxShadow: "inset 0 0 0 1px rgba(255,107,107,0.4)", background: "rgba(255,107,107,0.07)" }}>
+                  <p className="text-[0.82rem] leading-[1.6] text-[var(--warn)]">{rigError}</p>
+                  <button
+                    onClick={goLive}
+                    disabled={rigBusy}
+                    className="mono w-fit rounded-full border border-[rgba(239,230,209,0.35)] px-4 py-2 text-[0.56rem] tracking-[0.14em] text-[var(--l-80)] transition-colors hover:text-[var(--l-100)] disabled:opacity-60"
+                  >
+                    ASK THE CAMERA AGAIN
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

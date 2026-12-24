@@ -57,6 +57,10 @@ let videoOn = true;
 let micOn = true;
 let cameraLabel = "";
 const listeners = new Set<RigListener>();
+/* the ask currently in flight — a real camera takes seconds to warm
+   up, and every asker in that window (door, room, remount) joins the
+   same promise instead of racing the device with a second acquire */
+let inflight: Promise<MediaStream | null> | null = null;
 /* the publisher's replacer — when the camera track is swapped
    (switch / share), every sender must carry the new track */
 let trackReplacer: ((kind: "video" | "audio", track: MediaStreamTrack | null) => void) | null = null;
@@ -114,19 +118,45 @@ async function acquire(facingMode: "user" | "environment"): Promise<MediaStream>
   if (!secure || !navigator.mediaDevices?.getUserMedia) {
     throw new Error("This page cannot reach a camera — it must be served over HTTPS");
   }
-  return navigator.mediaDevices.getUserMedia({
-    video: {
-      facingMode: facingMode,
-      width: { ideal: 1280 },
-      height: { ideal: 720 },
-      frameRate: { ideal: 24, max: 30 },
+  const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+  /* the ask-ladder — real cameras say no in many ways, and the
+     fullest ask is not always the one the device can serve: each
+     failure of shape falls to a lighter one, never to silence */
+  const asks: MediaStreamConstraints[] = [
+    {
+      video: {
+        facingMode: facingMode,
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
+        frameRate: { ideal: 24, max: 30 },
+      },
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     },
-    audio: {
-      echoCancellation: true,
-      noiseSuppression: true,
-      autoGainControl: true,
+    {
+      video: { facingMode: facingMode, width: { ideal: 640 }, height: { ideal: 360 } },
+      audio: true,
     },
-  });
+    { video: true, audio: true },
+  ];
+  let last: unknown = null;
+  for (const ask of asks) {
+    try {
+      return await gum(ask);
+    } catch (e) {
+      last = e;
+      const name = e instanceof Error ? e.name : "";
+      /* the device is mid-release or held by another app — one
+         patient beat, then the same ask once more before the
+         ladder falls through */
+      if (name === "NotReadableError" || name === "AbortError") {
+        await new Promise((r) => setTimeout(r, 1200));
+        try { return await gum(ask); } catch (e2) { last = e2; continue; }
+      }
+      if (name === "OverconstrainedError" || name === "NotSupportedError" || name === "NotFoundError") continue;
+      throw e; /* permission and other verdicts are final — say them now */
+    }
+  }
+  throw last;
 }
 
 /* ---- start: idempotent, restart-safe -------------------------- */
@@ -139,34 +169,43 @@ export async function rigStart(opts?: { facing?: "user" | "environment" }): Prom
     const ok = await rigSwitchCamera();
     return ok ? rigStream : null;
   }
+  /* the camera is already being asked (a real one takes seconds) —
+     join that ask; a second acquire would race the device and the
+     loser's error would masquerade as the camera's death */
+  if (inflight) return inflight;
   status = "starting";
   lastError = null;
   emit();
-  try {
-    const want = opts?.facing ?? facing;
-    const stream = await acquire(want);
-    /* a previous life's tracks, if any, are already stopped —
-       this rig never leaks two cameras at once */
-    const v = stream.getVideoTracks()[0] ?? null;
-    const a = stream.getAudioTracks()[0] ?? null;
-    cameraTrack = v;
-    micTrack = a;
-    if (v) watchTrack(v, "video");
-    if (a) watchTrack(a, "audio");
-    cameraLabel = v?.label ?? "";
-    facing = want;
-    videoOn = !!v;
-    micOn = !!a;
-    rigStream = stream;
-    status = "live";
-    emit();
-    return stream;
-  } catch (e) {
-    status = "error";
-    lastError = humanMediaError(e);
-    emit();
-    return null;
-  }
+  inflight = (async () => {
+    try {
+      const want = opts?.facing ?? facing;
+      const stream = await acquire(want);
+      /* a previous life's tracks, if any, are already stopped —
+         this rig never leaks two cameras at once */
+      const v = stream.getVideoTracks()[0] ?? null;
+      const a = stream.getAudioTracks()[0] ?? null;
+      cameraTrack = v;
+      micTrack = a;
+      if (v) watchTrack(v, "video");
+      if (a) watchTrack(a, "audio");
+      cameraLabel = v?.label ?? "";
+      facing = want;
+      videoOn = !!v;
+      micOn = !!a;
+      rigStream = stream;
+      status = "live";
+      emit();
+      return stream;
+    } catch (e) {
+      status = "error";
+      lastError = humanMediaError(e);
+      emit();
+      return null;
+    } finally {
+      inflight = null;
+    }
+  })();
+  return inflight;
 }
 
 /* ---- stop: every track dies, the light goes out ---------------- */
@@ -291,15 +330,17 @@ function humanMediaError(e: unknown): string {
   const name = e instanceof Error ? e.name : "";
   const msg = e instanceof Error ? e.message : String(e);
   const m = msg.toLowerCase();
+  /* the browser's own verdict rides along — a real device's report
+     must be nameable, not a vague shrug */
   if (m.includes("permission") || m.includes("denied") || name === "NotAllowedError")
-    return "The camera or microphone was declined — allow it in the browser's address bar and try again";
+    return `The camera or microphone was declined (${name || "permission"}) — allow it in the browser's bar, then ask again`;
   if (m.includes("notfound") || name === "NotFoundError")
-    return "No camera or microphone was found on this device";
+    return `No camera or microphone was found on this device (${name})`;
   if (m.includes("notreadable") || name === "NotReadableError")
-    return "Another app is holding the camera — close it and try again";
+    return `Another app is holding the camera (${name}) — close it, then ask again`;
   if (m.includes("overconstrained") || name === "OverconstrainedError")
-    return "This camera cannot serve the stream asked of it — the next attempt falls back";
-  return "The camera could not start — " + msg;
+    return `This camera cannot serve the stream asked of it (${name}) — the next ask falls back`;
+  return `The camera could not start — ${name || "error"}: ${msg.slice(0, 90)}`;
 }
 
 /* ============================================================
@@ -324,6 +365,9 @@ export type PublisherHandle = {
   accept: (viewerId: string, sdp: string) => void;
   ice: (viewerId: string, cand: unknown) => void;
   stats: () => PublisherStats;
+  /* the camera died and came back — every sender carries the
+     rig's current tracks again, without renegotiation */
+  swapTracks: () => void;
   close: () => void;
 };
 
@@ -385,6 +429,21 @@ export function startPublisher(
         kbps += p.kbpsNow ?? 0;
       }
       return { viewers: connected, sending: connected > 0, kbps: Math.round(kbps), rttMs: null };
+    },
+    swapTracks: () => {
+      const now = rigStream;
+      if (!now) return;
+      const tracks = now.getTracks();
+      peers.forEach((p) => {
+        p.pc.getSenders().forEach((s) => {
+          const kind = s.track?.kind;
+          if (!kind) return;
+          const fresh = tracks.find((t) => t.kind === kind);
+          if (fresh && s.track !== fresh) {
+            s.replaceTrack(fresh).catch(() => { /* the peer left mid-swap */ });
+          }
+        });
+      });
     },
     close: () => {
       if (statTimer) clearInterval(statTimer);
