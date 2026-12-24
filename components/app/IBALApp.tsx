@@ -36,10 +36,23 @@ class ChunkBoundary extends React.Component<
 > {
   state = { failed: false, n: 0 };
   static getDerivedStateFromError() { return { failed: true }; }
-  componentDidCatch(_err: unknown) {
-    /* chunk loads fail on mobile networks; the retry remounts the
-       loader so the browser tries the fetch again */
-    /* the failure is rendered by the fallback card below — no console noise */
+  componentDidCatch(err: unknown) {
+    /* the failure is rendered by the fallback card below — but the
+       trail is kept for forensics: a swallowed error is an
+       undebuggable error, and this card once hid a real crash for
+       an entire release behind a designed face */
+    try {
+      (window as unknown as { __ibalLastScreenError?: string }).__ibalLastScreenError =
+        err instanceof Error ? `${err.name}: ${err.message}\n${err.stack ?? ""}` : String(err);
+    } catch { /* diagnostics must never be the second crash */ }
+  }
+  componentDidUpdate(prev: { retryKey: string }) {
+    /* a new route is a new chance — one transient failure (a stale
+       chunk after a redeploy, a dropped mobile request) may never
+       poison every room that follows it */
+    if (prev.retryKey !== this.props.retryKey && this.state.failed) {
+      this.setState({ failed: false, n: this.state.n + 1 });
+    }
   }
   render() {
     if (this.state.failed) {

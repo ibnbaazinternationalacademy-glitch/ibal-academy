@@ -6,7 +6,7 @@ import { ArrowLeft, ArrowRight, Check, RotateCcw, Sparkles, X } from "lucide-rea
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { QUIZ } from "@/lib/data";
-import { BackButton, Ring } from "@/components/app/kit";
+import { BackButton, Ring, EmptyState } from "@/components/app/kit";
 import { celebrate } from "@/lib/celebrate";
 
 /* ============================================================
@@ -21,6 +21,29 @@ export default function QuizScreen() {
   const [picked, setPicked] = useState<number | null>(null);
   const [answers, setAnswers] = useState<number[]>([]);
   const [done, setDone] = useState(false);
+
+  /* the honest law: an empty bank is a designed room, never a crash.
+     This screen once threw on QUIZ[0].q and the error card hid it —
+     the quiz opens when the lesson pours its first bank. */
+  if (QUIZ.length === 0) {
+    return (
+      <div className="flex min-h-[70vh] flex-col pt-1">
+        <div className="flex items-center justify-between">
+          <BackButton to="learn" />
+          <span className="kicker">QUIZ</span>
+        </div>
+        <div className="flex flex-1 items-center justify-center">
+          <EmptyState
+            icon={Sparkles}
+            title="The quiz is not poured yet."
+            hint="Questions arrive with the lesson that carries them — a teacher pours the bank, the room opens, and every answer is kept in your record."
+            action="BACK TO MY COURSES"
+            onAction={() => go("learn")}
+          />
+        </div>
+      </div>
+    );
+  }
 
   const q = QUIZ[idx];
   const score = answers.reduce((acc, a, i) => acc + (a === QUIZ[i].correct ? 1 : 0), 0);
@@ -76,7 +99,7 @@ export default function QuizScreen() {
     <div className="flex min-h-[70vh] flex-col pt-1">
       <div className="flex items-center justify-between">
         <BackButton to="learn" />
-        <span className="kicker">QUIZ · LESSON 12 · 4 QUESTIONS</span>
+        <span className="kicker">QUIZ · {QUIZ.length} {QUIZ.length === 1 ? "QUESTION" : "QUESTIONS"}</span>
       </div>
 
       <AnimatePresence mode="wait">
@@ -163,7 +186,7 @@ export default function QuizScreen() {
             <p className="mt-3 max-w-[44ch] text-[0.9rem] leading-[1.75] text-[var(--l-40)]">
               {pct >= 75
                 ? "Noor has logged the quiz to your record and kept the explanations beside each answer."
-                : "Noor suggests re-reading the transcript from 04:53 — the two registers are explained there slowly."}
+                : "Noor suggests one more reading of the lesson — the explanations below are kept beside each answer."}
             </p>
             <div className="mt-9 flex flex-wrap justify-center gap-3">
               <button onClick={retry} className="glass glass--veil flex items-center gap-2.5 rounded-full px-6 py-2.5 text-[0.84rem] text-[var(--l-100)]">
