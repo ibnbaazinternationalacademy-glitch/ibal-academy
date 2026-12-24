@@ -778,7 +778,10 @@ export async function deleteLesson(lessonId: string): Promise<boolean> {
 export async function enrollCourse(courseId: string): Promise<boolean> {
   const db = await supabase();
   if (!db || !isServerId(courseId)) return false;
-  const { error } = await db.from("enrollments").insert({ course_id: courseId });
+  const { data: sess } = await db.auth.getSession();
+  const myId = sess.session?.user?.id;
+  if (!myId) return false;
+  const { error } = await db.from("enrollments").insert({ course_id: courseId, user_id: myId });
   return !error || /duplicate/i.test(error.message);
 }
 
@@ -811,8 +814,11 @@ export async function markCloudLessonComplete(
 ): Promise<{ ok: boolean; pct: number; error?: string }> {
   const db = await supabase();
   if (!db || !isServerId(lessonId) || !isServerId(courseId)) return { ok: false, pct: 0, error: "not-a-server-lesson" };
+  const { data: sess } = await db.auth.getSession();
+  const myId = sess.session?.user?.id;
+  if (!myId) return { ok: false, pct: 0, error: "not-signed-in" };
   const { error } = await db.from("lesson_completions").upsert(
-    { lesson_id: lessonId, seconds_watched: Math.max(0, Math.floor(secondsWatched)) },
+    { lesson_id: lessonId, user_id: myId, seconds_watched: Math.max(0, Math.floor(secondsWatched)) },
     { onConflict: "user_id,lesson_id" },
   );
   if (error) return { ok: false, pct: 0, error: error.message };
@@ -966,7 +972,10 @@ export async function setSavedServer(kind: SavedKind, entityId: string, on: bool
     const { error } = await db.from("saved_items").delete().eq("entity_type", kind).eq("entity_id", entityId);
     return !error;
   }
-  const { error } = await db.from("saved_items").insert({ entity_type: kind, entity_id: entityId });
+  const { data: sess } = await db.auth.getSession();
+  const myId = sess.session?.user?.id;
+  if (!myId) return false;
+  const { error } = await db.from("saved_items").insert({ entity_type: kind, entity_id: entityId, user_id: myId });
   return !error || /duplicate/i.test(error.message);
 }
 
@@ -1021,7 +1030,11 @@ export async function pullReelsFeed(): Promise<{ reels: MappedReel[]; people: Re
 export async function pushReel(draft: { caption: string; tag: string; videoPath: string; durationS?: number }): Promise<{ ok: boolean; error?: string }> {
   const db = await supabase();
   if (!db) return { ok: false, error: "cloud-not-configured" };
+  const { data: sess } = await db.auth.getSession();
+  const myId = sess.session?.user?.id;
+  if (!myId) return { ok: false, error: "not-signed-in" };
   const { error } = await db.from("reels").insert({
+    author_id: myId,
     caption: draft.caption,
     tag: draft.tag,
     video_path: draft.videoPath,
@@ -1034,11 +1047,14 @@ export async function pushReel(draft: { caption: string; tag: string; videoPath:
 export async function setReelLike(reelId: string, on: boolean): Promise<boolean> {
   const db = await supabase();
   if (!db || !isServerId(reelId)) return false;
+  const { data: sess } = await db.auth.getSession();
+  const myId = sess.session?.user?.id;
+  if (!myId) return false;
   if (!on) {
-    const { error } = await db.from("reel_likes").delete().eq("reel_id", reelId);
+    const { error } = await db.from("reel_likes").delete().eq("reel_id", reelId).eq("user_id", myId);
     return !error;
   }
-  const { error } = await db.from("reel_likes").insert({ reel_id: reelId });
+  const { error } = await db.from("reel_likes").insert({ reel_id: reelId, user_id: myId });
   return !error || /duplicate/i.test(error.message);
 }
 
@@ -1159,7 +1175,10 @@ export async function pullGroupThreads(groupId: string): Promise<{ threads: Mapp
 export async function pushGroupThread(groupId: string, title: string, body: string): Promise<{ ok: boolean; error?: string }> {
   const db = await supabase();
   if (!db || !isServerId(groupId)) return { ok: false, error: "not-a-server-circle" };
-  const { error } = await db.from("group_threads").insert({ group_id: groupId, title, body: body || null });
+  const { data: sess } = await db.auth.getSession();
+  const myId = sess.session?.user?.id;
+  if (!myId) return { ok: false, error: "not-signed-in" };
+  const { error } = await db.from("group_threads").insert({ group_id: groupId, title, body: body || null, author_id: myId });
   return error ? { ok: false, error: error.message } : { ok: true };
 }
 
@@ -1199,7 +1218,10 @@ export async function pullThreadReplies(threadId: string): Promise<{ replies: Ma
 export async function pushGroupThreadReply(threadId: string, body: string): Promise<{ ok: boolean; error?: string }> {
   const db = await supabase();
   if (!db || !isServerId(threadId)) return { ok: false, error: "not-a-server-thread" };
-  const { error } = await db.from("group_thread_replies").insert({ thread_id: threadId, body });
+  const { data: sess } = await db.auth.getSession();
+  const myId = sess.session?.user?.id;
+  if (!myId) return { ok: false, error: "not-signed-in" };
+  const { error } = await db.from("group_thread_replies").insert({ thread_id: threadId, body, author_id: myId });
   if (!error) {
     await db.from("group_threads").update({ last_reply_at: new Date().toISOString() }).eq("id", threadId);
   }
@@ -1276,8 +1298,11 @@ export async function markNotificationsRead(ids?: string[]): Promise<boolean> {
 export async function openLiveSession(title: string, room: string): Promise<{ ok: true; sessionId: string } | { ok: false; error: string }> {
   const db = await supabase();
   if (!db) return { ok: false, error: "cloud-not-configured" };
+  const { data: sess } = await db.auth.getSession();
+  const myId = sess.session?.user?.id;
+  if (!myId) return { ok: false, error: "not-signed-in" };
   const { data, error } = await db.from("live_sessions").insert({
-    title, room, status: "live", starts_at: new Date().toISOString(),
+    title, room, status: "live", starts_at: new Date().toISOString(), host_id: myId,
   }).select("id").single();
   if (error || !data) return { ok: false, error: error?.message ?? "the session could not be opened" };
   return { ok: true, sessionId: data.id };
@@ -1295,7 +1320,10 @@ export async function endLiveSession(sessionId: string): Promise<boolean> {
 export async function registerForSession(sessionId: string): Promise<boolean> {
   const db = await supabase();
   if (!db || !isServerId(sessionId)) return false;
-  const { error } = await db.from("live_registrations").insert({ session_id: sessionId });
+  const { data: sess } = await db.auth.getSession();
+  const myId = sess.session?.user?.id;
+  if (!myId) return false;
+  const { error } = await db.from("live_registrations").insert({ session_id: sessionId, user_id: myId });
   return !error || /duplicate/i.test(error.message);
 }
 
@@ -1310,8 +1338,11 @@ export async function markMyAttendance(sessionId: string, minutes: number, spoke
     }).eq("id", mine.id);
     return !error;
   }
+  const { data: sess } = await db.auth.getSession();
+  const myId = sess.session?.user?.id;
+  if (!myId) return false;
   const { error } = await db.from("live_attendance").insert({
-    session_id: sessionId, minutes: Math.max(0, Math.floor(minutes)), spoke: !!spoke,
+    session_id: sessionId, user_id: myId, minutes: Math.max(0, Math.floor(minutes)), spoke: !!spoke,
   });
   return !error || /duplicate/i.test(error.message);
 }
@@ -1319,8 +1350,11 @@ export async function markMyAttendance(sessionId: string, minutes: number, spoke
 export async function persistLiveChat(sessionId: string, body: string, elapsedS: number): Promise<boolean> {
   const db = await supabase();
   if (!db || !isServerId(sessionId) || !body.trim()) return false;
+  const { data: sess } = await db.auth.getSession();
+  const myId = sess.session?.user?.id;
+  if (!myId) return false;
   const { error } = await db.from("live_chat_messages").insert({
-    session_id: sessionId, body, elapsed_s: Math.max(0, Math.floor(elapsedS)),
+    session_id: sessionId, sender_id: myId, body, elapsed_s: Math.max(0, Math.floor(elapsedS)),
   });
   return !error;
 }
