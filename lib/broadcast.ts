@@ -181,6 +181,34 @@ function watchTrack(t: MediaStreamTrack, kind: "video" | "audio") {
   });
 }
 
+/* ---- THE CLARITY PASS — the browser's own dials, turned openly ----
+   Real, engine-level tunings, best-effort by law: an engine that
+   refuses a dial is never blocked by it.
+   - the camera's track announces itself as motion (the encoder
+     spends its bits on movement, not detail) and is held to a
+     steady 24fps — the steadiness itself is what keeps the
+     decoder's buffers small and the lip-sync true;
+   - the microphone's track announces itself as speech (mobile
+     browsers then hold their noise suppression harder) and asks
+     for 48kHz mono — the shape every engine encodes best;
+   - a screen share announces itself as detail, the opposite dial.
+   These hints ride the RTP stream to every viewer: they are the
+   honest part of A/V sync and voice clarity that a client can
+   actually own. */
+function tuneTrack(t: MediaStreamTrack, kind: "video" | "audio", mode: "camera" | "screen" = "camera") {
+  try {
+    if (kind === "video") t.contentHint = mode === "screen" ? "detail" : "motion";
+    else t.contentHint = "speech";
+  } catch { /* engines without contentHint simply carry on */ }
+  try {
+    if (kind === "video") {
+      if (mode === "camera") void t.applyConstraints({ frameRate: { ideal: 24, max: 30 } });
+    } else {
+      void t.applyConstraints({ sampleRate: { ideal: 48000 }, channelCount: { ideal: 1 } });
+    }
+  } catch { /* a dial refused is a dial skipped */ }
+}
+
 async function acquire(facingMode: "user" | "environment"): Promise<MediaStream> {
   const secure = typeof window !== "undefined" && (window.isSecureContext ?? true);
   if (!secure || !navigator.mediaDevices?.getUserMedia) {
@@ -198,11 +226,16 @@ async function acquire(facingMode: "user" | "environment"): Promise<MediaStream>
         height: { ideal: 720 },
         frameRate: { ideal: 24, max: 30 },
       },
+      /* the clarity rig — echo, hiss and wandering gain are handled
+         at capture, so every listener receives a clean voice and the
+         WebRTC legs keep audio and video locked as one stream */
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     },
     {
       video: { facingMode: facingMode, width: { ideal: 640 }, height: { ideal: 360 } },
-      audio: true,
+      /* the lighter ask still carries the clarity rig — a fallback
+         never means dirtier sound */
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     },
     { video: true, audio: true },
   ];
@@ -254,8 +287,8 @@ export async function rigStart(opts?: { facing?: "user" | "environment" }): Prom
       const a = stream.getAudioTracks()[0] ?? null;
       cameraTrack = v;
       micTrack = a;
-      if (v) watchTrack(v, "video");
-      if (a) watchTrack(a, "audio");
+      if (v) { watchTrack(v, "video"); tuneTrack(v, "video"); }
+      if (a) { watchTrack(a, "audio"); tuneTrack(a, "audio"); }
       cameraLabel = v?.label ?? "";
       facing = want;
       videoOn = !!v;
@@ -321,6 +354,7 @@ export async function rigSwitchCamera(): Promise<boolean> {
     trackReplacer?.("video", v);
     cameraTrack = v;
     watchTrack(v, "video");
+    tuneTrack(v, "video");
     cameraLabel = v.label ?? "";
     facing = next;
     videoOn = true;
@@ -337,6 +371,7 @@ export async function rigSwitchCamera(): Promise<boolean> {
     } else if (!micTrack && stream.getAudioTracks()[0]) {
       micTrack = stream.getAudioTracks()[0];
       watchTrack(micTrack, "audio");
+      tuneTrack(micTrack, "audio");
       micOn = true;
     }
     if (!rigStream.getAudioTracks().length && micTrack) rigStream.addTrack(micTrack);
@@ -364,6 +399,7 @@ export async function rigShareScreen(): Promise<boolean> {
     }
     screenStream = stream;
     v.addEventListener("ended", () => { stopScreenShare(); });
+    tuneTrack(v, "video", "screen");
     trackReplacer?.("video", v);
     if (rigStream) {
       if (cameraTrack) rigStream.removeTrack(cameraTrack);

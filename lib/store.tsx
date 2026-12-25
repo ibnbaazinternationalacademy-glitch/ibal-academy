@@ -659,10 +659,14 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
         }
       }
     } catch { /* first run */ }
+    /* THE INVITATION'S RIDERS — a shared link's ?ref=…&s=… are stashed
+       once, before the route is read: the riders survive the /seminar
+       redirect, and the route the router meets is always clean */
+    import("@/lib/invite").then(({ stashInviteFromLocation }) => stashInviteFromLocation()).catch(() => { /* private mode */ });
     const h = window.location.hash.replace(/^#\/?/, "");
     if (h) {
-      routeRef.current = h;
-      setRoute(h);
+      routeRef.current = h.split("?")[0];
+      setRoute(h.split("?")[0]);
     }
     setHydrated(true);
   }, []);

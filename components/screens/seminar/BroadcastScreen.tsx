@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  Camera, CameraOff, ChevronLeft, Eye, Flag, Heart, Mic, MicOff, MonitorUp,
+  AudioLines, Camera, CameraOff, ChevronLeft, Eye, Flag, Heart, MessageCircle, Mic, MicOff, MonitorUp,
   Radio, RefreshCw, Send, Share2, Shield, UserPlus, Users, Volume2, VolumeX, X,
 } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
@@ -27,6 +27,17 @@ import {
   loadTurnConfig,
   type RigState, type PublisherHandle, type PublisherStats, type SubscriberHandle,
 } from "@/lib/broadcast";
+import FloatingComments from "@/components/lumen/live/FloatingComments";
+import { ExperimentalBanner, StreamIdChip, LiveSignupPrompt } from "@/components/lumen/live/StreamBadge";
+import { PiPControl, FloatingMiniVideo, useStagePiP } from "@/components/lumen/live/VideoMiniPlayer";
+import CaptionBar, { type CaptionView } from "@/components/lumen/live/CaptionBar";
+import { startCaptions, speechSupported, type CaptionsHandle } from "@/lib/captions";
+import { translateText, translationAvailable } from "@/lib/translate";
+import { filterComment, filterComments, filterRefusal } from "@/lib/chatFilter";
+import {
+  newStreamId, buildShareLink, myShareCode, openWhatsApp, captureRefFromURL,
+  consumeStoredInvite, rememberStreamForSession,
+} from "@/lib/streamId";
 import AuthSheet from "./AuthSheet";
 import HostPanel from "./HostPanel";
 
@@ -48,7 +59,6 @@ import HostPanel from "./HostPanel";
    ============================================================ */
 
 const ROOM = "live:seminar";
-const PUBLIC_URL = "https://ibal-academy.vercel.app/seminar";
 
 /* the honest copy path — a link that cannot be placed on the clipboard
    is still shown in full: the hand must never leave empty */
@@ -127,12 +137,22 @@ export default function BroadcastScreen({
   const [needsSound, setNeedsSound] = useState(false);
   const [soundOn, setSoundOn] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  /* THE STAGE'S POP-OUT — PiP where the engine allows it, the app's
+     own mini player where it does not; both carry the same stream */
+  const pip = useStagePiP(videoRef);
   const [hostPanel, setHostPanel] = useState(false);
   const [recSession, setRecSession] = useState<RecSession | null>(null);
   const [recording, setRecording] = useState(false);
   const [recPaused, setRecPaused] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [authIntent, setAuthIntent] = useState("Join the conversation");
+  /* THE CAPTIONS — the host's speech, written as it is spoken; a
+     viewer reads the room's tongue and, when a translation engine
+     answers, the second line beneath it */
+  const [caption, setCaption] = useState<CaptionView | null>(null);
+  const capRef = useRef<CaptionsHandle | null>(null);
+  const [captionsOn, setCaptionsOn] = useState(false);
+  const translateOkRef = useRef<boolean | null>(null);
   const [chatDraft, setChatDraft] = useState("");
   const [chatSheet, setChatSheet] = useState(false);
   const helloTries = useRef(0);
@@ -146,6 +166,21 @@ export default function BroadcastScreen({
     const t = setTimeout(() => setLegsSettled(true), 4500);
     return () => clearTimeout(t);
   }, []);
+  /* THE CLEAN EXIT — an ended hall is never a dead end: the closing
+     card holds its stats, then the room walks the hand to the
+     seminar's own page. One tap cancels; the hand stays if it wants. */
+  const [redirectIn, setRedirectIn] = useState<number | null>(null);
+  const [redirectCanceled, setRedirectCanceled] = useState(false);
+  useEffect(() => {
+    if (roomState?.status !== "ended") { setRedirectIn(null); setRedirectCanceled(false); return; }
+    setRedirectIn(14);
+    const iv = setInterval(() => setRedirectIn((n) => (n === null ? null : n - 1)), 1000);
+    return () => clearInterval(iv);
+  }, [roomState?.status]);
+  useEffect(() => {
+    if (redirectCanceled || redirectIn === null) return;
+    if (redirectIn <= 0) go("seminar");
+  }, [redirectIn, redirectCanceled, go]);
   /* THE LIVE MEMORY — the session's own row in the platform's ledger:
      the host opens it at GO LIVE, every signed-in hand registers into
      it, the words persist into it, the replay lands on its shelf */
@@ -176,11 +211,15 @@ export default function BroadcastScreen({
     /* a remount mid-open brings its own camera — the rig is the single
        owner, so this is a no-op when the door already lit it */
     if (autoOpen && !rigStreamRef()) void rigStart().then(() => { /* the publisher's effect wakes with the rig */ });
+    /* THE STREAM'S OWN NAME — minted once per evening, before the bus
+       opens: the state, the share links and the replay all name the
+       same gathering. A viewer takes the id from the bus instead. */
+    const mintedStreamId = autoOpen ? newStreamId() : undefined;
     const handle = joinLive(
       ROOM,
       { name: user?.name ?? "Guest", isHost: autoOpen },
       autoOpen
-        ? { title: SEMINAR.title, host: user?.name ?? "The host", hostId: "", streaming: true, slowMode: false, pinned: null, poll: null }
+        ? { title: SEMINAR.title, host: user?.name ?? "The host", hostId: "", streamId: mintedStreamId, streaming: true, slowMode: false, pinned: null, poll: null }
         : null,
       {
         onState: (s) => { roomStateRef.current = s; setRoomState(s); },
@@ -219,6 +258,19 @@ export default function BroadcastScreen({
           if (ev.t === "sig-offer") subRef.current?.offer(ev.from, ev.sdp);
         },
         onRTT: (ms) => setRtt(ms),
+        onCaption: (c) => {
+          /* the host's words, written; when a translation engine answers
+             on this device, the second tongue rides beneath — probed
+             once, honestly, never guessed */
+          setCaption({ id: c.id, text: c.text, ar: c.ar });
+          if (c.ar) return;
+          void (async () => {
+            if (translateOkRef.current === null) translateOkRef.current = await translationAvailable();
+            if (!translateOkRef.current) return;
+            const r = await translateText(c.text, "ar");
+            if (r.ok) setCaption((cur) => (cur && cur.id === c.id && !cur.ar ? { ...cur, ar: r.text } : cur));
+          })();
+        },
         onStale: () => {
           /* the host vanished — never an eternal CONNECTING */
           setHostSilent(true);
@@ -237,6 +289,10 @@ export default function BroadcastScreen({
         const r = await openLiveSession(SEMINAR.title, ROOM);
         if (r.ok) {
           sessionRef.current = r.sessionId;
+          /* the evening's row and the stream's name are bound together
+             on this device — the replay screen can then say which
+             gathering a kept replay belongs to */
+          if (mintedStreamId) rememberStreamForSession(r.sessionId, mintedStreamId);
           joinedAtRef.current = Date.now();
           await registerForSession(r.sessionId);
         } else {
@@ -261,6 +317,8 @@ export default function BroadcastScreen({
       /* the host that leaves the hall closes it — no ghost rooms,
          no orphan cameras: the rig dies with its owner, and the
          ledger's row closes with the evening it remembers */
+      capRef.current?.stop();
+      capRef.current = null;
       if (autoOpen && handle) {
         handle.end();
         rigStop();
@@ -288,6 +346,40 @@ export default function BroadcastScreen({
 
   /* the rig's state, subscribed once */
   useEffect(() => subscribeRig(setRig), []);
+
+  /* THE INVITATION — a hand that arrived by a shared link is greeted
+     by it; once an account exists the invitation is consumed: one
+     honest greeting, then it rests */
+  useEffect(() => {
+    const inv = captureRefFromURL();
+    if (inv?.ref) toast(`You came by invitation — ${inv.ref} is honored on this device`, "noor");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!user || user.guest) return;
+    const inv = consumeStoredInvite();
+    if (inv?.ref) toast(`Welcome — the invitation (${inv.ref}) traveled with you`, "noor");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
+  /* the tab's return is a sync event — a long-hidden video element
+     can drift or stall; a visible tab re-kicks playback so voice and
+     picture stay one breath apart (the engine holds A/V together
+     inside one MediaStream; this guards the edge cases around it) */
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState !== "visible") return;
+      const el = videoRef.current;
+      if (!el || !el.srcObject || !el.paused) return;
+      el.play().catch(() => { /* the tap below unlocks it */ });
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, []);
+
+  /* THE NOISE GATE — the words that float over the stage have already
+     passed it: junk, floods, links and gibberish never rise */
+  const floatingFeed = useMemo(() => filterComments(chat, 6), [chat]);
 
   /* THE SIGNED-IN SEAT — when the hall is open and the hand is real,
      it registers into the session's ledger: the seat is held, the
@@ -418,6 +510,10 @@ export default function BroadcastScreen({
     const t = chatDraft.trim();
     if (!t) return;
     if (gate("Speak into the room")) return;
+    /* THE NOISE GATE HOLDS THE SENDER TOO — a refused word explains
+       itself; the hall never takes what the gate would later drop */
+    const v = filterComment(t, busRef.current?.id ?? "");
+    if (!v.ok) { toast(filterRefusal(v.reason), "ok"); return; }
     if (Date.now() < selfMutedUntil) {
       toast("The host rested your voice — it returns shortly", "ok");
       return;
@@ -427,12 +523,12 @@ export default function BroadcastScreen({
       return;
     }
     lastSendRef.current = Date.now();
-    busRef.current?.send(t);
+    busRef.current?.send(v.text);
     /* the word also lands in the ledger — signed-in hands only; the
        guests' words ride the room and are honestly ephemeral */
     if (sessionRef.current && user && !user.guest) {
       const elapsed = joinedAtRef.current ? Math.round((Date.now() - joinedAtRef.current) / 1000) : 0;
-      void persistLiveChat(sessionRef.current, t, elapsed);
+      void persistLiveChat(sessionRef.current, v.text, elapsed);
     }
     setChatDraft("");
   };
@@ -444,21 +540,34 @@ export default function BroadcastScreen({
     busRef.current?.react(k);
   };
 
+  /* SHARE — the native sheet when the hand takes it; the clipboard
+     when it does not; the full link shown when neither is possible.
+     The link carries the sharer's own code and — while the hall is
+     open — the Stream ID of this exact gathering. */
   const share = async () => {
+    const link = buildShareLink({ ref: myShareCode(user), streamId: roomState?.streamId });
+    const text = roomState?.streamId ? `LIVE now — ${SEMINAR.title} on IBAL · ${roomState.streamId}` : `LIVE now — ${SEMINAR.title} on IBAL`;
     try {
       if (navigator.share) {
-        await navigator.share({ title: SEMINAR.title, text: `LIVE now — ${SEMINAR.title} on IBAL`, url: PUBLIC_URL });
+        await navigator.share({ title: SEMINAR.title, text, url: link });
         return;
       }
     } catch { /* the share was declined or could not open — the link still leaves by hand */ }
     try {
-      await navigator.clipboard.writeText(PUBLIC_URL);
+      await navigator.clipboard.writeText(link);
       toast("The link is in your hand — anyone with it watches, no account needed", "noor");
     } catch {
-      toast(legacyCopy(PUBLIC_URL)
+      toast(legacyCopy(link)
         ? "The link is in your hand — anyone with it watches, no account needed"
-        : `Copy it by hand: ${PUBLIC_URL}`, "noor");
+        : `Copy it by hand: ${link}`, "noor");
     }
+  };
+
+  /* WHATSAPP — the invite is already written when the chat opens:
+     the hand only chooses who receives it */
+  const shareWhatsApp = () => {
+    openWhatsApp({ ref: myShareCode(user), streamId: roomState?.streamId, live: roomState?.status === "open" });
+    toast("WhatsApp opens with the invite written — pick the chat and send", "noor");
   };
 
   const reportStream = () => {
@@ -535,7 +644,7 @@ export default function BroadcastScreen({
     setRecording(false);
     setRecPaused(false);
     if (taken) {
-      rememberRecording("seminar", taken.key, { dur: taken.dur, title: SEMINAR.title, at: Date.now() });
+      rememberRecording("seminar", taken.key, { dur: taken.dur, title: SEMINAR.title, at: Date.now(), streamId: roomStateRef.current?.streamId });
       /* the replay climbs to its shelf — the session's own row points
          at it; a recording that stays only on this device is a replay
          this platform cannot honestly promise */
@@ -568,6 +677,41 @@ export default function BroadcastScreen({
     setRecSession(session);
     setRecording(true);
     toast("Recording — every second is kept", "noor");
+  };
+
+  /* CAPTIONS — the host turns the writing on and off; the words ride
+     the bus as caption events, and the room reads them live */
+  const toggleCaptions = () => {
+    if (captionsOn) {
+      capRef.current?.stop();
+      capRef.current = null;
+      setCaptionsOn(false);
+      setCaption(null);
+      toast("Captions rest — the voice carries the room", "ok");
+      return;
+    }
+    if (!speechSupported()) {
+      toast("This browser does not carry live captions — Chrome or Edge on a desktop opens this door", "ok");
+      return;
+    }
+    const h = startCaptions({
+      lang: "en-US",
+      onPartial: (t) => setCaption(t ? { id: "partial", text: t, partial: true } : null),
+      onFinal: (t) => {
+        setCaption({ id: `c-${Date.now()}`, text: t });
+        busRef.current?.caption(t, "en");
+      },
+      onError: (m) => {
+        toast(m, "ok");
+        setCaptionsOn(false);
+        capRef.current = null;
+      },
+    });
+    if (h) {
+      capRef.current = h;
+      setCaptionsOn(true);
+      toast("Captions are on — your words are written as you speak", "noor");
+    }
   };
 
   /* ---- the room's honest states ------------------------------------------ */
@@ -730,10 +874,16 @@ export default function BroadcastScreen({
         <span className="mono flex items-center gap-1.5 rounded-full px-3 py-2.5 text-[0.56rem] tracking-[0.14em]" style={{ background: "rgba(0,0,0,0.4)", color: qualityColor, backdropFilter: "blur(10px)" }} aria-live="polite">
           <span className="h-1.5 w-1.5 rounded-full" style={{ background: qualityColor }} aria-hidden /> {quality}
         </span>
+        <span className="hidden sm:block">
+          <StreamIdChip streamId={roomState?.streamId} onToast={toast} />
+        </span>
       </div>
 
-      {/* top-right: share, report */}
+      {/* top-right: whatsapp, share, report */}
       <div className="absolute right-4 top-4 z-10 flex items-center gap-2 lg:right-5 lg:top-5">
+        <button onClick={shareWhatsApp} aria-label="Invite a friend on WhatsApp" className="mono flex h-11 items-center gap-2 rounded-full px-4 text-[0.56rem] tracking-[0.14em] transition-opacity hover:opacity-90" style={{ background: "rgba(0,0,0,0.4)", backdropFilter: "blur(10px)", color: "rgba(37,211,102,0.92)" }}>
+          <MessageCircle size={12} /> WHATSAPP
+        </button>
         <button onClick={share} aria-label="Share the seminar" className="mono flex h-11 items-center gap-2 rounded-full px-4 text-[0.56rem] tracking-[0.14em] text-[var(--l-60)] transition-colors hover:text-[var(--l-100)]" style={{ background: "rgba(0,0,0,0.4)", backdropFilter: "blur(10px)" }}>
           <Share2 size={12} /> SHARE
         </button>
@@ -773,6 +923,14 @@ export default function BroadcastScreen({
         </div>
       )}
 
+      {/* the test build's own honesty — a small ribbon under the host's
+          name; testers deserve to know the ground is new */}
+      {!ended && roomOpen && (
+        <div className="absolute left-4 top-[116px] z-10 lg:left-5 lg:top-[122px]">
+          <ExperimentalBanner compact />
+        </div>
+      )}
+
       {/* pinned — the room's one anchor */}
       {roomState?.pinned && !ended && (
         <div className="absolute inset-x-4 bottom-[178px] z-10 lg:inset-x-auto lg:bottom-6 lg:left-6 lg:w-[min(430px,60%)]">
@@ -780,15 +938,14 @@ export default function BroadcastScreen({
         </div>
       )}
 
-      {/* ============ mobile: the chat rides as an overlay ============ */}
-      <div className="pointer-events-none absolute inset-x-3 bottom-[104px] z-[5] hidden max-h-[34vh] flex-col gap-2 overflow-hidden lg:hidden">
-        {chat.slice(-3).map((c) => (
-          <div key={c.id} className="pointer-events-none w-fit max-w-[86%] rounded-[var(--r-sm)] px-3 py-2" style={{ background: "rgba(0,0,0,0.5)", backdropFilter: "blur(8px)" }}>
-            <p className="mono text-[0.46rem] tracking-[0.12em] text-[var(--l-40)]">{c.who === busRef.current?.id ? "YOU" : c.name.toUpperCase()}</p>
-            <p className={`mt-0.5 text-[0.8rem] leading-[1.4] ${c.deleted ? "italic text-[var(--l-20)]" : "text-[var(--l-80)]"}`}>{c.deleted ? "(removed)" : c.text}</p>
-          </div>
-        ))}
-      </div>
+      {/* ============ floating comments — the words ride the stage =====
+          every word here has passed the noise gate; the layer never
+          steals a tap and never covers the controls */}
+      <FloatingComments items={floatingFeed} />
+
+      {/* the host's speech, written as it is spoken (when the host
+          turned captions on) */}
+      <CaptionBar caption={caption} />
 
       {/* ============ the bottom bar — everyone's tools =============== */}
       <div className="absolute inset-x-3 bottom-4 z-20 flex items-center justify-between gap-2 lg:inset-x-auto lg:bottom-6 lg:left-1/2 lg:-translate-x-1/2">
@@ -813,6 +970,13 @@ export default function BroadcastScreen({
               pulse={needsSound && !hostView}
             />
           )}
+          {!ended && (
+            <PiPControl
+              videoRef={videoRef}
+              onClick={() => { void pip.toggle(); }}
+              pipOn={pip.pipOn}
+            />
+          )}
           {hostView && !ended && (
             <>
               <span className="mx-0.5 h-6 w-px bg-[rgba(255,255,255,0.08)]" aria-hidden />
@@ -820,6 +984,7 @@ export default function BroadcastScreen({
               <BarButton label={camOn ? "Camera off" : "Camera on"} icon={camOn ? Camera : CameraOff} active={camOn} onClick={toggleCam} />
               <BarButton label="Switch camera" icon={RefreshCw} onClick={switchCam} />
               <BarButton label={rig.sharing ? "Stop sharing screen" : "Share your screen"} icon={MonitorUp} active={rig.sharing} onClick={shareScreen} />
+              <BarButton label={captionsOn ? "Turn captions off" : "Caption your words"} icon={AudioLines} active={captionsOn} onClick={toggleCaptions} />
               <BarButton label="Host tools" icon={Shield} active={hostPanel} onClick={() => setHostPanel(true)} />
               <span className="mx-0.5 h-6 w-px bg-[rgba(255,255,255,0.08)]" aria-hidden />
               <button
@@ -834,6 +999,31 @@ export default function BroadcastScreen({
           )}
         </div>
       </div>
+
+      {/* the stream's pop-out — the mini player carries the stream on
+          engines without a PiP door */}
+      <AnimatePresence>
+        {pip.miniOpen && !ended && (
+          <FloatingMiniVideo
+            stream={hostView ? rigStreamRef() : remote}
+            muted={hostView || !soundOn}
+            onClose={pip.closeMini}
+            label={hostView ? "Your stream, floating" : `The host's stream — ${hostName}`}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* the early test's invitation — guests sign up, hands bring friends;
+          it steps above the pinned word when one is set */}
+      {!ended && roomOpen && (
+        <div className={`absolute left-3 z-10 lg:left-5 ${roomState?.pinned ? "bottom-[248px] lg:bottom-[168px]" : "bottom-[104px] lg:bottom-24"}`}>
+          <LiveSignupPrompt
+            guest={guest}
+            onSignUp={() => { gate("Sign up — unlock the full hall"); }}
+            onInvite={() => { void share(); }}
+          />
+        </div>
+      )}
 
       {/* guests' watching is uninterrupted; speaking waits for an account */}
       <AuthSheet open={authOpen} onClose={() => setAuthOpen(false)} intent={authIntent} />
@@ -913,7 +1103,10 @@ export default function BroadcastScreen({
                 <EndedStat n={chatCountRef.current} l="WORDS SPOKEN" />
                 <EndedStat n={peakRef.current} l="HANDS AT ITS PEAK" />
               </div>
-              <p className="mono mt-7 text-[0.54rem] leading-[1.9] tracking-[0.16em] text-[var(--l-20)]">
+              <div className="mt-5 flex justify-center">
+                <StreamIdChip streamId={roomState?.streamId} onToast={toast} />
+              </div>
+              <p className="mono mt-5 text-[0.54rem] leading-[1.9] tracking-[0.16em] text-[var(--l-20)]">
                 THE REPLAY AND RECORDING REST WITH THE HOST · JAZĀKUM ALLĀHU KHAYRAN
               </p>
               <div className="mt-7 flex flex-col gap-2.5 sm:flex-row sm:justify-center">
@@ -924,6 +1117,20 @@ export default function BroadcastScreen({
                   EXPLORE IBAL
                 </button>
               </div>
+              {redirectIn !== null && !redirectCanceled && (
+                <div className="mt-5 flex flex-col items-center gap-2">
+                  <p className="mono text-[0.5rem] tracking-[0.16em] text-[var(--l-20)]" aria-live="polite">
+                    TAKING YOU TO THE SEMINAR IN {Math.max(0, redirectIn)}s
+                  </p>
+                  <button
+                    onClick={() => setRedirectCanceled(true)}
+                    className="mono flex min-h-[36px] items-center rounded-full px-4 text-[0.52rem] tracking-[0.14em] text-[var(--l-40)] transition-colors hover:text-[var(--l-100)]"
+                    style={{ boxShadow: "inset 0 0 0 1px var(--l-10)" }}
+                  >
+                    STAY HERE
+                  </button>
+                </div>
+              )}
             </div>
           </motion.div>
         )}

@@ -27,10 +27,41 @@ export type RoomState = {
   status: "open" | "ended";
   startedAt: number;
   endedAt?: number;
+  /* THE STREAM'S OWN NAME — `IBAL-XXXXXX`, minted when the hall
+     opens, riding the state to every viewer, the share link and
+     the replay that is kept after. Two evenings never share one. */
+  streamId?: string;
   slowMode: boolean;
   streaming: boolean;   // the host is publishing camera/mic — a real stream exists
   pinned: { who: string; text: string } | null;
   poll: { q: string; options: string[]; open: boolean } | null;
+};
+
+/* THE STREAM ID — the mint. Unambiguous letters and figures only
+   (no I/L/O/0/1): the id is spoken aloud, copied by hand, and
+   written into the replay's name — a person must carry it
+   accurately across a room. */
+const STREAM_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+export function makeStreamId(): string {
+  let s = "";
+  try {
+    const bytes = new Uint8Array(6);
+    crypto.getRandomValues(bytes);
+    for (const b of bytes) s += STREAM_ALPHABET[b % STREAM_ALPHABET.length];
+  } catch {
+    for (let i = 0; i < 6; i++) s += STREAM_ALPHABET[Math.floor(Math.random() * STREAM_ALPHABET.length)];
+  }
+  return `IBAL-${s}`;
+}
+
+export type BusCaption = {
+  id: string;
+  room: string;
+  name: string;
+  text: string;
+  lang: string;
+  ar?: string;         // the Arabic line, when a translation engine answers
+  at: number;
 };
 
 export type BusChat = {
@@ -83,6 +114,7 @@ type BusEvent =
   | { t: "presence-bye"; id: string }
   | { t: "reaction"; r: BusReaction }
   | { t: "qa"; q: BusQA }
+  | { t: "caption"; c: BusCaption }
   | { t: "qa-vote"; room: string; id: string; voter: string }
   | { t: "qa-answer"; room: string; id: string; answer: string; by: string }
   | { t: "hand"; h: BusHand }
@@ -112,6 +144,7 @@ export type LiveHandle = {
   id: string;
   send: (text: string) => void;
   react: (key: string) => void;
+  caption: (text: string, lang: string, ar?: string) => void;
   ask: (text: string) => void;
   voteQA: (id: string) => void;
   answerQA: (id: string, answer: string) => void;
@@ -139,6 +172,7 @@ export type LiveHandlers = {
   onChat?: (msg: BusChat, deleted?: { id: string }) => void;
   onPresence?: (peers: { id: string; name: string; role: "host" | "audience" }[]) => void;
   onReaction?: (r: BusReaction) => void;
+  onCaption?: (c: BusCaption) => void;
   onQA?: (questions: BusQA[]) => void;
   onHand?: (hands: BusHand[]) => void;
   onPollVote?: (idx: number) => void;
@@ -359,6 +393,10 @@ export function joinLive(
         if (ev.r.room !== room) return;
         h.onReaction?.(ev.r);
         return;
+      case "caption":
+        if (ev.c.room !== room) return;
+        h.onCaption?.(ev.c);
+        return;
       case "qa":
         if (ev.q.room !== room) return;
         qaLog.set(ev.q.id, ev.q);
@@ -537,6 +575,11 @@ export function joinLive(
       post({ t: "chat", msg } satisfies BusEvent);
     },
     react: (key) => post({ t: "reaction", r: { id: uid(), room, key } } satisfies BusEvent),
+    caption: (text, lang, ar) => {
+      const c: BusCaption = { id: uid(), room, name: me.name, text, lang, ar, at: Date.now() };
+      post({ t: "caption", c } satisfies BusEvent);
+      h.onCaption?.(c);
+    },
     ask: (text) => {
       const q: BusQA = { id: uid(), room, name: me.name, text, votes: [id] };
       qaLog.set(q.id, q);
@@ -737,22 +780,26 @@ export async function startRecording(name: string, existing?: MediaStream): Prom
   }
 }
 
-/* the recording index — which room left which recording behind */
+/* the recording index — which room left which recording behind.
+   The metadata carries the stream's own id, so a replay can name
+   the evening it was kept from. */
 const REC_INDEX = "ibal.recordings.v1";
 
-export function rememberRecording(room: string, key: string, meta: { dur: number; title: string; at: number }) {
+export type RecMeta = { dur: number; title: string; at: number; streamId?: string };
+
+export function rememberRecording(room: string, key: string, meta: RecMeta) {
   try {
     const raw = localStorage.getItem(REC_INDEX);
-    const list = raw ? (JSON.parse(raw) as Record<string, { key: string; dur: number; title: string; at: number }>) : {};
+    const list = raw ? (JSON.parse(raw) as Record<string, RecMeta>) : {};
     list[room] = { key, ...meta };
     localStorage.setItem(REC_INDEX, JSON.stringify(list));
   } catch { /* private mode */ }
 }
 
-export function findRecording(room: string): { key: string; dur: number; title: string; at: number } | null {
+export function findRecording(room: string): RecMeta | null {
   try {
     const raw = localStorage.getItem(REC_INDEX);
-    const list = raw ? (JSON.parse(raw) as Record<string, { key: string; dur: number; title: string; at: number }>) : {};
+    const list = raw ? (JSON.parse(raw) as Record<string, RecMeta>) : {};
     return list[room] ?? null;
   } catch { return null; }
 }

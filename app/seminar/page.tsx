@@ -10,11 +10,16 @@ import { useEffect } from "react";
    straight in the seminar page, guest or account, no onboarding
    gate. This page's whole duty is to carry the hand from the
    path to the room in one breath, then step aside.
+
+   The link's riders (?s=<stream id>&ref=<the giver's id>) cross
+   with the hand: the redirect carries them into the hash, where
+   the app's boot stashes them once and greets the guest by the
+   truth of how they arrived.
    ============================================================ */
 
 export default function SeminarPathPage() {
   useEffect(() => {
-    window.location.replace("/#/seminar");
+    window.location.replace(`/#/seminar${window.location.search}`);
   }, []);
   return (
     <main
