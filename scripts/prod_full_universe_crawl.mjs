@@ -32,6 +32,10 @@ for (const [id, hash] of idHash) {
 console.log("TOTAL unique chunk URLs tried:", seen.size, "| extra fetched via map:", fetched.length);
 
 const markers = {
+  "classroom pre-flight (THE ROOM WAITS -- SEE YOURSELF FIRST)": "THE ROOM WAITS",
+  "classroom viewer connect (THE STREAM IS FINDING YOU)": "THE STREAM IS FINDING YOU",
+  "classroom sound chip (TAP TO HEAR THE ROOM)": "TAP TO HEAR THE ROOM",
+  "classroom pre-flight desk (HOLDS THE DESK)": "HOLDS THE DESK",
   "TURN door (feature_flags)": "feature_flags",
   "academy ledger (claimCourseCertificate)": "claimCourseCertificate",
   "ceremony claim (claimcoursecertificate rpc)": "claimcoursecertificate",
