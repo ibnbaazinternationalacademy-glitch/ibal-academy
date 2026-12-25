@@ -1,6 +1,6 @@
 # IBAL — FINAL PRODUCTION AUDIT
 
-**Date:** 24 December 2026 (UTC) · **Repo HEAD:** `881d255` + `a24230d` (main, pushed) · **Auditor method:** live build gates, live DB (management API SQL), full production chunk forensics, real RFC 5245 ICE relay allocation, E2E academy probe (47/47), residue forensics.
+**Date:** 25 December 2026 (UTC) · **Repo HEAD:** `8245071` (main, pushed; production serves its app tree — verified below) · **Auditor method:** live build gates, live DB (management API SQL), full production chunk-universe forensics, real RFC 5245 ICE relay allocation, E2E academy probe (47/47), classroom stream probe (18/18), residue forensics.
 
 RULE ZERO held throughout: every verdict below is evidence-checked against the running application or the live database, not remembered. Where a claim rests on an earlier committed harness run, the harness is named and re-runnable in one command.
 
@@ -17,19 +17,19 @@ RULE ZERO held throughout: every verdict below is evidence-checked against the r
 | 5 | Performance | **8/10** | 218 kB first load measured · lazy screens (41 chunks) · 0 vulnerable deps (postcss 8.5.35 override) · **deduction:** no LCP/CLS/INP field data (no analytics warehouse — honest boundary) |
 | 6 | Database integrity | **10/10** | 56 tables, RLS + ≥1 policy on every one · migrations 0007 (owner defaults), 0008 (certificate course binding), 0009 (`record_attendance` RPC) verified by behavior · E2E probe **47/47 PASS** against the live DB today · duplicate-ordinal and self-bell denials proven |
 | 7 | Security | **9/10** | RLS everywhere incl. storage per-path policies · fail-closed `/design` gate · protected roles SQL-only · no token leakage in bundle · no localhost in shipped code · **deduction:** no app-level rate limit beyond Supabase's built-ins; auth email verification relies on Supabase defaults |
-| 8 | Live classroom (WebRTC/TURN) | **9/10** | **TURN proven end-to-end this session:** fresh 48h credentials minted → row written → anon read → **real relay candidates granted on UDP `104.30.149.219:42876` and TCP `104.30.136.181:34195` (aioice, RFC 5245)** · epoch law + host-staleness watchdog (881d255) kill the eternal-CONNECTING bug · attendance idempotent via 0009 RPC · camera death paths certified (8bc004a harness) · **deduction:** real-phone relay join not observed by a human this session |
+| 8 | Live classroom (WebRTC/TURN) | **9/10** | **THE CLASSROOM'S MISSING VIDEO — FOUND AND FIXED (e22250a):** `#/live/room` mounted no `<video>` at all (the owner's own finding — stored recordings were real, the live room had nowhere to attach a stream); rebuilt with a stage `<video>` bound by srcObject (host self-view / viewer one-tap sound), the Instagram-law pre-flight (camera preview BEFORE GO LIVE), full WebRTC legs (publisher/subscriber/signaling/TURN), real mic/cam/share switches, the recorder riding the rig's stream, and two desktop geometry defects fixed — `scripts/classroom_stream_probe.py` **18/18 PASS** (fake media devices, realtime cloud channel deliberately blocked so the probe touches no shared room) · **TURN proven end-to-end:** fresh 48h credentials minted → row written → anon read → **real relay candidates granted on UDP `104.30.149.219:42876` and TCP `104.30.136.181:34195` (aioice, RFC 5245)** · epoch law + host-staleness watchdog (881d255) kill the eternal-CONNECTING bug · attendance idempotent via 0009 RPC · camera death paths certified (8bc004a harness) · **deduction:** real-phone relay join not observed by a human this session |
 | 9 | Course system & certificates | **10/10** | full loop probe-proven today: publish → pour (ordinals enforced) → video bytes + signed doors → enroll → roster → completions 50% → 100% → ceremony mints `IBAL-2026-D5B46B69` → second claim refused (per-course binding) |
-| 10 | Deployment & operations | **3/10** | **production serves `8bc004a` — SIX COMMITS BEHIND** · full chunk sweep: 26/41 chunk hashes differ from a fresh HEAD build; ZERO occurrences of `feature_flags` / `claimCourseCertificate` / `record_attendance` / `menuitemcheckbox` / `hall went quiet` · no Vercel token in sandbox; no Git integration (pushes verified NOT to auto-deploy) · no CI runner |
-| | **TOTAL** | **83/100** | The platform's code and data layers are production-grade; the last mile (deploy) is the defect. |
+| 10 | Deployment & operations | **8/10** | **the P0 is CLOSED: production serves HEAD's app tree** — `vercel deploy --prod` from the linked checkout (dpl `…uvi159y7`, READY/CURRENT), full-universe marker forensics at HEAD `e22250a`: every era marker live (`feature_flags`, `record_attendance`, `menuitemcheckbox`, `hall went quiet`, `ASK THE CAMERA AGAIN`, `YOUR VOICE FOR THE EVENING`, `issue_course_certificate`, `live_registrations`) **plus all four classroom-rebuild markers** (`THE ROOM WAITS`, `THE STREAM IS FINDING YOU`, `TAP TO HEAR THE ROOM`, `HOLDS THE DESK`) — `scripts/prod_full_universe_crawl.mjs` re-runnable in one command · env contract intact (Supabase URL/anon in Vercel env; anon read verified live) · **deductions remain:** no Git integration (token deploys from the operator's checkout, pushes do not auto-deploy), no CI runner, TURN rotation still sandbox-scheduled |
+| | **TOTAL** | **88/100** | The platform's code, data, and live-room layers are production-grade and now DEPLOYED at HEAD; the remaining distance is launch operations (CI, owned deploy pipeline, first content, the dress rehearsal). |
 
-**One-sentence verdict:** the academy is finished in git and proven on the database — but users cannot reach any of it until HEAD is deployed.
+**One-sentence verdict:** the academy is finished in git, proven on the database, and LIVE at HEAD on production — what remains is launch operations, not engineering.
 
 ---
 
 ## 2. Remaining bugs — P0 → P3 (exact locations)
 
 ### P0 (block launch)
-1. **Production is six commits behind** — `https://ibal-academy.vercel.app` serves `8bc004a`; HEAD is `881d255`+`a24230d`. Consequences live today: deployed users get STUN-only seminar (no TURN), no academy ledger (courses/certificates/reels/groups/library invisible), stale a11y. **Fix:** owner provides Vercel token or connects Git integration, then `VERCEL_TOKEN=… bash scripts/vercel-deploy.sh` (all gates green, safe to run now). Evidence: `scripts/prod_chunk_crawl.mjs`, `/tmp/pairs.json` method in commit `a24230d`.
+1. **CLOSED (25 Dec):** production served `8bc004a`, six commits behind — the owner supplied the Vercel token; `vercel link` + `vercel deploy --prod` promoted HEAD's tree (deployments at `dpl_2ZqqNM8rsnfpVTips9yBuUdtENPn` and `ibal-academy-8uvi159y7…`), and the truthful verifier is now the full-chunk-universe marker crawl (`scripts/prod_full_universe_crawl.mjs`) — Vercel's remote build legitimately produces different content hashes than a local build for identical source, so hash-diff retired, marker forensics govern. **Watch-item:** deploys are manual token runs — until Git integration or CI exists, every push needs a deliberate `vercel deploy --prod`.
 
 ### P1 (fix within days of launch)
 2. **TURN credential rotation is scheduler-dependent** — row credentials expire after 48h. Mitigation deployed: daily rotation job scheduled (fixed_rate 24h → `scripts/turn_refresh.py`). If that runner dies, the seminar degrades to STUN-only for phones. **Fix for permanence:** run the rotation from infrastructure the owner owns (cron/worker), not a sandbox.
@@ -64,8 +64,8 @@ RULE ZERO held throughout: every verdict below is evidence-checked against the r
 
 ## 4. Manual launch checklist (owner actions, in order)
 
-1. **Connect deploy:** Vercel Git integration (recommended) or `VERCEL_TOKEN=… bash scripts/vercel-deploy.sh`; set `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` in Vercel env.
-2. **Verify deploy truth:** `node scripts/prod_chunk_crawl.mjs` — markers `feature_flags`, `claimCourseCertificate`, `record_attendance`, `menuitemcheckbox`, `hall went quiet` must all be FOUND.
+1. **Connect deploy:** DONE (25 Dec) — token deploy live at HEAD; for permanence connect Vercel Git integration so pushes auto-deploy; `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` are set in Vercel env (verified by the live anon reads).
+2. **Verify deploy truth:** `node scripts/prod_full_universe_crawl.mjs` — markers `feature_flags`, `issue_course_certificate`, `record_attendance`, `menuitemcheckbox`, `hall went quiet`, and the classroom markers (`THE ROOM WAITS`, `THE STREAM IS FINDING YOU`, `TAP TO HEAR THE ROOM`, `HOLDS THE DESK`) must all be FOUND. (Retired marker: `claimCourseCertificate` was a TS symbol name that minifiers legitimately erase — the RPC's wire string `issue_course_certificate` is the marker that matters.)
 3. **TURN permanence:** run `python3 scripts/turn_refresh.py` from owner-owned cron (daily); verify with `python3 scripts/turn_aioice_test.py` (must print relay candidates). Rotate the Cloudflare TURN key after the first public gathering (row is guest-readable by design).
 4. **Domain + SSL** on Vercel; update `NEXT_PUBLIC_SITE_URL`/metadataBase.
 5. **SMTP provider** for auth emails (Supabase Auth → SMTP settings); send one real recovery email as a test.
@@ -79,11 +79,13 @@ RULE ZERO held throughout: every verdict below is evidence-checked against the r
 
 ---
 
-## 5. Verification log (this session, all evidence fresh)
+## 5. Verification log (latest session, all evidence fresh)
 
-- **Build gates at HEAD `881d255`:** tsc clean · ESLint 0/0 · production build clean (218 kB first load).
-- **Production forensics:** 41-chunk hash map fetched; 26/41 differ from HEAD build; era markers decisive (8bc004a present, six newer commits absent).
+- **Build gates at HEAD:** tsc clean · ESLint 0/0 (250+ files) · production build clean (218 kB first load).
+- **The classroom stream probe:** `scripts/classroom_stream_probe.py` **18/18 PASS** — pre-flight `<video>` 1280×720 readyState 4 with moving frames; camera off/on honest; the waiting viewer's video 0×0 until the hall opens; GO LIVE wakes the quiet room without reload; the WebRTC stream arrives and decodes on a phone viewport; honest close for host and viewer; 0 console errors on both tabs; the realtime cloud WebSocket deliberately blocked so the probe touches no shared room, and the classroom writes no ledger rows.
+- **Production forensics at HEAD `e22250a`:** full chunk-universe crawl (49 chunks via webpack id→hash map) — every era marker live including all four classroom-rebuild markers; shared chunk 5648 byte-identical local/production (the RPC wire strings `issue_course_certificate` / `record_attendance` / `live_registrations` verified on the served chunk).
+- **Fresh-load sweep:** 6 routes cache-busted real document loads, zero chunk-boundary hits, zero crashes.
 - **E2E academy probe:** 47/47 ALL PASS on the live database (publish/denial laws, ordinals, bytes+signed doors, roster, 50→100, ceremony mint + refusal, bells, library, saves, circles/threads/replies, reels+count trigger, live session open/register/chat/attendance/end/delete).
 - **TURN:** row anon-readable with 6 relay URLs; `turn_refresh.py` mint→write→verify PASS; **aioice relay candidates granted (UDP + TCP)**; daily rotation scheduled (job 585856); raw-STUN forensics preserved and annotated.
 - **Residue forensics:** 22 probe accounts, 71 probe bells, 1 probe course/lessons/certificate/group/library-item/enrollment, 15 probe storage objects deleted; posture restored to **8 users (6 real + 2 QA), 1 real post, 0 fabricated rows**.
-- **Repo:** `a24230d` pushed — `CURRENT_STATE.md` rewritten to HEAD reality; five verification harnesses institutionalized in `scripts/`.
+- **Data note (owner action, not code):** the official broadcaster account's stored profile name is the string "Guest" — the classroom's pre-flight card truthfully reads "GUEST HOLDS THE DESK" until the profile is renamed.
