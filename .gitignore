@@ -11,3 +11,7 @@ qa-*.png
 !.env.example
 .vercel
 .env
+
+# the gate's own residue — never shipped
+test-results/
+playwright/.auth/
