@@ -15,7 +15,7 @@ import { LIVE, PEOPLE } from "@/lib/data";
 import { Avatar } from "@/components/ui/controls";
 import type { ReactionKey } from "@/components/lumen/ReactionBar";
 import { chromeMotion, ImmersiveSheet, useImmersiveChrome } from "@/components/lumen/immersive/immersive";
-import { joinLive, startRecording, rememberRecording, type LiveHandle, type RoomState, type BusChat, type BusQA, type BusHand, type RecSession } from "@/lib/liveBus";
+import { joinLive, startRecording, rememberRecording, makeStreamId, type LiveHandle, type RoomState, type BusChat, type BusQA, type BusHand, type RecSession } from "@/lib/liveBus";
 import {
   rigStart, rigStop, rigSetMic, rigSetVideo, rigShareScreen, stopScreenShare,
   rigStreamRef, rigSnapshot, subscribeRig, startPublisher, attachSubscriber, loadTurnConfig,
@@ -27,6 +27,10 @@ import { LiveReactButton, ReactionLayer } from "@/components/lumen/live/LiveReac
 import PinnedMessage from "@/components/lumen/live/PinnedMessage";
 import LiveEnding from "@/components/lumen/live/LiveEnding";
 import { useLinkQuality } from "@/components/lumen/live/ConnectionDot";
+import FloatingComments from "@/components/lumen/live/FloatingComments";
+import { ExperimentalBanner, StreamIdChip, LiveSignupPrompt, signupPromptDismissed } from "@/components/lumen/live/StreamBadge";
+import { PiPControl, FloatingMiniVideo, useStagePiP } from "@/components/lumen/live/VideoMiniPlayer";
+import { filterComments } from "@/lib/chatFilter";
 import HostTools, { type HostHand, type HostPoll, type StageSeat } from "@/components/lumen/live/HostTools";
 
 /* ============================================================
@@ -112,6 +116,9 @@ export default function LiveClassroom({ id }: { id?: string }) {
   const [needsSound, setNeedsSound] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const selfVideoRef = useRef<HTMLVideoElement>(null);
+  /* THE STAGE'S POP-OUT — PiP where the engine allows it, the app's
+     own mini player where it does not; both carry the same stream */
+  const pip = useStagePiP(videoRef);
   const pubRef = useRef<PublisherHandle | null>(null);
   const subRef = useRef<SubscriberHandle | null>(null);
   const helloTries = useRef(0);
@@ -247,7 +254,7 @@ export default function LiveClassroom({ id }: { id?: string }) {
       setRecording(false);
       setRecPaused(false);
       if (taken) {
-        rememberRecording("main-hall", taken.key, { dur: taken.dur, title: "The open hall", at: Date.now() });
+        rememberRecording("main-hall", taken.key, { dur: taken.dur, title: "The open hall", at: Date.now(), streamId: roomStateRef.current?.streamId });
         toast(taken.thumbKey ? "Recording kept — its thumbnail and replay are with the cohort" : "Recording kept — the replay will carry it", "noor");
       } else {
         toast("The recording came back empty", "ok");
@@ -318,6 +325,21 @@ export default function LiveClassroom({ id }: { id?: string }) {
   /* reactions */
   const [pulse, setPulse] = useState<{ id: number; k: ReactionKey } | null>(null);
   const pulseId = useRef(0);
+
+  /* THE NOISE GATE — the words that float over the stage have already
+     passed it: junk, floods, links and gibberish never rise */
+  const floatingFeed = useMemo(
+    () => filterComments(busChat, 6).map((c) => ({
+      id: c.id,
+      name: c.name,
+      text: c.text,
+      mine: c.who === busRef.current?.id,
+      deleted: c.deleted,
+    })),
+    [busChat],
+  );
+  /* the prompt's dismissal keeps the layout honest */
+  const [promptGone, setPromptGone] = useState(() => signupPromptDismissed());
 
   /* the room speaks on its own only in the kept-history gathering —
      a live room carries real hands, not scripted pulses */
@@ -515,12 +537,15 @@ export default function LiveClassroom({ id }: { id?: string }) {
   };
 
   /* GO LIVE — the room's truth begins here: the bus opens, the
-     heartbeat carries it, and this hand becomes its host */
+     heartbeat carries it, and this hand becomes its host. The hall
+     is born with its own Stream ID — the name that rides the state,
+     the share links and the replay. */
   const goLiveNow = () => {
     busRef.current?.open({
       title: session?.title ?? "The open hall",
       host: user?.name ?? "The host",
       hostId: "",
+      streamId: makeStreamId(),
       streaming: rig.status === "live" && rig.hasVideo && rig.videoOn,
       slowMode: false,
       pinned: null,
@@ -839,6 +864,11 @@ export default function LiveClassroom({ id }: { id?: string }) {
       {/* the room's words rising through the stage */}
       <ReactionLayer pulse={pulse} />
 
+      {/* floating comments — the newest words that passed the noise
+          gate ride the stage; never a tap stolen, never a control
+          covered */}
+      <FloatingComments comments={floatingFeed} />
+
       {/* rec — the one permanent lamp, honest to the room's state:
           red only when the room truly breathes; a quiet lamp when
           it does not. On a desk it stands clear of the participants
@@ -878,6 +908,14 @@ export default function LiveClassroom({ id }: { id?: string }) {
     </motion.div>
   );
 
+  /* the test build's own honesty — it follows the participants panel
+     the same way the rec lamp does, so no panel ever buries it */
+  const expBanner = (
+    <div className={`absolute left-4 top-[112px] z-10 ${deskLeft && !presenting ? "lg:left-[248px]" : "lg:left-5"}`}>
+      <ExperimentalBanner compact />
+    </div>
+  );
+
   return (
     <div
       className={`relative h-[calc(100dvh-4rem)] w-full overflow-hidden bg-[var(--s-void)] rounded-none lg:h-[calc(100vh-7rem)] lg:rounded-[var(--r-lg)]`}
@@ -893,6 +931,7 @@ export default function LiveClassroom({ id }: { id?: string }) {
     >
       {canvas}
       {titleBar}
+      {!preflight && expBanner}
 
       {/* ============ pre-flight — see yourself before the hall does = */}
       {/* Instagram's own law, held here: the camera opens, the host
@@ -1026,10 +1065,17 @@ export default function LiveClassroom({ id }: { id?: string }) {
         <span className="mono flex items-center gap-1.5 rounded-full px-3 py-2.5 text-[0.5rem] tracking-[0.14em] text-[var(--l-40)]" style={{ background: "rgba(0,0,0,0.4)", backdropFilter: "blur(10px)" }}>
           <span className="h-1.5 w-1.5 rounded-full" style={{ background: link === "steady" ? "var(--ok)" : "var(--warn)" }} aria-hidden /> {audience} GATHERED
         </span>
+        {roomOpen && <StreamIdChip streamId={roomState?.streamId} onToast={toast} />}
         {/* the word palette — opens downward from the top edge */}
         <div className="hidden lg:block">
           <LiveReactButton direction="down" onReact={fire} />
         </div>
+        {(stageOn || selfSeatOn) && (
+          <PiPControl
+            onClick={() => { void pip.toggle(); }}
+            pipOn={pip.pipOn}
+          />
+        )}
         <button
           onClick={leave}
           className="mono flex h-11 items-center gap-2 rounded-full px-4 text-[0.56rem] tracking-[0.16em] text-[var(--live)] transition-all duration-300 hover:bg-[rgba(226,138,118,0.08)] active:scale-[0.97]"
@@ -1311,6 +1357,20 @@ export default function LiveClassroom({ id }: { id?: string }) {
       </motion.div>
       )}
 
+      {/* the early test's invitation — centred above the tools, clear
+          of the floating words and the desk; dismissed, it leaves and
+          the room keeps its geometry */}
+      {!preflight && roomOpen && !ending && !promptGone && (
+        <div className="absolute inset-x-0 bottom-[108px] z-20 flex justify-center px-3">
+          <LiveSignupPrompt
+            guest={!user || user.guest}
+            onSignUp={() => { go("profile"); }}
+            onInvite={() => { go("invite"); }}
+            onDismiss={() => setPromptGone(true)}
+          />
+        </div>
+      )}
+
       {/* the ending — the circle closes */}
       <LiveEnding
         open={ending}
@@ -1322,6 +1382,19 @@ export default function LiveClassroom({ id }: { id?: string }) {
         onReplay={() => { setEnding(false); go("live/replay"); }}
         onToast={(t, tone) => toast(t, tone)}
       />
+
+      {/* the stream's pop-out — the mini player carries the stream on
+          engines without a PiP door */}
+      <AnimatePresence>
+        {pip.miniOpen && !preflight && (
+          <FloatingMiniVideo
+            stream={stageSelf ? rigStreamRef() : remote}
+            muted={stageSelf || !stageOn}
+            onClose={pip.closeMini}
+            label={stageSelf ? "Your stream, floating" : `The teacher's stream — ${stage.name}`}
+          />
+        )}
+      </AnimatePresence>
 
       {/* the host's drawer — the room's authority, softly held */}
       {isHost && (

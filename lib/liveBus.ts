@@ -785,9 +785,9 @@ export async function startRecording(name: string, existing?: MediaStream): Prom
    the evening it was kept from. */
 const REC_INDEX = "ibal.recordings.v1";
 
-export type RecMeta = { dur: number; title: string; at: number; streamId?: string };
+export type RecMeta = { key: string; dur: number; title: string; at: number; streamId?: string };
 
-export function rememberRecording(room: string, key: string, meta: RecMeta) {
+export function rememberRecording(room: string, key: string, meta: Omit<RecMeta, "key">) {
   try {
     const raw = localStorage.getItem(REC_INDEX);
     const list = raw ? (JSON.parse(raw) as Record<string, RecMeta>) : {};

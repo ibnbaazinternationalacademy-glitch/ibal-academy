@@ -45,13 +45,13 @@ export default function FloatingComments({
     lastIdRef.current = newest.id;
     const entry = { c: newest, id: `${newest.id}:${Date.now()}` };
     setLive((ls) => [...ls.slice(-(MAX_SHOWN - 1)), entry]);
+    const timers = timersRef.current;
     const t = setTimeout(() => {
       setLive((ls) => ls.filter((x) => x.id !== entry.id));
-      timersRef.current.delete(t);
+      timers.delete(t);
     }, LIVE_MS);
-    timersRef.current.add(t);
-    return () => { clearTimeout(t); timersRef.current.delete(t); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    timers.add(t);
+    return () => { clearTimeout(t); timers.delete(t); };
   }, [comments, hidden]);
 
   /* the overlay never outlives the words it holds */

@@ -28,7 +28,7 @@ import {
   type RigState, type PublisherHandle, type PublisherStats, type SubscriberHandle,
 } from "@/lib/broadcast";
 import FloatingComments from "@/components/lumen/live/FloatingComments";
-import { ExperimentalBanner, StreamIdChip, LiveSignupPrompt } from "@/components/lumen/live/StreamBadge";
+import { ExperimentalBanner, StreamIdChip, LiveSignupPrompt, signupPromptDismissed } from "@/components/lumen/live/StreamBadge";
 import { PiPControl, FloatingMiniVideo, useStagePiP } from "@/components/lumen/live/VideoMiniPlayer";
 import CaptionBar, { type CaptionView } from "@/components/lumen/live/CaptionBar";
 import { startCaptions, speechSupported, type CaptionsHandle } from "@/lib/captions";
@@ -379,7 +379,19 @@ export default function BroadcastScreen({
 
   /* THE NOISE GATE — the words that float over the stage have already
      passed it: junk, floods, links and gibberish never rise */
-  const floatingFeed = useMemo(() => filterComments(chat, 6), [chat]);
+  const floatingFeed = useMemo(
+    () => filterComments(chat, 6).map((c) => ({
+      id: c.id,
+      name: c.name,
+      text: c.text,
+      mine: c.who === busRef.current?.id,
+      deleted: c.deleted,
+    })),
+    [chat],
+  );
+  /* the prompt's dismissal lifts the pinned word back down — one
+     state so the two never fight for the same corner */
+  const [promptGone, setPromptGone] = useState(() => signupPromptDismissed());
 
   /* THE SIGNED-IN SEAT — when the hall is open and the hand is real,
      it registers into the session's ledger: the seat is held, the
@@ -931,9 +943,10 @@ export default function BroadcastScreen({
         </div>
       )}
 
-      {/* pinned — the room's one anchor */}
+      {/* pinned — the room's one anchor; it climbs while the test
+          build's prompt stands, and settles when it leaves */}
       {roomState?.pinned && !ended && (
-        <div className="absolute inset-x-4 bottom-[178px] z-10 lg:inset-x-auto lg:bottom-6 lg:left-6 lg:w-[min(430px,60%)]">
+        <div className={`absolute inset-x-4 z-10 ${promptGone ? "bottom-[178px]" : "bottom-[258px]"} lg:inset-x-auto lg:bottom-6 lg:left-6 lg:w-[min(430px,60%)]`}>
           <PinnedMessage by={roomState.pinned.who} text={roomState.pinned.text} tone="live" />
         </div>
       )}
@@ -941,7 +954,7 @@ export default function BroadcastScreen({
       {/* ============ floating comments — the words ride the stage =====
           every word here has passed the noise gate; the layer never
           steals a tap and never covers the controls */}
-      <FloatingComments items={floatingFeed} />
+      <FloatingComments comments={floatingFeed} />
 
       {/* the host's speech, written as it is spoken (when the host
           turned captions on) */}
@@ -972,7 +985,6 @@ export default function BroadcastScreen({
           )}
           {!ended && (
             <PiPControl
-              videoRef={videoRef}
               onClick={() => { void pip.toggle(); }}
               pipOn={pip.pipOn}
             />
@@ -1013,14 +1025,16 @@ export default function BroadcastScreen({
         )}
       </AnimatePresence>
 
-      {/* the early test's invitation — guests sign up, hands bring friends;
-          it steps above the pinned word when one is set */}
-      {!ended && roomOpen && (
-        <div className={`absolute left-3 z-10 lg:left-5 ${roomState?.pinned ? "bottom-[248px] lg:bottom-[168px]" : "bottom-[104px] lg:bottom-24"}`}>
+      {/* the early test's invitation — guests sign up, hands bring
+          friends; it stands centred above the tools, clear of the
+          floating words, the pinned anchor and the chat rail */}
+      {!ended && roomOpen && !promptGone && (
+        <div className="absolute inset-x-0 bottom-[104px] z-20 flex justify-center px-3 lg:bottom-[104px]">
           <LiveSignupPrompt
             guest={guest}
             onSignUp={() => { gate("Sign up — unlock the full hall"); }}
             onInvite={() => { void share(); }}
+            onDismiss={() => setPromptGone(true)}
           />
         </div>
       )}

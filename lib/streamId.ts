@@ -49,7 +49,7 @@ export function myShareCode(user?: { id: string } | null): string {
 
 const REF_KEY = "ibal.invitedBy.v1";
 
-export type CapturedInvite = { ref: string; streamId?: string; at: number };
+export type CapturedInvite = { ref?: string; streamId?: string; at: number };
 
 /**
  * Read `?ref=` and `?stream=` from the address (both the plain

@@ -103,17 +103,26 @@ export function StreamIdChip({ streamId, onToast }: { streamId: string | null | 
 /* the prompt's dismissal lives per session and per mode */
 const PROMPT_KEY = "ibal.signupPrompt.dismissed";
 
+/** Whether the hand already sent this session's prompt away — the
+ *  screens ask so their layout can breathe accordingly. */
+export function signupPromptDismissed(): boolean {
+  return sessionDismissed(PROMPT_KEY);
+}
+
 export function LiveSignupPrompt({
   guest,
   onSignUp,
   onInvite,
+  onDismiss,
 }: {
   guest: boolean;
   onSignUp: () => void;
   onInvite: () => void;
+  onDismiss?: () => void;
 }) {
   const [gone, setGone] = useState(() => sessionDismissed(PROMPT_KEY));
   if (gone) return null;
+  const sendAway = () => { dismissForSession(PROMPT_KEY); setGone(true); onDismiss?.(); };
   return (
     <AnimatePresence>
       <motion.div
@@ -131,7 +140,7 @@ export function LiveSignupPrompt({
             {guest ? "EARLY TEST · THE FULL HALL" : "TEST PILOT · THANK YOU"}
           </p>
           <button
-            onClick={() => { dismissForSession(PROMPT_KEY); setGone(true); }}
+            onClick={sendAway}
             aria-label="Dismiss the sign-up prompt"
             className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[var(--l-40)] transition-colors hover:text-[var(--l-100)]"
           >

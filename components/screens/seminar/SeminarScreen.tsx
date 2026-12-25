@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { CalendarDays, Camera, CameraOff, Clock, Link2, Mic, MicOff, MonitorUp, Radio, Share2, Users } from "lucide-react";
+import { CalendarDays, Camera, CameraOff, Clock, Link2, MessageCircle, Mic, MicOff, MonitorUp, Radio, Share2, Users } from "lucide-react";
 import { DUR, EASE } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { can } from "@/lib/roles";
@@ -11,6 +11,8 @@ import { SEMINAR } from "@/lib/data-core";
 import { Chip, Avatar } from "@/components/ui/controls";
 import { SectionTitle, StatNum } from "@/components/app/kit";
 import { listenRoom, type RoomState } from "@/lib/liveBus";
+import { buildShareLink, myShareCode, openWhatsApp, captureRefFromURL, consumeStoredInvite } from "@/lib/streamId";
+import { ExperimentalBanner } from "@/components/lumen/live/StreamBadge";
 import {
   rigStart, rigStop, rigSetMic, rigSetVideo, rigSnapshot, rigShareScreen,
   stopScreenShare, rigStreamRef, subscribeRig, type RigState,
@@ -33,7 +35,8 @@ import AuthSheet from "./AuthSheet";
    bus says a real host opened a real room.
    ============================================================ */
 
-const PUBLIC_URL = "https://ibal-academy.vercel.app/seminar";
+/* the door's link is built from the stream's own module — the
+   sharer's code and the live gathering's Stream ID ride on it */
 
 const countdownParts = (ms: number) => {
   const clamped = Math.max(0, ms);
@@ -80,6 +83,21 @@ export default function SeminarScreen() {
 
   useEffect(() => subscribeRig(setRig), []);
 
+  /* THE INVITATION — a hand that arrived by a shared link is greeted
+     by it; once an account exists the invitation is consumed: one
+     honest greeting, then it rests */
+  useEffect(() => {
+    const inv = captureRefFromURL();
+    if (inv?.ref) toast(`You came by invitation — ${inv.ref} is honored on this device`, "noor");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!user || user.guest) return;
+    const inv = consumeStoredInvite();
+    if (inv?.ref) toast(`Welcome — the invitation (${inv.ref}) traveled with you`, "noor");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
   /* the room's truth, watched without joining — no presence, no
      heartbeat, the viewer count stays what it truly is */
   useEffect(() => listenRoom("live:seminar", (s) => setRoom(s)), []);
@@ -110,6 +128,10 @@ export default function SeminarScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [room?.status, opening]);
 
+  /* the link this door hands onward — the sharer's own code rides it,
+     and while a hall is open the Stream ID names the gathering */
+  const shareURL = buildShareLink({ ref: myShareCode(user), streamId: room?.streamId });
+
   /* SHARE — the native sheet when the hand takes it; the clipboard
      when it does not; the full link shown when neither is possible.
      A silent catch is how a "working" button earns the reputation
@@ -117,23 +139,29 @@ export default function SeminarScreen() {
   const share = async () => {
     try {
       if (navigator.share) {
-        await navigator.share({ title: SEMINAR.title, text: SEMINAR.tagline, url: PUBLIC_URL });
+        await navigator.share({ title: SEMINAR.title, text: SEMINAR.tagline, url: shareURL });
         return;
       }
     } catch { /* the share was declined or could not open — the link still leaves by hand */ }
     await copyLink();
   };
 
+  /* WHATSAPP — the invite is already written when the chat opens */
+  const shareWhatsApp = () => {
+    openWhatsApp({ ref: myShareCode(user), streamId: room?.streamId, live: room?.status === "open" });
+    toast("WhatsApp opens with the invite written — pick the chat and send", "noor");
+  };
+
   const copyLink = async () => {
     try {
-      await navigator.clipboard.writeText(PUBLIC_URL);
+      await navigator.clipboard.writeText(shareURL);
       toast("The public link is on your clipboard — anyone with it watches without an account", "noor");
     } catch {
-      if (legacyCopy(PUBLIC_URL)) {
+      if (legacyCopy(shareURL)) {
         toast("The public link is on your clipboard — anyone with it watches without an account", "noor");
       } else {
         /* the clipboard refused — the link is still shown in full */
-        toast(`Copy it by hand: ${PUBLIC_URL}`, "ok");
+        toast(`Copy it by hand: ${shareURL}`, "ok");
       }
     }
   };
@@ -287,6 +315,7 @@ export default function SeminarScreen() {
           <div className="absolute right-[-6%] bottom-[-30%] h-[55%] w-[45%] rounded-full opacity-20" style={{ background: "rgba(183,169,216,0.55)", filter: "blur(70px)" }} />
         </div>
         <div className="relative flex flex-col items-start gap-6">
+          <ExperimentalBanner />
           <Chip tone="noor">{room?.status === "ended" || afterClose ? "THE GATHERING CLOSED — THE REPLAY RESTS WITH THE HOST" : beforeHour ? "TONIGHT · THE SEMINAR" : "THE HOUR HAS COME — THE HALL AWAITS ITS HOST"}</Chip>
           {guest && (
             <button
@@ -371,10 +400,18 @@ export default function SeminarScreen() {
               <Share2 size={13} /> SHARE THE LINK
             </button>
             <button
+              onClick={shareWhatsApp}
+              aria-label="Invite on WhatsApp — the message is written and ready"
+              className="mono flex min-h-[52px] items-center justify-center gap-2 rounded-full border px-7 text-[0.62rem] tracking-[0.16em] transition-colors hover:opacity-90"
+              style={{ borderColor: "rgba(37,211,102,0.45)", color: "rgba(37,211,102,0.95)", background: "rgba(37,211,102,0.06)" }}
+            >
+              <MessageCircle size={13} /> WHATSAPP
+            </button>
+            <button
               onClick={copyLink}
               className="mono flex min-h-[52px] items-center justify-center gap-2 rounded-full border border-[rgba(239,230,209,0.3)] px-7 text-[0.62rem] tracking-[0.16em] text-[var(--noor)] transition-colors hover:bg-[rgba(239,230,209,0.08)]"
             >
-              <Link2 size={13} /> {PUBLIC_URL.replace("https://", "")}
+              <Link2 size={13} /> {shareURL.replace("https://", "").replace("ibal-academy.vercel.app", "ibal")}
             </button>
             {beforeHour && (
               <button

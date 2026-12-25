@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Headphones, Sparkles, Video } from "lucide-react";
+import { Fingerprint, Headphones, Sparkles, UserPlus, Video } from "lucide-react";
 import { DUR, EASE } from "@/lib/motion";
 import { motion } from "framer-motion";
 import { useIBAL } from "@/lib/store";
-import { findRecording } from "@/lib/liveBus";
+import { findRecording, type RecMeta } from "@/lib/liveBus";
 import { signedUrl } from "@/lib/storage";
 import { isServerId } from "@/lib/cloud";
+import { streamIdForSession } from "@/lib/streamId";
 import { revokeURL } from "@/lib/vault";
 import { getMedia } from "@/lib/media";
 import { BackButton } from "@/components/app/kit";
@@ -24,13 +25,16 @@ import { BackButton } from "@/components/app/kit";
 const fmt = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 export default function ReplayScreen() {
-  const { toast, saved, toggleSave, playMedia, route, liveSessions } = useIBAL();
+  const { toast, saved, toggleSave, playMedia, route, liveSessions, user, go } = useIBAL();
   /* the route may carry a server session id — the ledger's replay,
      signed for this hand; otherwise the device's own recording */
   const sid = route.startsWith("live/replay/") ? route.slice("live/replay/".length) : "";
   const serverSession = isServerId(sid) ? liveSessions.find((s) => s.id === sid) : null;
   const [, setPlaying] = useState(false);
   const [pos, setPos] = useState(0);
+  /* the kept metadata — the stream's own id rides here, so the replay
+     can name the evening it was kept from */
+  const [recMeta, setRecMeta] = useState<RecMeta | null>(null);
 
   /* ---- a real recording, or the honest absence of one ----------
      The session's own video carries the replay. Without one,
@@ -61,6 +65,7 @@ export default function ReplayScreen() {
       setChecked(true);
       return;
     }
+    setRecMeta(rec);
     setRecTitle(rec.title || recTitle);
     getMedia(rec.key).then((v) => {
       if (!alive) return;
@@ -75,6 +80,14 @@ export default function ReplayScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /* THE STREAM'S OWN NAME — a replay names the gathering it was kept
+     from, whichever shelf it rests on */
+  const streamId = serverSession ? streamIdForSession(serverSession.id) : recMeta?.streamId ?? null;
+  /* THE SHELF — the gatherings whose replays the platform keeps,
+     browsable by a signed-in hand; a guest is told what an account
+     opens, honestly, without a locked door pretending to be open */
+  const shelf = liveSessions.filter((s) => s.status === "ended" && s.replayPath && s.id !== sid);
+
   
   return (
     <div className="flex flex-col gap-7 pt-1">
@@ -83,6 +96,14 @@ export default function ReplayScreen() {
         <span className="kicker">REPLAY · KEPT FOR THE COHORT</span>
         <h1 className="sr-only">Replay — the recorded session</h1>
       </div>
+
+      {streamId && (
+        <div className="flex justify-center">
+          <span className="mono flex items-center gap-2 rounded-full px-4 py-2.5 text-[0.54rem] tracking-[0.14em] text-[var(--noor)]" style={{ background: "rgba(239,230,209,0.06)", boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.25)" }}>
+            <Fingerprint size={11} /> STREAM {streamId}
+          </span>
+        </div>
+      )}
 
       {checked && !recURL && (
         <motion.div
@@ -187,6 +208,56 @@ export default function ReplayScreen() {
           </p>
         </div>
       )}
+
+      {/* ============ the shelf — the replays the platform keeps ======= */}
+      <section>
+        <p className="kicker !text-[0.56rem]">THE SHELF · {user && !user.guest ? `${shelf.length} GATHERING${shelf.length === 1 ? "" : "S"} KEPT` : "KEPT FOR ACCOUNTS"}</p>
+        {!user || user.guest ? (
+          <div className="glass grain mt-3 flex flex-col items-start gap-3 rounded-[var(--r-md)] p-5">
+            <p className="text-[0.92rem] leading-[1.65] text-[var(--l-60)]">
+              The replays of the live gatherings rest here for the cohort — an account opens the shelf. Watching a live hall never needed one; keeping what it left does.
+            </p>
+            <button
+              onClick={() => go("profile")}
+              className="mono flex min-h-[44px] items-center gap-2 rounded-full px-5 text-[0.56rem] tracking-[0.14em] text-black transition-transform active:scale-[0.98]"
+              style={{ background: "var(--noor)" }}
+            >
+              <UserPlus size={12} /> SIGN UP — OPEN THE SHELF
+            </button>
+          </div>
+        ) : shelf.length === 0 ? (
+          <p className="mono mt-3 rounded-[var(--r-md)] px-5 py-6 text-center text-[0.56rem] leading-[1.9] tracking-[0.14em] text-[var(--l-20)]" style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}>
+            NO GATHERING HAS BEEN KEPT ON THE SERVER YET — THE HOST&apos;S RECORDING SHELVES ITSELF HERE
+          </p>
+        ) : (
+          <div className="mt-3 flex flex-col gap-2">
+            {shelf.map((s) => (
+              <button
+                key={s.id}
+                onClick={() => go(`live/replay/${s.id}`)}
+                className="flex min-h-[56px] items-center gap-3.5 rounded-[var(--r-md)] px-4 py-3 text-left transition-colors hover:bg-[rgba(255,255,255,0.04)]"
+                style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}
+                aria-label={`Open the replay of ${s.title}`}
+              >
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full" style={{ background: "rgba(239,230,209,0.08)" }}>
+                  <Video size={13} color="var(--noor)" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[0.9rem] text-[var(--l-100)]">{s.title}</span>
+                  <span className="mono mt-0.5 block truncate text-[0.5rem] tracking-[0.12em] text-[var(--l-20)]">
+                    {s.hostName.toUpperCase()} · {new Date(s.startsAt).toLocaleDateString("en", { month: "short", day: "numeric" }).toUpperCase()}{s.mine ? " · YOURS" : ""}
+                  </span>
+                </span>
+                {streamIdForSession(s.id) && (
+                  <span className="mono hidden shrink-0 text-[0.46rem] tracking-[0.12em] text-[var(--l-20)] sm:block">
+                    {streamIdForSession(s.id)}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

@@ -110,11 +110,10 @@ export function FloatingMiniVideo({
 }
 
 /* the control itself — the same 44px round the stages already hold.
-   `asIcon` swaps the glyph per mode: native PiP vs the fallback. */
+   The toggle carries the ref; this button only opens the door. */
 export function PiPControl({
-  videoRef, label = "Pop out the stream", onClick, pipOn,
+  label = "Pop out the stream", onClick, pipOn,
 }: {
-  videoRef: React.RefObject<HTMLVideoElement | null>;
   label?: string;
   onClick: () => void;
   pipOn?: boolean;
