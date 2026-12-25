@@ -68,7 +68,18 @@ const markers = {
   "881d255 staleness": "hall went quiet",
   "4dd675c-era shell": "MASHALLAH SERVERS ONLINE",
   "8bc004a camera": "ASK THE CAMERA AGAIN",
+  "P0-1 live authority": "THE AUTHORITY GATE",
+  "reels v2": "TAP FOR VOICE",
+  "hifz honesty": "THE PLAN IS A BLANK PAGE",
+  "notes persist": "written to the platform, it waits in the replay",
 };
+/* 5. the build's own name for itself — the meta marker must name the
+   commit the repo shipped, or production is serving yesterday's build */
+{
+  const m = /<meta name="ibal:build-commit" content="([^"]+)"/.exec(htmls.get("/") ?? "");
+  console.log("BUILD_COMMIT", m ? m[1] : "NOT FOUND — the build predates the marker (deploy drift)");
+}
+
 for (const [name, marker] of Object.entries(markers)) {
   const where = [];
   for (const [route, h] of htmls) if (h.includes(marker)) where.push(route + ":html");
