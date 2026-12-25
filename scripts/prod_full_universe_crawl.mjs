@@ -37,13 +37,18 @@ const markers = {
   "classroom sound chip (TAP TO HEAR THE ROOM)": "TAP TO HEAR THE ROOM",
   "classroom pre-flight desk (HOLDS THE DESK)": "HOLDS THE DESK",
   "TURN door (feature_flags)": "feature_flags",
-  "academy ledger (claimCourseCertificate)": "claimCourseCertificate",
-  "ceremony claim (claimcoursecertificate rpc)": "claimcoursecertificate",
+  "academy ledger (issue_course_certificate rpc wire name)": "issue_course_certificate",
   "attendance rpc (record_attendance)": "record_attendance",
   "a11y (menuitemcheckbox)": "menuitemcheckbox",
   "staleness (hall went quiet)": "hall went quiet",
   "camera (ASK THE CAMERA AGAIN)": "ASK THE CAMERA AGAIN",
   "sem door (YOUR VOICE FOR THE EVENING)": "YOUR VOICE FOR THE EVENING",
+  "sem door pre-flight kicker (THE DOOR WAITS -- SEE YOURSELF FIRST)": "THE DOOR WAITS",
+  "sem door go-live button (GO LIVE -- SEE YOURSELF FIRST)": "GO LIVE \u2014 SEE YOURSELF FIRST",
+  "sem pre-flight confirm (GO LIVE -- OPEN THE HALL)": "GO LIVE \u2014 OPEN THE HALL",
+  "sem after-hours chip (THE REPLAY RESTS WITH THE HOST)": "THE REPLAY RESTS WITH THE HOST",
+  "sem grammar (THE HALL AWAITS ITS HOST)": "THE HALL AWAITS ITS HOST",
+  "sem honest copy fallback (Copy it by hand)": "Copy it by hand",
 };
 for (const [name, marker] of Object.entries(markers)) {
   const where = [];
