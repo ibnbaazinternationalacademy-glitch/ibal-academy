@@ -141,7 +141,7 @@ def main():
         host.fill("input[type=email]", HOST_EMAIL)
         host.fill("input[type=password]", HOST_PASS)
         host.get_by_text("SIGN IN", exact=True).last.click()
-        signed_in = wait_for(host, lambda: host.get_by_text("GO LIVE — OPEN THE HALL").count(), timeout=20000)
+        signed_in = wait_for(host, lambda: host.get_by_text("GO LIVE — SEE YOURSELF FIRST").count(), timeout=20000)
         check("host: the broadcaster account signs in", bool(signed_in))
 
         # ---------- the desk: Go live now -> the held ember -------------

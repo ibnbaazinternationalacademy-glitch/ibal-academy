@@ -207,6 +207,10 @@ export function listenRoom(room: string, onState: (s: RoomState | null) => void)
   }, HEARTBEAT_MS);
   const newer = (s: RoomState) => {
     if (last && s.startedAt < last.startedAt) return;
+    /* THE ZOMBIE LAW — a close from long before this hand looked is
+       history, not a live truth: a stale re-announcer may not hold
+       the door in a room that ended before this listener came */
+    if (s.status === "ended" && Date.now() - (s.endedAt ?? 0) > 120000) return;
     last = s;
     lastAt = Date.now();
     onState(s);
@@ -308,6 +312,11 @@ export function joinLive(
     switch (ev.t) {
       case "state": {
         if (ev.state.room !== room) return;
+        /* THE ZOMBIE LAW — an end from long before this hand arrived
+           is history, not a room to walk into: a stale re-announcer
+           may not trap a late arrival in a room that already
+           closed before they came */
+        if (ev.state.status === "ended" && Date.now() - (ev.state.endedAt ?? 0) > 120000) return;
         /* the epoch law — every open of the hall begins a new epoch
            (its startedAt); a state from an older epoch is the last
            gathering's closing words, re-echoed by a hand that has
@@ -500,8 +509,14 @@ export function joinLive(
   const announce = setInterval(() => {
     /* the room's truth rides every heartbeat — open AND ended: a late
        or briefly-deaf hand converges on the truth within one beat,
-       never on a lucky one-shot delivery */
-    if (state) post({ t: "state", state } satisfies BusEvent);
+       never on a lucky one-shot delivery. BUT A CLOSE IS NOT A ZOMBIE:
+       an ended room rides only for the hands that were there (a
+       bounded window of several beats) — after that it rests, so a
+       hand arriving later meets the hall's honest quiet instead of a
+       closed room that ended before they came. */
+    if (!state) return;
+    if (state.status === "ended" && Date.now() - (state.endedAt ?? 0) > 20000) return;
+    post({ t: "state", state } satisfies BusEvent);
   }, HEARTBEAT_MS);
   (ch as unknown as { stopAnnounce?: () => void }).stopAnnounce = () => clearInterval(announce);
 

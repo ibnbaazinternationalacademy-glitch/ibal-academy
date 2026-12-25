@@ -50,6 +50,23 @@ import HostPanel from "./HostPanel";
 const ROOM = "live:seminar";
 const PUBLIC_URL = "https://ibal-academy.vercel.app/seminar";
 
+/* the honest copy path — a link that cannot be placed on the clipboard
+   is still shown in full: the hand must never leave empty */
+const legacyCopy = (text: string): boolean => {
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return ok;
+  } catch { return false; }
+};
+
 export default function BroadcastScreen({
   standalone = false,
   autoOpen: autoOpenProp = false,
@@ -120,6 +137,15 @@ export default function BroadcastScreen({
   const [chatSheet, setChatSheet] = useState(false);
   const helloTries = useRef(0);
   const lastSendRef = useRef(0);
+  /* THE LISTENING CLOCK — a stranger arriving before the host must
+     never hear "the hall is answering" forever: after the legs have
+     had their honest window to speak, the hall says it is quiet. A
+     state that arrives later still wakes the room. */
+  const [legsSettled, setLegsSettled] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setLegsSettled(true), 4500);
+    return () => clearTimeout(t);
+  }, []);
   /* THE LIVE MEMORY — the session's own row in the platform's ledger:
      the host opens it at GO LIVE, every signed-in hand registers into
      it, the words persist into it, the replay lands on its shelf */
@@ -420,12 +446,19 @@ export default function BroadcastScreen({
 
   const share = async () => {
     try {
-      if (navigator.share) await navigator.share({ title: SEMINAR.title, text: `LIVE now — ${SEMINAR.title} on IBAL`, url: PUBLIC_URL });
-      else {
-        await navigator.clipboard.writeText(PUBLIC_URL);
-        toast("The link is in your hand — anyone with it watches, no account needed", "noor");
+      if (navigator.share) {
+        await navigator.share({ title: SEMINAR.title, text: `LIVE now — ${SEMINAR.title} on IBAL`, url: PUBLIC_URL });
+        return;
       }
-    } catch { /* the hand declined — no noise */ }
+    } catch { /* the share was declined or could not open — the link still leaves by hand */ }
+    try {
+      await navigator.clipboard.writeText(PUBLIC_URL);
+      toast("The link is in your hand — anyone with it watches, no account needed", "noor");
+    } catch {
+      toast(legacyCopy(PUBLIC_URL)
+        ? "The link is in your hand — anyone with it watches, no account needed"
+        : `Copy it by hand: ${PUBLIC_URL}`, "noor");
+    }
   };
 
   const reportStream = () => {
@@ -539,14 +572,16 @@ export default function BroadcastScreen({
 
   /* ---- the room's honest states ------------------------------------------ */
 
-  /* closed: the door answers for a direct arrival */
+  /* closed: the door answers for a direct arrival — and its listening
+     is honest: after the legs settle, silence is the hall being
+     quiet, never a promise the answer is still on its way */
   if (!roomOpen && roomState?.status !== "ended" && !autoOpen) {
     return (
       <ClosedRoom
         standalone={standalone}
         onDoor={() => go("seminar")}
         live={roomState?.status === "open"}
-        listening={roomState === null}
+        listening={roomState === null && !legsSettled}
         silent={hostSilent}
       />
     );
@@ -935,7 +970,7 @@ function ClosedRoom({ standalone, onDoor, live, listening, silent }: { standalon
       </div>
       <div>
         <p className="kicker !text-[0.56rem] text-[var(--l-40)]">{silent ? "THE HOST'S CONNECTION FELL" : listening ? "LISTENING FOR THE HALL…" : live ? "THE HALL IS OPEN" : "THE HALL IS QUIET"}</p>
-        <h2 className="serif mt-3 text-[1.5rem] text-[var(--l-100)]">{silent ? "The hall went quiet" : listening ? "The hall is answering" : "The seminar opens tonight · 19:00"}</h2>
+        <h2 className="serif mt-3 text-[1.5rem] text-[var(--l-100)]">{silent ? "The hall went quiet" : listening ? "The hall is answering" : live ? "The hall is open" : `The seminar opens tonight · ${SEMINAR.timeLabel.split("·")[0].trim()}`}</h2>
         <p className="mt-3 max-w-[46ch] text-[0.9rem] leading-[1.7] text-[var(--l-40)]">
           {silent
             ? "The broadcast stopped mid-evening — the room's own heartbeat tells it truly. The gathering holds its minutes; the host may open the hall again."
