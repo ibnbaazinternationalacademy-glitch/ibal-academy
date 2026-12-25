@@ -19,6 +19,7 @@ import {
   joinLive, startRecording, rememberRecording,
   type LiveHandle, type RoomState, type BusChat, type BusReport, type RecSession,
 } from "@/lib/liveBus";
+import { createHostAuthority, openRoomOnLedger } from "@/lib/liveRoom";
 import { openLiveSession, endLiveSession, registerForSession, markMyAttendance, persistLiveChat, saveReplayPath, pullLiveSessions, hydrateLiveChat } from "@/lib/cloud";
 import { uploadFile } from "@/lib/storage";
 import {
@@ -217,7 +218,7 @@ export default function BroadcastScreen({
     const mintedStreamId = autoOpen ? newStreamId() : undefined;
     const handle = joinLive(
       ROOM,
-      { name: user?.name ?? "Guest", isHost: autoOpen },
+      { name: user?.name ?? "Guest", isHost: autoOpen, authUid: user && !user.guest ? user.id : null },
       autoOpen
         ? { title: SEMINAR.title, host: user?.name ?? "The host", hostId: "", streamId: mintedStreamId, streaming: true, slowMode: false, pinned: null, poll: null }
         : null,
@@ -283,7 +284,11 @@ export default function BroadcastScreen({
     /* THE EVENING'S LEDGER — the room the door's flag opened is the
        room the ledger remembers: the row opens with the hall and the
        host's own seat registers into it. Without this row the platform
-       keeps no evening: no attendance, no kept words, no replay shelf. */
+       keeps no evening: no attendance, no kept words, no replay shelf.
+       The room's AUTHORITY is minted with it: the host's key is
+       published in the row and every state, moderation and signaling
+       envelope from this hand is signed from that moment on — no
+       stranger's word can end or hijack the gathering. */
     if (autoOpen && user && !user.guest) {
       void (async () => {
         const r = await openLiveSession(SEMINAR.title, ROOM);
@@ -295,8 +300,19 @@ export default function BroadcastScreen({
           if (mintedStreamId) rememberStreamForSession(r.sessionId, mintedStreamId);
           joinedAtRef.current = Date.now();
           await registerForSession(r.sessionId);
+          const auth = await createHostAuthority();
+          if (!auth) {
+            toast("The hall is live, but this browser cannot mint its key — the gathering holds on this screen only.", "ok");
+            return;
+          }
+          const seq = await openRoomOnLedger(ROOM, SEMINAR.title, mintedStreamId ?? null, auth.pubkeyB64, r.sessionId);
+          if (seq === null) {
+            toast("The platform would not vouch for this room — the gathering holds on this screen only.", "ok");
+            return;
+          }
+          handle?.armHost(auth, user.id, seq);
         } else {
-          toast(`The hall is live, but its record could not open — ${r.error}`, "live");
+          toast(`The hall is live, but its record could not open — ${r.error}. The gathering holds on this screen only.`, "live");
         }
       })();
     }

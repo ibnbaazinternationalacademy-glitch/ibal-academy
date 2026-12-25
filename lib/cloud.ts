@@ -1323,11 +1323,12 @@ export async function registerForSession(sessionId: string): Promise<boolean> {
   const { data: sess } = await db.auth.getSession();
   const myId = sess.session?.user?.id;
   if (!myId) return false;
-  /* the seat is idempotent — the host's own opening and the seat's
-     pull can both arrive; the unique law absorbs the second politely,
-     and the console stays clean */
-  const { error } = await db.from("live_registrations")
-    .upsert({ session_id: sessionId, user_id: myId }, { onConflict: "session_id,user_id", ignoreDuplicates: true });
+  /* registration flows through the platform's own RPC: the audience
+     law (institution-only and followers-only sessions) is enforced by
+     the server, and the direct-insert policy is retired (S-9). The
+     call is idempotent — the host's own opening and the seat's pull
+     can both arrive, and the unique law absorbs the second politely. */
+  const { error } = await db.rpc("register_for_session", { p_session: sessionId });
   return !error;
 }
 

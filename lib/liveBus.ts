@@ -12,18 +12,27 @@
    twice (once per leg) drops the duplicate — no double words,
    no double presence.
 
-   Both legs are real transports, never simulations: presence
-   heartbeats make the viewer count true; host actions carry
-   authority across the bus; chat, reactions, Q&A, hands and
-   polls move as events. If the cloud leg cannot be opened the
-   room degrades honestly to same-device transport only.
+   THE AUTHORITY LAW (P0-1 fix — see lib/liveRoom.ts):
+   the room's state, moderation and the host's signaling now
+   carry a signed envelope (ECDSA P-256, key published in the
+   `live_rooms` ledger row). Receivers verify every envelope
+   against the database's own truth before it may move a room.
+   A room the ledger does not know cannot speak with authority.
+   Without the cloud leg the room degrades honestly to
+   same-device transport only — the previous local posture,
+   stated and unchanged.
    ============================================================ */
+
+import type { Envelope, HostAuthority, VerifyContext, LedgerAnswer } from "@/lib/liveRoom";
+import { askLedger, beatRoom, patchRoomSeq, endRoomOnLedger, modRoom, canonicalEnvelope, verifyEnvelope } from "@/lib/liveRoom";
 
 export type RoomState = {
   room: string;
   title: string;
   host: string;
   hostId: string;        // the host's presence id on the bus
+  hostUserId?: string;   // the host's real auth uid — the ledger's own name for them
+  seq?: number;         // the ledger's sequence — rides only inside signed envelopes
   status: "open" | "ended";
   startedAt: number;
   endedAt?: number;
@@ -107,7 +116,7 @@ export type BusReport = {
 export type BusMute = { room: string; target: string; until: number; by: string };
 
 type BusEvent =
-  | { t: "state"; state: RoomState }
+  | { t: "state"; state: RoomState; env?: Envelope }
   | { t: "chat"; msg: BusChat }
   | { t: "chat-delete"; room: string; id: string }
   | { t: "presence"; id: string; name: string; role: "host" | "audience"; at: number }
@@ -125,13 +134,13 @@ type BusEvent =
   /* WebRTC signaling — the stream's offer/answer/ICE travel the same
      two legs as every other word in the room */
   | { t: "sig-hello"; room: string; from: string }
-  | { t: "sig-offer"; room: string; to: string; from: string; sdp: string }
-  | { t: "sig-answer"; room: string; to: string; from: string; sdp: string }
-  | { t: "sig-ice"; room: string; to: string; from: string; cand: unknown }
+  | { t: "sig-offer"; room: string; to: string; from: string; sdp: string; env?: Envelope }
+  | { t: "sig-answer"; room: string; to: string; from: string; sdp: string; env?: Envelope }
+  | { t: "sig-ice"; room: string; to: string; from: string; cand: unknown; env?: Envelope }
   /* moderation — the host's authority, applied room-wide */
-  | { t: "mod-mute"; room: string; target: string; until: number; by: string }
-  | { t: "mod-block"; room: string; target: string; by: string }
-  | { t: "mod-unblock"; room: string; target: string; by: string }
+  | { t: "mod-mute"; room: string; target: string; until: number; by: string; env?: Envelope }
+  | { t: "mod-block"; room: string; target: string; by: string; env?: Envelope }
+  | { t: "mod-unblock"; room: string; target: string; by: string; env?: Envelope }
   | { t: "report"; report: BusReport };
 
 export type SignalEvent =
@@ -158,10 +167,17 @@ export type LiveHandle = {
   signal: (ev: SignalEvent) => void;
   mute: (target: string, minutes: number) => void;
   block: (target: string) => void;
+  unblock: (target: string) => void;
   report: (kind: "chat" | "stream", text: string) => void;
   /* the host opens the room after arriving — the room's truth is
      created, announced, and the host's own id becomes its hostId */
   open: (init: Omit<RoomState, "room" | "startedAt" | "status">) => void;
+  /* ARMING THE HOST — the screen mints the room's signing key at GO
+     LIVE and opens the ledger row (openRoomOnLedger); the starting
+     sequence the ledger returned is installed here and every state,
+     moderation and signaling envelope from this hand is signed from
+     this moment on. Called once, after the ledger opened the room. */
+  armHost: (auth: HostAuthority, authUid: string, startSeq: number) => void;
   end: () => void;
   ping: () => void;
   leave: () => void;
@@ -226,6 +242,26 @@ export function listenRoom(room: string, onState: (s: RoomState | null) => void)
   /* the newest truth this listener holds — older epochs never
      overwrite it (the epoch law, same as a joined room) */
   let last: RoomState | null = null;
+  /* THE PLATFORM'S OWN WORD — the lamp answers to the ledger too: a
+     room the platform never opened cannot light it. The ask is
+     throttled (the announce repeats every few seconds; one question
+     per window is plenty). While the verdict is unknown the lamp
+     follows the wire, as before. */
+  let verdict: "unknown" | "row" | "no-row" | "degrade" = "unknown";
+  let verdictAt = 0;
+  const askTruth = () => {
+    if (verdict === "row" || verdict === "degrade") return;
+    if (Date.now() - verdictAt < 10000) return;
+    verdictAt = Date.now();
+    void (async () => {
+      try {
+        const { askLedger } = await import("@/lib/liveRoom");
+        const a = await askLedger(room);
+        verdict = a.kind === "row" ? "row" : a.kind === "no-row" ? "no-row" : "degrade";
+        if (verdict === "no-row" && last) { last = null; onState(null); }
+      } catch { verdict = "degrade"; }
+    })();
+  };
   /* THE STALENESS LAW — an open hall exists only while its host's
      heartbeat carries it (every 2.2s the state re-announces). A
      state that stops arriving is a host whose browser died: the
@@ -240,6 +276,8 @@ export function listenRoom(room: string, onState: (s: RoomState | null) => void)
     }
   }, HEARTBEAT_MS);
   const newer = (s: RoomState) => {
+    askTruth();
+    if (verdict === "no-row") return; /* the platform says no such room */
     if (last && s.startedAt < last.startedAt) return;
     /* THE ZOMBIE LAW — a close from long before this hand looked is
        history, not a live truth: a stale re-announcer may not hold
@@ -284,16 +322,72 @@ export function listenRoom(room: string, onState: (s: RoomState | null) => void)
 }
 
 /* join a room. `openState` — pass it only as the host opening a room;
-   joiners pass nothing and receive the state from the bus. */
+   joiners pass nothing and receive the state from the bus.
+   `me.authority` — the host's signing authority (created by the screen
+   after the ledger opened the room); `me.authUid` — the host's real
+   auth uid that rides every signed envelope. */
 export function joinLive(
   room: string,
-  me: { name: string; isHost: boolean },
+  me: { name: string; isHost: boolean; authUid?: string | null; authority?: HostAuthority | null },
   openState: Omit<RoomState, "room" | "startedAt" | "status"> | null,
   h: LiveHandlers,
 ): LiveHandle | null {
   if (!isBrowser()) return null;
   const id = uid();
   const ch = new BroadcastChannel(CH);
+  /* the host's signing authority — installed at join when the screen
+     already holds it, or armed later at GO LIVE once the ledger opened
+     the room (the only moment the starting sequence becomes known) */
+  let authority: { auth: HostAuthority; hostUid: string; seq: number } | null =
+    me.isHost && me.authority ? { auth: me.authority, hostUid: me.authUid ?? "", seq: 1 } : null;
+  /* THE ROOM'S OWN VERDICT — asked of the platform's ledger, throttled:
+     - "row"     — the room is the platform's: every authority-bearing
+                   event must carry a signature the ledger's own key
+                   verifies (the `verify` context below).
+     - "no-row"  — the ledger ANSWERED and knows no such room: on a
+                   configured platform that word is final, and the room
+                   carries no words at all — no state, no moderation, no
+                   chat. (The verdict is re-asked, throttled, so a room
+                   still in its opening second is met when its row lands.)
+     - "degrade" — no ledger configured, or the ledger could not be
+                   asked: the honest same-device posture, as before.
+     - "unknown" — the first ask is still in flight: non-authority
+                   events flow (the opening gap is real), authority is
+                   gated behind the ask (awaited, with a slow-network
+                   escape). */
+  let verdict: "unknown" | "row" | "no-row" | "degrade" = "unknown";
+  let verify: VerifyContext | null = null;
+  let verdictAt = 0;
+  let verdictAsk: Promise<void> | null = null;
+  const applyVerdict = (a: LedgerAnswer) => {
+    const next: typeof verdict = a.kind === "row" ? "row" : a.kind === "no-row" ? "no-row" : "degrade";
+    if (a.kind === "row") verify = a.ctx;
+    if (next !== verdict) {
+      verdict = next;
+      /* a verdict change re-anchors the room: any state that arrived
+         while the verdict was unknown is unproven and is withdrawn —
+         except the host's own locally minted room, which is theirs.
+         The room's next signed announce re-establishes the truth. */
+      if (state && !(me.isHost && state.hostId === id)) {
+        state = null;
+        h.onState?.(null);
+      }
+    }
+  };
+  const ensureRoomVerdict = (): Promise<void> => {
+    if (verdict === "row" || verdict === "degrade") return Promise.resolve();
+    if (verdict === "no-row" && Date.now() - verdictAt < 2500) return Promise.resolve();
+    if (verdictAsk) return verdictAsk;
+    verdictAt = Date.now();
+    verdictAsk = askLedger(room).then((a: LedgerAnswer) => {
+      applyVerdict(a);
+      verdictAsk = null;
+    }).catch(() => {
+      if (verdict === "unknown") verdict = "degrade";
+      verdictAsk = null;
+    });
+    return verdictAsk;
+  };
   let state: RoomState | null = null;
   const peers = new Map<string, { name: string; role: "host" | "audience"; at: number }>();
   const chatLog = new Map<string, BusChat>();
@@ -335,37 +429,135 @@ export function joinLive(
   const emitQA = () => h.onQA?.([...qaLog.values()]);
   const emitHands = () => h.onHand?.([...handLog.values()]);
 
+  /* ---- the authority gate ---------------------------------------
+     State, moderation and host-originated signaling may only move a
+     room when they carry a valid signed envelope — the ledger's key,
+     the ledger's host, the ledger's sequence. When the ledger does
+     not know the room (same-device mode) the event passes as before:
+     there is no cross-device surface to defend. An event that CLAIMS
+     authority but fails verification is dropped, and the truth is
+     re-fetched so the context self-heals. */
+  const isAuthorityEvent = (t: string) =>
+    t === "state" || t === "mod-mute" || t === "mod-block" || t === "mod-unblock";
+  /* the last self-heal fetch — throttled, so a flood of forged
+     authority events cannot become a flood of ledger reads */
+  let healTriedAt = 0;
+  const gate = async (t: string, env: Envelope | undefined, payload: unknown, from: string): Promise<boolean> => {
+    if (!isAuthorityEvent(t) && t !== "sig-offer" && t !== "sig-ice" && t !== "sig-answer") return true;
+    /* AN OFFER MAY ONLY COME FROM THE ROOM'S OWN HOST — and it must
+     carry that host's signature. An offer from any other hand is a
+     spoofed stream: it is dropped before the subscriber ever sees it
+     (the second half of P0-1 — identity, not just integrity). */
+    if (t === "sig-offer" && (!state || from !== state.hostId)) return false;
+    /* ICE and answers FROM the host must be signed; a viewer's own
+     answers and ICE toward the host are not authority — the host gates
+     them by its own connection table */
+    const isHostOriginated = t.startsWith("sig-") ? !!state && from === state.hostId : true;
+    if (!isHostOriginated) return true;
+    /* THE PLATFORM'S OWN WORD — a room the ledger answered "no such
+       room" for has no authority to verify against; an unreachable
+       ledger keeps the same-device posture; an unanswered ask is
+       awaited here (with a slow-network escape) so a forged state
+       cannot slip through the opening gap. */
+    if (verdict === "unknown") {
+      const slow = await Promise.race([
+        ensureRoomVerdict().then(() => false),
+        new Promise<boolean>((r) => { setTimeout(() => r(true), 1200); }),
+      ]);
+      if (slow) return true; /* the ledger is too slow to vouch — the previous posture holds this once */
+    }
+    if (verdict === "degrade") return true;
+    if (verdict === "no-row") return false;
+    /* the room is the platform's: only a signed envelope may move it */
+    if (!verify || !env) return false;
+    if (await verifyEnvelope(verify, env, payload)) return true;
+    /* SELF-HEAL — the signature failed. The truth may have been
+       re-minted: a re-opened room publishes a new key and a higher seq,
+       and the context this hand holds is the last evening's. The
+       ledger's own word is fetched — throttled — and the envelope
+       asked once more. A signature that still fails is a forgery. */
+    const now = Date.now();
+    if (now - healTriedAt < 2500) return false;
+    healTriedAt = now;
+    const a = await askLedger(room);
+    applyVerdict(a);
+    if (a.kind !== "row" || !verify) return false;
+    if (a.ctx.keyB64 === verify.keyB64) return false;
+    verify = a.ctx;
+    return verifyEnvelope(verify, env, payload);
+  };
+
   /* ---- the two legs ------------------------------------------------
      Every event is stamped with a unique id and posted to both:
      the local channel (same-device) and the Supabase Realtime
      broadcast channel (cross-device). The receiver dedups by id. */
 
+  /* the room a wire event belongs to — null for the room-less events
+     (presence, ping/pong), which the shared local channel carries for
+     every room on the device */
+  const roomOf = (w: BusWire): string | null => {
+    switch (w.t) {
+      case "state": return w.state?.room ?? null;
+      case "chat": return w.msg?.room ?? null;
+      case "chat-delete": return w.room;
+      case "reaction": return w.r?.room ?? null;
+      case "caption": return w.c?.room ?? null;
+      case "qa": return w.q?.room ?? null;
+      case "hand": return w.h?.room ?? null;
+      case "report": return w.report?.room ?? null;
+      case "qa-vote": case "qa-answer": case "hand-state": case "poll-vote":
+      case "sig-hello": case "sig-offer": case "sig-answer": case "sig-ice":
+      case "mod-mute": case "mod-block": case "mod-unblock": return w.room;
+      default: return null;
+    }
+  };
+
   const dispatch = (ev: BusWire) => {
     if (!ev || typeof ev.t !== "string") return;
     if (seenBefore(ev._eid)) return;
+    const r = roomOf(ev);
+    if (r !== null && r !== room) return; /* one bus per room — another room's words are not ours */
+    if (r !== null) {
+      /* THE PLATFORM'S OWN WORD — a room the ledger answered "no such
+         room" for carries no words at all: not its state, not its
+         moderation, not its chat. The ask is fire-and-forget here
+         (words may not wait); authority events are awaited in the gate. */
+      void ensureRoomVerdict();
+      if (verdict === "no-row") return;
+    }
     switch (ev.t) {
       case "state": {
         if (ev.state.room !== room) return;
-        /* THE ZOMBIE LAW — an end from long before this hand arrived
-           is history, not a room to walk into: a stale re-announcer
-           may not trap a late arrival in a room that already
-           closed before they came */
-        if (ev.state.status === "ended" && Date.now() - (ev.state.endedAt ?? 0) > 120000) return;
-        /* the epoch law — every open of the hall begins a new epoch
-           (its startedAt); a state from an older epoch is the last
-           gathering's closing words, re-echoed by a hand that has
-           not yet heard the news, and must never overwrite the
-           newer truth — or a re-opened room is silenced by its own
-           history within one heartbeat */
-        if (state && ev.state.startedAt < state.startedAt) return;
-        state = ev.state;
-        lastStateAt = Date.now();
-        if (state.status === "open") staleFired = false;
-        h.onState?.(state);
-        if (state.status === "ended" && endedEpoch !== state.startedAt) {
-          endedEpoch = state.startedAt;
-          h.onEnded?.();
-        }
+        /* THE AUTHORITY GATE — a state that fails the ledger's signature
+           never moves this room, no matter its epoch or timestamp. The
+           gate is async (WebCrypto); the state logic runs in its wake. */
+        void (async () => {
+          if (!(await gate("state", ev.env, ev.state, ev.state.hostId))) return;
+          /* THE ZOMBIE LAW — an end from long before this hand arrived
+             is history, not a room to walk into: a stale re-announcer
+             may not trap a late arrival in a room that already
+             closed before they came */
+          if (ev.state.status === "ended" && Date.now() - (ev.state.endedAt ?? 0) > 120000) return;
+          /* the epoch law — every open of the hall begins a new epoch
+             (its startedAt); a state from an older epoch is the last
+             gathering's closing words, re-echoed by a hand that has
+             not yet heard the news, and must never overwrite the
+             newer truth — or a re-opened room is silenced by its own
+             history within one heartbeat */
+          if (state && ev.state.startedAt < state.startedAt) return;
+          /* the sequence law — the ledger's seq only ever rises; a
+             replayed older envelope (even honestly signed) is history */
+          if (state && typeof ev.state.seq === "number" && typeof state.seq === "number"
+              && ev.state.seq < state.seq) return;
+          state = ev.state;
+          lastStateAt = Date.now();
+          if (state.status === "open") staleFired = false;
+          h.onState?.(state);
+          if (state.status === "ended" && endedEpoch !== state.startedAt) {
+            endedEpoch = state.startedAt;
+            h.onEnded?.();
+          }
+        })();
         return;
       }
       case "presence":
@@ -450,32 +642,51 @@ export function joinLive(
         return;
       case "sig-offer":
         if (ev.room !== room || ev.to !== id) return;
-        h.onSignal?.({ t: "sig-offer", room, to: id, from: ev.from, sdp: ev.sdp });
+        void (async () => {
+          if (!(await gate("sig-offer", ev.env, { room, to: id, from: ev.from, sdp: ev.sdp }, ev.from))) return;
+          h.onSignal?.({ t: "sig-offer", room, to: id, from: ev.from, sdp: ev.sdp });
+        })();
         return;
       case "sig-answer":
         if (ev.room !== room || ev.to !== id) return;
-        h.onSignal?.({ t: "sig-answer", room, to: id, from: ev.from, sdp: ev.sdp });
+        void (async () => {
+          if (!(await gate("sig-answer", ev.env, { room, to: id, from: ev.from, sdp: ev.sdp }, ev.from))) return;
+          h.onSignal?.({ t: "sig-answer", room, to: id, from: ev.from, sdp: ev.sdp });
+        })();
         return;
       case "sig-ice":
         if (ev.room !== room || ev.to !== id) return;
-        h.onSignal?.({ t: "sig-ice", room, to: id, from: ev.from, cand: ev.cand });
+        void (async () => {
+          if (!(await gate("sig-ice", ev.env, { room, to: id, from: ev.from, cand: ev.cand }, ev.from))) return;
+          h.onSignal?.({ t: "sig-ice", room, to: id, from: ev.from, cand: ev.cand });
+        })();
         return;
-      /* ---- moderation — the host's authority, verified by hostId ---- */
+      /* ---- moderation — the host's authority, verified twice: the
+         ledger's signature first, the hostId second ---------------- */
       case "mod-mute":
         if (ev.room !== room || !isAuthority(ev.by)) return;
-        mutedUntil.set(ev.target, ev.until);
-        h.onMute?.({ target: ev.target, until: ev.until });
+        void (async () => {
+          if (!(await gate("mod-mute", ev.env, { room, target: ev.target, until: ev.until, by: ev.by }, ev.by))) return;
+          mutedUntil.set(ev.target, ev.until);
+          h.onMute?.({ target: ev.target, until: ev.until });
+        })();
         return;
       case "mod-block":
         if (ev.room !== room || !isAuthority(ev.by)) return;
-        blocked.add(ev.target);
-        peers.delete(ev.target);
-        emitPresence();
-        h.onBlock?.(ev.target);
+        void (async () => {
+          if (!(await gate("mod-block", ev.env, { room, target: ev.target, by: ev.by }, ev.by))) return;
+          blocked.add(ev.target);
+          peers.delete(ev.target);
+          emitPresence();
+          h.onBlock?.(ev.target);
+        })();
         return;
       case "mod-unblock":
         if (ev.room !== room || !isAuthority(ev.by)) return;
-        blocked.delete(ev.target);
+        void (async () => {
+          if (!(await gate("mod-unblock", ev.env, { room, target: ev.target, by: ev.by }, ev.by))) return;
+          blocked.delete(ev.target);
+        })();
         return;
       case "report":
         if (ev.report.room !== room) return;
@@ -526,6 +737,42 @@ export function joinLive(
     } catch { /* no cloud leg — same-device transport only */ }
   })();
 
+  /* ---- the host's ledger heartbeat — keeps the room officially
+     alive and the seq fresh. When the ledger's sequence rises past
+     the cached envelope (a sweep ended and re-opened the room, or
+     another leg of this host patched it), the current state is
+     re-signed with the fresh authority and re-announced — a viewer
+     whose floor rose never waits on a stale signature. --------------- */
+  let lastStateEnv: Envelope | null = null;
+  const signPayload = async (payload: unknown): Promise<Envelope | null> => {
+    if (!authority) return null;
+    try {
+      const sig = await authority.auth.sign(canonicalEnvelope(authority.seq, authority.hostUid, payload));
+      return { seq: authority.seq, host: authority.hostUid, sig };
+    } catch {
+      return null;
+    }
+  };
+  let ledgerBeat: ReturnType<typeof setInterval> | null = null;
+  const startLedgerBeat = () => {
+    if (ledgerBeat || !authority) return;
+    ledgerBeat = setInterval(() => {
+      void beatRoom(room).then((seq) => {
+        if (seq === null || !authority) return;
+        if (seq > authority.seq) {
+          authority.seq = seq;
+          void (async () => {
+            if (!state) return;
+            state = { ...state, seq };
+            lastStateEnv = await signPayload(state);
+            post({ t: "state", state, env: lastStateEnv ?? undefined });
+          })();
+        }
+      });
+    }, 5000);
+  };
+  if (me.isHost && authority) startLedgerBeat();
+
   const post = (ev: BusEvent) => {
     const w: BusWire = { ...ev, _eid: `${id}:${++eidSeq}` };
     try { ch.postMessage(w); } catch { /* channel closed */ }
@@ -540,11 +787,13 @@ export function joinLive(
   }, HEARTBEAT_MS);
   post({ t: "presence", id, name: me.name, role: me.isHost ? "host" : "audience", at: Date.now() } satisfies BusEvent);
 
-  /* the room's state is re-announced on the heartbeat — whoever
-     holds it (the host that opened the room, or a joiner that knew
-     it before a reconnect) shares it, so a hand arriving late
-     receives the open state within seconds, on either leg */
+  /* the room's state is re-announced on the host's own heartbeat — and
+     ONLY the room's own host's (ARCH-1: no other hand — not even one
+     that holds the host capability — may keep a dead-host room alive).
+     A late hand receives the open state within one beat from the host,
+     or the ledger's own sweep ends it. */
   const announce = setInterval(() => {
+    if (!state || state.hostId !== id) return;
     /* the room's truth rides every heartbeat — open AND ended: a late
        or briefly-deaf hand converges on the truth within one beat,
        never on a lucky one-shot delivery. BUT A CLOSE IS NOT A ZOMBIE:
@@ -552,19 +801,25 @@ export function joinLive(
        bounded window of several beats) — after that it rests, so a
        hand arriving later meets the hall's honest quiet instead of a
        closed room that ended before they came. */
-    if (!state) return;
     if (state.status === "ended" && Date.now() - (state.endedAt ?? 0) > 20000) return;
-    post({ t: "state", state } satisfies BusEvent);
+    post({ t: "state", state, env: lastStateEnv ?? undefined } satisfies BusEvent);
   }, HEARTBEAT_MS);
   (ch as unknown as { stopAnnounce?: () => void }).stopAnnounce = () => clearInterval(announce);
 
   if (openState) {
-    state = { ...openState, room, startedAt: Date.now(), status: "open" };
-    /* the opening hand's own id is the room's hostId — the one id
-       whose moderation the room obeys */
-    if (me.isHost) state.hostId = id;
-    post({ t: "state", state } satisfies BusEvent);
-    h.onState?.(state);
+    state = { ...openState, hostId: me.isHost ? id : "", hostUserId: me.authUid ?? undefined, room, startedAt: Date.now(), status: "open" };
+    if (authority) {
+      /* the opening state is signed before it travels — viewers verify
+         it against the ledger row this authority was minted from */
+      void (async () => {
+        lastStateEnv = await signPayload(state);
+        post({ t: "state", state, env: lastStateEnv ?? undefined } satisfies BusEvent);
+        h.onState?.(state);
+      })();
+    } else {
+      post({ t: "state", state } satisfies BusEvent);
+      h.onState?.(state);
+    }
   }
 
   const handle: LiveHandle = {
@@ -617,46 +872,128 @@ export function joinLive(
     },
     /* signaling carries the room the handle lives in AND the sender's own
        bus id — the wire form always names its room and its hand, so the
-       offer/answer routing is truthful on both legs */
-    signal: (ev) => post({ ...ev, room, from: id } satisfies SignalEvent as BusEvent),
+       offer/answer routing is truthful on both legs. The HOST's signaling
+       is signed: a viewer only accepts an offer that carries the
+       ledger's own signature (P0-1, S-11). */
+    signal: (ev) => {
+      const wire = { ...ev, room, from: id } as SignalEvent as BusEvent;
+      if (!authority) { post(wire); return; }
+      void (async () => {
+        const payload = ev.t === "sig-offer" || ev.t === "sig-answer"
+          ? { room, to: ev.to, from: id, sdp: ev.sdp }
+          : ev.t === "sig-ice"
+            ? { room, to: ev.to, from: id, cand: ev.cand }
+            : null;
+        const env = payload ? await signPayload(payload) : null;
+        if (payload && !env) return; /* never send an unsigned host signal */
+        post({ ...wire, env: env ?? undefined } as BusEvent);
+      })();
+    },
     mute: (target, minutes) => {
       const until = Date.now() + minutes * 60000;
       mutedUntil.set(target, until);
-      post({ t: "mod-mute", room, target, until, by: id } satisfies BusEvent);
       h.onMute?.({ target, until });
+      if (!authority) { post({ t: "mod-mute", room, target, until, by: id } satisfies BusEvent); return; }
+      void (async () => {
+        await modRoom(room, "mute", target, minutes); /* the ledger first */
+        const payload = { room, target, until, by: id };
+        const env = await signPayload(payload);
+        if (!env) return;
+        post({ t: "mod-mute", ...payload, env } satisfies BusEvent);
+      })();
     },
     block: (target) => {
       blocked.add(target);
       peers.delete(target);
       emitPresence();
-      post({ t: "mod-block", room, target, by: id } satisfies BusEvent);
       h.onBlock?.(target);
+      if (!authority) { post({ t: "mod-block", room, target, by: id } satisfies BusEvent); return; }
+      void (async () => {
+        await modRoom(room, "block", target);
+        const payload = { room, target, by: id };
+        const env = await signPayload(payload);
+        if (!env) return;
+        post({ t: "mod-block", ...payload, env } satisfies BusEvent);
+      })();
+    },
+    unblock: (target) => {
+      blocked.delete(target);
+      if (!authority) { post({ t: "mod-unblock", room, target, by: id } satisfies BusEvent); return; }
+      void (async () => {
+        await modRoom(room, "unblock", target);
+        const payload = { room, target, by: id };
+        const env = await signPayload(payload);
+        if (!env) return;
+        post({ t: "mod-unblock", ...payload, env } satisfies BusEvent);
+      })();
     },
     report: (kind, text) => {
       const report: BusReport = { room, from: id, name: me.name, kind, text, at: Date.now() };
       post({ t: "report", report } satisfies BusEvent);
     },
     open: (init) => {
-      state = { ...init, hostId: id, room, startedAt: Date.now(), status: "open" };
-      post({ t: "state", state } satisfies BusEvent);
-      h.onState?.(state);
+      state = { ...init, hostId: me.isHost ? id : "", hostUserId: me.authUid ?? undefined, seq: authority ? authority.seq : undefined, room, startedAt: Date.now(), status: "open" };
+      if (!authority) {
+        post({ t: "state", state } satisfies BusEvent);
+        h.onState?.(state);
+        return;
+      }
+      /* GO LIVE's real order: the ledger already opened this room (the
+         screen called openRoomOnLedger before joining); the first state
+         is signed with that same sequence and only then travels */
+      void (async () => {
+        lastStateEnv = await signPayload(state);
+        post({ t: "state", state, env: lastStateEnv ?? undefined } satisfies BusEvent);
+        h.onState?.(state);
+      })();
     },
     patchState: (patch) => {
       if (!state) return;
       state = { ...state, ...patch };
-      post({ t: "state", state } satisfies BusEvent);
       h.onState?.(state);
+      if (!authority) { post({ t: "state", state } satisfies BusEvent); return; }
+      /* a mutation mints a fresh server sequence, then travels signed */
+      void (async () => {
+        const seq = await patchRoomSeq(room);
+        if (seq !== null && seq > authority.seq) authority.seq = seq;
+        state = state ? { ...state, seq: authority.seq } : state;
+        lastStateEnv = await signPayload(state);
+        post({ t: "state", state, env: lastStateEnv ?? undefined } satisfies BusEvent);
+      })();
     },
     end: () => {
       if (!state) return;
       state = { ...state, status: "ended", endedAt: Date.now() };
-      post({ t: "state", state } satisfies BusEvent);
       h.onState?.(state);
+      if (!authority) { post({ t: "state", state } satisfies BusEvent); return; }
+      void (async () => {
+        const seq = await endRoomOnLedger(room);
+        if (seq !== null && seq > authority.seq) authority.seq = seq;
+        state = state ? { ...state, seq: authority.seq } : state;
+        lastStateEnv = await signPayload(state);
+        post({ t: "state", state, env: lastStateEnv ?? undefined } satisfies BusEvent);
+        if (ledgerBeat) clearInterval(ledgerBeat);
+      })();
+    },
+    armHost: (auth, authUid, startSeq) => {
+      /* only the hand the room already trusts as host may arm it */
+      if (!me.isHost || !state || state.hostId !== id) return;
+      authority = { auth, hostUid: authUid, seq: startSeq };
+      startLedgerBeat();
+      /* the room's current truth is re-signed with the fresh authority
+         and re-announced — the unsigned opening window closes here */
+      void (async () => {
+        state = { ...state!, seq: startSeq, hostUserId: authUid };
+        lastStateEnv = await signPayload(state);
+        post({ t: "state", state, env: lastStateEnv ?? undefined } satisfies BusEvent);
+        h.onState?.(state);
+      })();
     },
     ping: () => post({ t: "ping", from: id, at: Date.now() } satisfies BusEvent),
     leave: () => {
       if (heart) clearInterval(heart);
       clearInterval(staleWatch);
+      if (ledgerBeat) clearInterval(ledgerBeat);
       (ch as unknown as { stopAnnounce?: () => void }).stopAnnounce?.();
       post({ t: "presence-bye", id } satisfies BusEvent);
       cloud?.close();

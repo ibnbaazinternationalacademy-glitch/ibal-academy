@@ -16,6 +16,8 @@ import { Avatar } from "@/components/ui/controls";
 import type { ReactionKey } from "@/components/lumen/ReactionBar";
 import { chromeMotion, ImmersiveSheet, useImmersiveChrome } from "@/components/lumen/immersive/immersive";
 import { joinLive, startRecording, rememberRecording, makeStreamId, type LiveHandle, type RoomState, type BusChat, type BusQA, type BusHand, type RecSession } from "@/lib/liveBus";
+import { createHostAuthority, openRoomOnLedger } from "@/lib/liveRoom";
+import { openLiveSession } from "@/lib/cloud";
 import {
   rigStart, rigStop, rigSetMic, rigSetVideo, rigShareScreen, stopScreenShare,
   rigStreamRef, rigSnapshot, subscribeRig, startPublisher, attachSubscriber, loadTurnConfig,
@@ -230,7 +232,12 @@ export default function LiveClassroom({ id }: { id?: string }) {
     );
     return () => {
       /* the host that leaves closes what it opened — no ghost rooms,
-         no orphan cameras; a stream this room did not light survives it */
+         no orphan cameras; a stream this room did not light survives it.
+         A host unmounting mid-evening closes its own room too: the
+         platform's row must not wait for the sweep to tell the truth */
+      if (handle && roomStateRef.current?.status === "open" && roomStateRef.current.hostId === handle.id) {
+        handle.end();
+      }
       subRef.current?.close();
       pubRef.current?.close();
       pubRef.current = null;
@@ -539,20 +546,55 @@ export default function LiveClassroom({ id }: { id?: string }) {
   /* GO LIVE — the room's truth begins here: the bus opens, the
      heartbeat carries it, and this hand becomes its host. The hall
      is born with its own Stream ID — the name that rides the state,
-     the share links and the replay. */
+     the share links and the replay.
+
+     THE LEDGER'S BLESSING: when this hand is a signed-in host, the
+     platform's own row opens with the hall — the room's authority is
+     minted as a key the ledger publishes, and every state, moderation
+     and signaling envelope from this hand is signed from that moment
+     on, so no stranger's word can end or hijack the gathering. Without
+     the blessing the room still opens — honestly — on this device's
+     own bus, and the host is told which of the two evenings this is. */
   const goLiveNow = () => {
-    busRef.current?.open({
-      title: session?.title ?? "The open hall",
+    const bus = busRef.current;
+    if (!bus) return;
+    const title = session?.title ?? "The open hall";
+    const room = session ? `live:${session.id}` : "live:open-hall";
+    const streamId = makeStreamId();
+    bus.open({
+      title,
       host: user?.name ?? "The host",
       hostId: "",
-      streamId: makeStreamId(),
+      streamId,
       streaming: rig.status === "live" && rig.hasVideo && rig.videoOn,
       slowMode: false,
       pinned: null,
       poll: null,
     });
     setPreflight(false);
-    toast("The hall is open — the room is live", "live");
+    if (!user || user.guest || !isHost) {
+      toast("The hall is open on this device — the platform's own record needs a signed-in host", "ok");
+      return;
+    }
+    void (async () => {
+      const sess = await openLiveSession(title, room);
+      if (!sess.ok) {
+        toast(`The hall is open, but its record could not open — ${sess.error}. The gathering holds on this screen only.`, "ok");
+        return;
+      }
+      const auth = await createHostAuthority();
+      if (!auth) {
+        toast("The hall is open, but this browser cannot mint the room's key — the gathering holds on this screen only.", "ok");
+        return;
+      }
+      const seq = await openRoomOnLedger(room, title, streamId, auth.pubkeyB64, sess.sessionId);
+      if (seq === null) {
+        toast("The platform would not vouch for this room — the gathering holds on this device's own bus.", "ok");
+        return;
+      }
+      bus.armHost(auth, user.id, seq);
+      toast("The hall is open — the room is live", "live");
+    })();
   };
 
   const leave = () => {

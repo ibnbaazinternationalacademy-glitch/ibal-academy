@@ -2,12 +2,15 @@
   "name": "ibal-design-language",
   "version": "1.0.0",
   "private": true,
-  "description": "IBAL Design Language \u2014 Lumen. The official design system foundation for the IBAL ecosystem.",
+  "description": "IBAL Design Language — Lumen. The official design system foundation for the IBAL ecosystem.",
   "scripts": {
     "dev": "next dev -p 3000",
     "build": "next build",
     "start": "next start -p 3000",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test:unit": "vitest run",
+    "test:e2e": "next build && playwright test",
+    "test": "npm run test:unit && npm run test:e2e"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.121.0",
@@ -19,6 +22,7 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.7",
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "^4.1.0",
     "@types/node": "^24.0.0",
     "@types/react": "^19.1.0",
@@ -26,7 +30,8 @@
     "eslint": "^9",
     "eslint-config-next": "^15.5.0",
     "tailwindcss": "^4.1.0",
-    "typescript": "^5.9.0"
+    "typescript": "^5.9.0",
+    "vitest": "^5.1.2"
   },
   "overrides": {
     "postcss": "^8.5.23"
