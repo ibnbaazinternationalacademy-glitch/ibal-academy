@@ -318,7 +318,17 @@ export function ShareDoorChip({ room }: { room: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <button
-      onClick={() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }}
+      onClick={() => {
+        /* the door link is the room's own address — the one this very
+           screen stands on. It truly lands in the clipboard, or the
+           chip says so honestly. */
+        const link = typeof window !== "undefined" ? window.location.href : "";
+        if (!link) return;
+        void navigator.clipboard.writeText(link).then(
+          () => { setCopied(true); setTimeout(() => setCopied(false), 2000); },
+          () => { setCopied(false); },
+        );
+      }}
       className="mono flex min-h-[36px] items-center gap-2 rounded-full px-3.5 text-[0.54rem] tracking-[0.14em] text-[var(--l-40)] transition-colors hover:text-[var(--l-100)]"
       style={{ boxShadow: "inset 0 0 0 1px var(--l-10)" }}
       aria-label={`Copy the door link to ${room}`}

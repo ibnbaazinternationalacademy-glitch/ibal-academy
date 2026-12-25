@@ -40,6 +40,10 @@ export type RoomState = {
      opens, riding the state to every viewer, the share link and
      the replay that is kept after. Two evenings never share one. */
   streamId?: string;
+  /* the platform's own row for this evening (live_sessions.id) — the
+     host patches it in once the ledger opens it, so every viewer's
+     attendance and the shelved replay point at the same truth */
+  liveSessionId?: string;
   slowMode: boolean;
   streaming: boolean;   // the host is publishing camera/mic — a real stream exists
   pinned: { who: string; text: string } | null;

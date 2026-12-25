@@ -1854,3 +1854,13 @@ export async function addLiveNote(sessionId: string, atS: number, body: string):
   const { error } = await db.from("live_notes").insert({ session_id: sessionId, user_id: sess.session.user.id, at_s: Math.max(0, Math.round(atS)), body: body.trim() });
   return error ? { ok: false, error: error.message } : { ok: true };
 }
+
+/* a note may be released — the platform's row goes with it, so a deleted
+   note no longer returns with the next pull (the delete policy is the
+   writer's own hand, 0011) */
+export async function deleteLiveNote(noteId: string): Promise<boolean> {
+  const db = await supabase();
+  if (!db || !isServerId(noteId)) return false;
+  const { error } = await db.from("live_notes").delete().eq("id", noteId);
+  return !error;
+}

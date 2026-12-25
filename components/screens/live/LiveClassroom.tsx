@@ -17,7 +17,7 @@ import type { ReactionKey } from "@/components/lumen/ReactionBar";
 import { chromeMotion, ImmersiveSheet, useImmersiveChrome } from "@/components/lumen/immersive/immersive";
 import { joinLive, startRecording, rememberRecording, makeStreamId, type LiveHandle, type RoomState, type BusChat, type BusQA, type BusHand, type RecSession } from "@/lib/liveBus";
 import { createHostAuthority, openRoomOnLedger } from "@/lib/liveRoom";
-import { openLiveSession } from "@/lib/cloud";
+import { openLiveSession, endLiveSession, markMyAttendance, saveReplayPath } from "@/lib/cloud";
 import {
   rigStart, rigStop, rigSetMic, rigSetVideo, rigShareScreen, stopScreenShare,
   rigStreamRef, rigSnapshot, subscribeRig, startPublisher, attachSubscriber, loadTurnConfig,
@@ -92,6 +92,13 @@ export default function LiveClassroom({ id }: { id?: string }) {
   /* the evening's platform row — opened at GO LIVE, it is the shelf
      the room's kept words are written to */
   const [liveSessionId, setLiveSessionId] = useState<string | null>(null);
+  /* the unmount path needs the id without a re-render — the ref mirrors
+     the state the moment it opens */
+  const liveSessionIdRef = useRef<string | null>(null);
+  const setLiveSession = (id: string | null) => {
+    liveSessionIdRef.current = id;
+    setLiveSessionId(id);
+  };
   /* the poll's tally lives in the rendered poll state; the mirror
      lets the heartbeat's re-announce refresh an OPEN door without
      ever wiping the votes the room has already cast */
@@ -238,8 +245,37 @@ export default function LiveClassroom({ id }: { id?: string }) {
          no orphan cameras; a stream this room did not light survives it.
          A host unmounting mid-evening closes its own room too: the
          platform's row must not wait for the sweep to tell the truth */
-      if (handle && roomStateRef.current?.status === "open" && roomStateRef.current.hostId === handle.id) {
+      const iWasHost = !!(handle && roomStateRef.current?.status === "open" && roomStateRef.current.hostId === handle.id);
+      if (iWasHost) {
         handle.end();
+        /* the platform's row closes with the room; the minutes are counted
+           from the room's own clock, and a recorder still running is kept
+           locally — the page is going away, the shelf may not hear it in
+           time, so the honest toast is not even attempted here */
+        const sid = liveSessionIdRef.current;
+        if (sid) {
+          const started = roomStateRef.current?.startedAt ?? Date.now();
+          const minutes = Math.max(1, Math.round((Date.now() - started) / 60000));
+          const spoke = chatCountRef.current > 0;
+          void markMyAttendance(sid, minutes, spoke);
+          void endLiveSession(sid);
+        }
+        const rec = recRef.current;
+        if (rec) {
+          void rec.stop().then((taken) => {
+            if (taken) rememberRecording("main-hall", taken.key, { dur: taken.dur, title: "The open hall", at: Date.now(), streamId: roomStateRef.current?.streamId });
+          });
+          recRef.current = null;
+        }
+      } else {
+        /* a viewer unmounting mid-room still hands its minutes to the
+           platform's own count */
+        const sid = roomStateRef.current?.liveSessionId ?? undefined;
+        if (roomStateRef.current?.status === "open" && sid) {
+          const started = roomStateRef.current?.startedAt ?? Date.now();
+          const minutes = Math.max(1, Math.round((Date.now() - started) / 60000));
+          void markMyAttendance(sid, minutes, chatCountRef.current > 0);
+        }
       }
       subRef.current?.close();
       pubRef.current?.close();
@@ -259,16 +295,10 @@ export default function LiveClassroom({ id }: { id?: string }) {
   const [recPaused, setRecPaused] = useState(false);
   const toggleRecording = async () => {
     if (recording) {
-      const taken = await recRef.current?.stop();
-      recRef.current = null;
-      setRecording(false);
-      setRecPaused(false);
-      if (taken) {
-        rememberRecording("main-hall", taken.key, { dur: taken.dur, title: "The open hall", at: Date.now(), streamId: roomStateRef.current?.streamId });
-        toast(taken.thumbKey ? "Recording kept — its thumbnail and replay are with the cohort" : "Recording kept — the replay will carry it", "noor");
-      } else {
-        toast("The recording came back empty", "ok");
-      }
+      /* stopping is shelving — the bytes climb to the session's own
+         shelf; a recording that stays on one device is a replay this
+         platform cannot honestly promise */
+      await stopRecordingAndShelve(true);
     } else {
       /* the recording rides the rig's stream when the camera is live —
          never a second getUserMedia, which kills the camera the room
@@ -303,7 +333,9 @@ export default function LiveClassroom({ id }: { id?: string }) {
   const [cam, setCam] = useState(false);
   const [share, setShare] = useState(false);
   const [hand, setHand] = useState(false);
-  const [waitCount, setWaitCount] = useState(0);
+  /* (the door-queue banner and its ADMIT ALL are retired — this room
+     has no waiting-room ladder; hands raise, the host answers, and no
+     count is ever invented) */
   /* the clock follows the room's real beginning — a closed room that
      keeps a history shows the history's clock; an empty room has none */
   const [elapsed, setElapsed] = useState(roomState?.startedAt ? Math.round((Date.now() - roomState.startedAt) / 1000) : 0);
@@ -585,7 +617,10 @@ export default function LiveClassroom({ id }: { id?: string }) {
         toast(`The hall is open, but its record could not open — ${sess.error}. The gathering holds on this screen only.`, "ok");
         return;
       }
-      setLiveSessionId(sess.sessionId);
+      setLiveSession(sess.sessionId);
+      /* the platform's row rides the state — every viewer's attendance
+         and the shelved replay point at the same truth */
+      bus.patchState({ liveSessionId: sess.sessionId });
       const auth = await createHostAuthority();
       if (!auth) {
         toast("The hall is open, but this browser cannot mint the room's key — the gathering holds on this screen only.", "ok");
@@ -609,8 +644,77 @@ export default function LiveClassroom({ id }: { id?: string }) {
     if (iAmRoomHost && roomOpen) {
       busRef.current?.end();
       if (rigOwnerRef.current) rigStop();
+      /* the evening's ledger closes with the room: the recording climbs
+         to its shelf, the attendance lands, the platform's row ends —
+         no ghost sessions, no replays stranded on one device */
+      void closeTheEvening(true);
+    } else if (roomOpen && roomState?.liveSessionId) {
+      /* a viewer's attendance is the platform's own count of their minutes */
+      const minutes = Math.max(1, Math.round(elapsed / 60));
+      void markMyAttendance(roomState.liveSessionId, minutes, chatCountRef.current > 0);
     }
     setEnding(true);
+  };
+
+  /* THE EVENING'S LEDGER — stop the recorder (its bytes climb to the
+     session's own shelf), record the host's attendance, and end the
+     platform's row. Best-effort by design: a cloud that will not answer
+     never blocks the room's own closing. */
+  const closeTheEvening = async (shelve: boolean) => {
+    const sid = liveSessionIdRef.current;
+    if (!sid) return;
+    const minutes = Math.max(1, Math.round(elapsed / 60));
+    if (shelve && recRef.current) await stopRecordingAndShelve(false);
+    void markMyAttendance(sid, minutes, chatCountRef.current > 0);
+    void endLiveSession(sid);
+  };
+
+  /* stop the recorder and send its bytes to the replays shelf — the
+     session's own row points at them; a recording that stays on one
+     device is a replay the platform cannot honestly promise */
+  const stopRecordingAndShelve = async (announce = true): Promise<boolean> => {
+    const taken = await recRef.current?.stop();
+    recRef.current = null;
+    setRecording(false);
+    setRecPaused(false);
+    if (!taken) {
+      if (announce) toast("The recording came back empty", "ok");
+      return false;
+    }
+    rememberRecording("main-hall", taken.key, { dur: taken.dur, title: "The open hall", at: Date.now(), streamId: roomStateRef.current?.streamId });
+    const sid = liveSessionIdRef.current;
+    if (!sid || !user || user.guest) {
+      if (announce) toast("Recording kept on this device — the platform's shelf needs a signed-in host", "ok");
+      return true;
+    }
+    if (announce) toast("The replay is climbing to its shelf…", "noor");
+    const fname = `${Date.now()}-the-open-hall.webm`;
+    const { vaultGet } = await import("@/lib/vault");
+    const { uploadFile } = await import("@/lib/storage");
+    const stored = await vaultGet(taken.key);
+    if (!stored) {
+      if (announce) toast("The replay stayed local — its bytes could not be read", "live");
+      return false;
+    }
+    const up = await uploadFile("replays", `${sid}/${fname}`, new File([stored.blob], fname, { type: stored.mime || "video/webm" }), undefined, { asGiven: true });
+    if (!up.ok) {
+      if (announce) toast(`The replay stayed local — ${up.error}`, "live");
+      return false;
+    }
+    const saved = await saveReplayPath(sid, up.path);
+    if (announce) toast(saved ? "The replay reached its shelf — it outlives tonight" : "The replay reached the vault, but its shelf could not be written", saved ? "noor" : "live");
+    return saved;
+  };
+
+  /* the host's shelve action — from the drawer or the desk: stop the
+     recorder mid-evening and shelf what was kept so far; with no
+     recorder running the answer is honest, never a promise made of glass */
+  const shelveReplay = () => {
+    if (!recRef.current) {
+      toast("No recording is being kept — record the session and its bytes shelf themselves at the end", "ok");
+      return;
+    }
+    void stopRecordingAndShelve(true);
   };
 
   const totalVotes = poll ? poll.votes.reduce((a, b) => a + b, 0) : 0;
@@ -741,19 +845,23 @@ export default function LiveClassroom({ id }: { id?: string }) {
     </div>
   );
 
+  /* the room's own kept words — Noor's panel quotes them, never invents */
+  const [notesLines, setNotesLines] = useState<{ id: string; t: number; text: string }[]>([]);
+  const onNotesLines = useCallback((lines: { id: string; t: number; text: string }[]) => setNotesLines(lines), []);
+
   const notesBody = (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* the room's own notes — nothing is seeded; every line is written
           by a real hand while the room meets */}
-      <LiveNotes notes={[]} elapsed={elapsed} height="flex-1" sessionId={liveSessionId} onToast={(t, tone) => toast(t, tone)} onCount={onNotesCount} />
+      <LiveNotes notes={[]} elapsed={elapsed} height="flex-1" sessionId={liveSessionId} onToast={(t, tone) => toast(t, tone)} onCount={onNotesCount} onLines={onNotesLines} />
     </div>
   );
 
   const noorBody = (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* Noor's keypoints are emitted by the live room itself — none
-          are imagined on its behalf */}
-      <LiveNoor points={[]} elapsed={elapsed} height="flex-1" onAsk={askNoor} />
+      {/* Noor's keypoints are the room's own kept words — the notes the
+          hands actually wrote; none are imagined on the room's behalf */}
+      <LiveNoor points={notesLines.slice(-4)} elapsed={elapsed} height="flex-1" onAsk={askNoor} />
     </div>
   );
 
@@ -1133,18 +1241,6 @@ export default function LiveClassroom({ id }: { id?: string }) {
       </motion.div>
       )}
 
-      {/* ============ the host admits — floating, chrome-bound ===== */}
-      {isHost && waitCount > 0 && (
-        <motion.div {...chromeMotion(chrome, -8)} className="absolute inset-x-4 bottom-[186px] z-10 lg:inset-x-auto lg:bottom-[168px] lg:left-1/2 lg:w-[min(560px,80%)] lg:-translate-x-1/2">
-          <div className="glass glass--prism flex flex-wrap items-center justify-between gap-3 rounded-[var(--r-md)] px-4 py-3">
-            <span className="mono text-[0.58rem] tracking-[0.16em] text-[var(--l-60)]">{waitCount} WAITING AT THE DOOR</span>
-            <button onClick={() => { setWaitCount(0); toast("All waiting students admitted", "noor"); }} className="mono rounded-full px-4 py-2 text-[0.58rem] tracking-[0.14em] text-[var(--noor)] transition-colors hover:bg-[rgba(239,230,209,0.08)]" style={{ boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.3)" }}>
-              ADMIT ALL
-            </button>
-          </div>
-        </motion.div>
-      )}
-
       {/* ============ pinned — floats above the controls ========== */}
       <motion.div {...chromeMotion(chrome && !presenting, -8)} className="absolute inset-x-4 bottom-[126px] z-10 lg:inset-x-auto lg:bottom-[92px] lg:left-1/2 lg:-translate-x-1/2">
         {stage.pinned && <PinnedMessage by={stage.pinned.who} text={stage.pinned.text} />}
@@ -1448,7 +1544,8 @@ export default function LiveClassroom({ id }: { id?: string }) {
           open={hostOpen}
           onClose={() => setHostOpen(false)}
           audience={audience}
-          waiting={waitCount}
+          recording={recording}
+          onShelveReplay={shelveReplay}
           hands={[...hands, ...busHands.filter((h) => h.state === "raised").map((h) => ({ id: h.id, n: h.name, note: h.note, min: Math.round(elapsed / 60) }))]}
           stage={seats}
           chat={allChat.map((c) => ({ id: c.id, who: c.who, text: c.text }))}

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Copy, NotebookPen, Send, X } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
-import { pullLiveNotes, addLiveNote } from "@/lib/cloud";
+import { deleteLiveNote, isServerId, pullLiveNotes, addLiveNote } from "@/lib/cloud";
 
 /* ============================================================
    LIVE NOTES — thoughts, kept at their moment.
@@ -37,6 +37,7 @@ export default function LiveNotes({
   height,
   onToast,
   onCount,
+  onLines,
   sessionId,
 }: {
   notes?: LiveNote[];
@@ -45,6 +46,7 @@ export default function LiveNotes({
   height?: string;
   onToast?: (text: string, tone?: "ok" | "noor" | "live") => void;
   onCount?: (n: number) => void; // the room's ending tells the truth about how many notes were kept
+  onLines?: (lines: { id: string; t: number; text: string }[]) => void; // the room's own kept words — Noor's panel may quote them, never invent
   sessionId?: string | null;     // the evening's platform row — notes written to it survive
 }) {
   const say = (t: string, tone: "ok" | "noor" | "live" = "ok") => onToast?.(t, tone);
@@ -72,6 +74,12 @@ export default function LiveNotes({
 
   /* the count walks home to the parent — the ending never invents it */
   useEffect(() => { onCount?.(items.length); }, [items, onCount]);
+
+  /* the kept words themselves walk home too — Noor's panel quotes the
+     room's real lines and never invents a point of its own */
+  useEffect(() => {
+    onLines?.(items.slice().sort((a, b) => a.t - b.t).map((n) => ({ id: n.id, t: n.t, text: n.text })));
+  }, [items, onLines]);
 
   const submit = () => {
     const t = draft.trim();
@@ -173,7 +181,16 @@ export default function LiveNotes({
               </div>
               {n.mine && (
                 <button
-                  onClick={() => setItems((ns) => ns.filter((x) => x.id !== n.id))}
+                  onClick={() => {
+                    /* a kept note is released from the platform's shelf too —
+                       a deleted note must not return with the next pull */
+                    if ((sessionId ?? null) && isServerId(n.id)) {
+                      void deleteLiveNote(n.id).then((ok) => {
+                        if (ok) setItems((ns) => ns.filter((x) => x.id !== n.id));
+                        else say("The note could not be released — it stays", "live");
+                      });
+                    } else setItems((ns) => ns.filter((x) => x.id !== n.id));
+                  }}
                   aria-label="Remove note"
                   className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--l-20)] opacity-0 transition-all hover:bg-[rgba(255,255,255,0.05)] hover:text-[var(--l-60)] group-hover:opacity-100! max-lg:opacity-100!"
                 >

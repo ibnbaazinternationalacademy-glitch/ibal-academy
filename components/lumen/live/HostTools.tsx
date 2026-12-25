@@ -4,7 +4,7 @@ import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   BarChart3, Crown, Eye, Hand, MessageSquareX, Mic, MicOff,
-  Radio, Shield, Sparkles, Star, Users, X,
+  Radio, Shield, Star, Users, X,
 } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { Sheet, Toggle } from "@/components/app/kit";
@@ -31,12 +31,15 @@ export type HostToolsProps = {
   open: boolean;
   onClose: () => void;
   audience: number;
-  waiting: number;
+  /* a door queue is optional — a room without one (the Live desk)
+     passes nothing and the house tab stays honest */
+  waiting?: number;
   hands: HostHand[];
   stage: StageSeat[];
   chat: { id: string; who: string | null; text: string }[];
   slowMode: boolean;
   poll: HostPoll;
+  recording?: boolean;
   onToast: (t: string, tone?: "ok" | "noor" | "live") => void;
   onAdmitHand: (id: string) => void;
   onLowerHand: (id: string) => void;
@@ -49,6 +52,10 @@ export type HostToolsProps = {
   onSlowMode: (v: boolean) => void;
   onLaunchPoll: (p: { q: string; options: string[] }) => void;
   onClosePoll: () => void;
+  /* SHELVE THE REPLAY — the real act: stop the recorder and send its
+     bytes to the session's own shelf. The parent answers honestly
+     when no recording is being kept. */
+  onShelveReplay?: () => void;
 };
 
 const TABS: { k: Tab; label: string; icon: typeof Users }[] = [
@@ -110,26 +117,30 @@ export default function HostTools(p: HostToolsProps) {
                 <span className="h-2 w-2 rounded-full anim-glow-pulse" style={{ background: "var(--ok)" }} aria-hidden />
               </div>
 
-              <div className="flex items-center justify-between rounded-[var(--r-md)] px-5 py-4.5" style={{ boxShadow: "inset 0 0 0 1px var(--l-10)" }}>
-                <span>
-                  <span className="block text-[0.95rem] text-[var(--l-100)]">Waiting at the door</span>
-                  <span className="mono mt-0.5 block text-[0.52rem] tracking-[0.14em] text-[var(--l-20)]">SEATED QUIETLY, ONE TAP FROM IN</span>
-                </span>
-                <span className="mono text-[1.05rem] text-[var(--noor-deep)]">{p.waiting}</span>
-              </div>
+              {(p.waiting ?? 0) > 0 && (
+                <div className="flex items-center justify-between rounded-[var(--r-md)] px-5 py-4.5" style={{ boxShadow: "inset 0 0 0 1px var(--l-10)" }}>
+                  <span>
+                    <span className="block text-[0.95rem] text-[var(--l-100)]">Waiting at the door</span>
+                    <span className="mono mt-0.5 block text-[0.52rem] tracking-[0.14em] text-[var(--l-20)]">SEATED QUIETLY, ONE TAP FROM IN</span>
+                  </span>
+                  <span className="mono text-[1.05rem] text-[var(--noor-deep)]">{p.waiting}</span>
+                </div>
+              )}
 
               <div className="flex items-center justify-between rounded-[var(--r-md)] px-5 py-3.5" style={{ boxShadow: "inset 0 0 0 1px var(--l-10)" }}>
                 <span className="mono text-[0.56rem] tracking-[0.14em] text-[var(--l-60)]">THE ROOM&apos;S DOOR</span>
-                <ShareDoorChip room="Hall of Letters" />
+                <ShareDoorChip room="This room" />
               </div>
 
-              <button
-                onClick={() => { p.onClose(); say("Recording marked — the replay will keep its chapters", "noor"); }}
-                className="flex min-h-[48px] items-center justify-center gap-2.5 rounded-full text-[0.84rem] text-[var(--noor)] transition-all hover:bg-[rgba(239,230,209,0.07)]"
-                style={{ boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.25)" }}
-              >
-                <Sparkles size={13} /> GENERATE THE REPLAY NOW
-              </button>
+              {p.onShelveReplay && (
+                <button
+                  onClick={() => p.onShelveReplay?.()}
+                  className="flex min-h-[48px] items-center justify-center gap-2.5 rounded-full text-[0.84rem] text-[var(--noor)] transition-all hover:bg-[rgba(239,230,209,0.07)]"
+                  style={{ boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.25)" }}
+                >
+                  <Radio size={13} /> {p.recording ? "SHELVE THE REPLAY NOW" : "SHELVE THE REPLAY"}
+                </button>
+              )}
             </motion.div>
           )}
 
