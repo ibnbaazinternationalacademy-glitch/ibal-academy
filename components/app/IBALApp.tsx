@@ -103,6 +103,7 @@ const ReelsScreen = Lazy(() => import("@/components/screens/social/ReelsScreen")
 const CourseDetail = Lazy(() => import("@/components/screens/learn/CourseDetail"));
 const LessonScreen = Lazy(() => import("@/components/screens/learn/LessonScreen"));
 const QuizScreen = Lazy(() => import("@/components/screens/learn/QuizScreen"));
+const VerifyScreen = Lazy(() => import("@/components/screens/learn/VerifyScreen"));
 const WaitingRoom = Lazy(() => import("@/components/screens/live/WaitingRoom"));
 const LiveClassroom = Lazy(() => import("@/components/screens/live/LiveClassroom"));
 const ReplayScreen = Lazy(() => import("@/components/screens/live/ReplayScreen"));
@@ -142,7 +143,8 @@ function renderScreen(route: string, param: string | undefined) {
   if (route.startsWith("social/reels")) return <ReelsScreen />;
   if (route.startsWith("learn/course")) return <CourseDetail id={param ?? "mulk"} />;
   if (route.startsWith("learn/lesson")) return <LessonScreen id={param ?? "mulk"} />;
-  if (route.startsWith("learn/quiz")) return <QuizScreen />;
+  if (route.startsWith("learn/quiz")) return <QuizScreen lessonId={param} />;
+  if (route.startsWith("verify")) return <VerifyScreen serial={param} />;
   if (route.startsWith("live/waiting")) return <WaitingRoom id={param} />;
   if (route.startsWith("live/room")) return <LiveClassroom id={param} />;
   if (route.startsWith("live/replay")) return <ReplayScreen />;

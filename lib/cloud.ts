@@ -807,32 +807,20 @@ export async function pullMyStudies(): Promise<StudyState> {
   }
 }
 
-/* the honest ledger — one completion row, then the enrollment's own
-   progress recomputed from the course's real lesson count */
+/* the honest ledger — the server attests the completion itself: it checks
+   the seat, clamps the seconds to the lesson's own length, and recomputes
+   the enrollment's progress from the course's real lesson count. The old
+   direct upsert is closed by migration 0011. */
 export async function markCloudLessonComplete(
   courseId: string, lessonId: string, secondsWatched: number,
 ): Promise<{ ok: boolean; pct: number; error?: string }> {
   const db = await supabase();
   if (!db || !isServerId(lessonId) || !isServerId(courseId)) return { ok: false, pct: 0, error: "not-a-server-lesson" };
   const { data: sess } = await db.auth.getSession();
-  const myId = sess.session?.user?.id;
-  if (!myId) return { ok: false, pct: 0, error: "not-signed-in" };
-  const { error } = await db.from("lesson_completions").upsert(
-    { lesson_id: lessonId, user_id: myId, seconds_watched: Math.max(0, Math.floor(secondsWatched)) },
-    { onConflict: "user_id,lesson_id" },
-  );
+  if (!sess.session?.user?.id) return { ok: false, pct: 0, error: "not-signed-in" };
+  const { data, error } = await db.rpc("complete_lesson", { p_lesson: lessonId, p_seconds: Math.max(0, Math.floor(secondsWatched)) });
   if (error) return { ok: false, pct: 0, error: error.message };
-  const [{ count: total }, { data: done }, { data: rows }] = await Promise.all([
-    db.from("lessons").select("id", { count: "exact", head: true }).eq("course_id", courseId),
-    db.from("lesson_completions").select("lesson_id, lessons!inner(course_id)").eq("lessons.course_id", courseId),
-    db.from("enrollments").select("id").eq("course_id", courseId),
-  ]);
-  const doneCount = done?.length ?? 0;
-  const pct = total && total > 0 ? Math.round((doneCount / total) * 100) : 0;
-  if (rows?.length) {
-    await db.from("enrollments").update({ progress_pct: pct }).eq("course_id", courseId);
-  }
-  return { ok: true, pct };
+  return { ok: true, pct: Math.round(Number(data ?? 0)) };
 }
 
 export type CertificateRow = { id: string; title: string; grade: string | null; serial: string; issuedAt: string };
@@ -849,17 +837,97 @@ export async function pullMyCertificates(): Promise<{ certs: CertificateRow[]; o
   };
 }
 
-/* the certificate is issued by a real teacher's hand — the database
-   checks the teach capability itself; the serial is minted once */
-export async function issueCertificate(userId: string, title: string, grade?: string): Promise<{ ok: true; serial: string } | { ok: false; error: string }> {
+/* THE TEACHER'S HAND — issuance is bound to a real roster seat on the
+   teacher's own course with every lesson really complete; the database
+   checks all of it itself and mints the serial (0011). The old free-form
+   insert is closed. */
+export async function teacherIssueCertificate(userId: string, courseId: string, grade?: string): Promise<{ ok: true; serial: string } | { ok: false; error: string }> {
   const db = await supabase();
-  if (!db || !isServerId(userId)) return { ok: false, error: "not-a-server-student" };
-  const serial = `IBAL-${new Date().getFullYear()}-${Math.random().toString(36).slice(2, 10).toUpperCase()}`;
-  const { data: sess } = await db.auth.getSession();
-  const myId = sess.session?.user?.id ?? null;
-  const { error } = await db.from("certificates").insert({ user_id: userId, title, grade: grade ?? null, serial, issuer_id: myId });
+  if (!db || !isServerId(userId) || !isServerId(courseId)) return { ok: false, error: "not-a-server-record" };
+  const { data, error } = await db.rpc("teacher_issue_certificate", {
+    p_user: userId, p_course: courseId, p_grade: grade ?? null,
+  });
+  if (error) {
+    const msg = /not-your-course/.test(error.message) ? "Only this course's own teacher may issue it"
+      : /student-not-on-roster/.test(error.message) ? "The student holds no seat in this course"
+      : /course-not-complete/.test(error.message) ? "The course is not finished yet"
+      : /already-issued/.test(error.message) ? "already-issued"
+      : error.message;
+    return { ok: false, error: msg };
+  }
+  return { ok: true, serial: String(data ?? "") };
+}
+
+/* THE PUBLIC VERIFY DESK — anyone (even a guest) may ask whether a serial
+   is real; the database answers with the record it holds or nothing. */
+export type VerifiedCert = { valid: boolean; serial?: string; title?: string; student?: string; teacher?: string; grade?: string | null; issuedAt?: string };
+
+export async function verifyCertificateSerial(serial: string): Promise<VerifiedCert> {
+  if (!isCloudConfigured() || !serial.trim()) return { valid: false };
+  const db = await supabase();
+  if (!db) return { valid: false };
+  const { data, error } = await db.rpc("verify_certificate", { p_serial: serial.trim() });
+  if (error || !data || (data as { valid?: boolean }).valid !== true) return { valid: false };
+  const d = data as NonNullable<VerifiedCert> & { valid: true; issuedAt?: string };
+  return { valid: true, serial: d.serial, title: d.title, student: d.student, teacher: d.teacher, grade: d.grade ?? null, issuedAt: d.issuedAt };
+}
+
+/* THE QUIZ PUMP — the server pours the bank without the answer key and
+   grades the attempt itself; the key never crosses the wire (0011). */
+export type QuizQuestionPublic = { id: string; q: string; options: string[] };
+
+export async function fetchLessonQuiz(lessonId: string): Promise<{ questions: QuizQuestionPublic[]; ok: boolean; error?: string }> {
+  if (!isCloudConfigured()) return { questions: [], ok: false, error: "cloud-offline" };
+  const db = await supabase();
+  if (!db || !isServerId(lessonId)) return { questions: [], ok: false, error: "not-a-server-lesson" };
+  const { data, error } = await db.rpc("fetch_quiz", { p_lesson: lessonId });
+  if (error) return { questions: [], ok: false, error: error.message };
+  const rows = (data ?? []) as { id: string; q: string; options: string[] }[];
+  return { questions: rows, ok: true };
+}
+
+export async function submitLessonQuiz(lessonId: string, answers: Record<string, number>): Promise<{ ok: boolean; correct?: number; total?: number; error?: string }> {
+  const db = await supabase();
+  if (!db || !isServerId(lessonId)) return { ok: false, error: "not-a-server-lesson" };
+  const { data, error } = await db.rpc("submit_quiz", { p_lesson: lessonId, p_answers: answers });
   if (error) return { ok: false, error: error.message };
-  return { ok: true, serial };
+  const d = (data ?? {}) as { correct?: number; total?: number };
+  return { ok: true, correct: d.correct ?? 0, total: d.total ?? 0 };
+}
+
+/* the teacher pours the bank — one question at a time, on their own
+   course's lesson (RLS checks the teach hand) */
+export async function pushQuizQuestion(lessonId: string, q: { q: string; options: string[]; correctIdx: number; why?: string }): Promise<{ ok: boolean; id?: string; error?: string }> {
+  const db = await supabase();
+  if (!db || !isServerId(lessonId)) return { ok: false, error: "not-a-server-lesson" };
+  const { data, error } = await db.from("quiz_questions").insert({
+    lesson_id: lessonId, q: q.q, options: q.options, correct_idx: q.correctIdx, why: q.why ?? null,
+  }).select("id").single();
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, id: data?.id };
+}
+
+export async function deleteQuizQuestion(questionId: string): Promise<boolean> {
+  const db = await supabase();
+  if (!db || !isServerId(questionId)) return false;
+  const { error } = await db.from("quiz_questions").delete().eq("id", questionId);
+  return !error;
+}
+
+/* the teacher's own bank, key included — RLS shows the key only to the
+   course's own teacher (0011 replaced the select policy) */
+export type QuizQuestionFull = { id: string; q: string; options: string[]; correctIdx: number; why: string | null };
+
+export async function pullLessonBank(lessonId: string): Promise<{ questions: QuizQuestionFull[]; ok: boolean; error?: string }> {
+  const db = await supabase();
+  if (!db || !isServerId(lessonId)) return { questions: [], ok: false, error: "not-a-server-lesson" };
+  const { data, error } = await db.from("quiz_questions")
+    .select("id, q, options, correct_idx, why").eq("lesson_id", lessonId).order("created_at");
+  if (error) return { questions: [], ok: false, error: error.message };
+  return {
+    questions: (data ?? []).map((r: { id: string; q: string; options: string[]; correct_idx: number; why: string | null }) => ({ id: r.id, q: r.q, options: r.options, correctIdx: r.correct_idx, why: r.why })),
+    ok: true,
+  };
 }
 
 /* THE COMPLETION CEREMONY — the student claims the certificate; the
@@ -1351,21 +1419,85 @@ export type CloudNotif = {
   read: boolean; ts: number;
 };
 
+/* a peer's bell is written by the platform itself — notify_peer derives
+   the title, body and link from the event kind; a hand's arbitrary text
+   can never ride another hand's bell (migration 0011 closed the direct
+   insert). The caller supplies only WHO and WHY, never WHAT it says. */
 export async function pushPeerNotification(n: {
-  userId: string; category: "social" | "learning" | "live";
-  kind: "comment" | "like" | "reaction" | "follow" | "enroll" | "live-open";
-  title: string; body?: string; link?: string;
+  userId: string;
+  kind: "follow" | "like" | "comment" | "enroll" | "live-open" | "reel-like" | "reel-comment";
+  actorName: string;
+  ref?: string;
 }): Promise<boolean> {
   const db = await supabase();
   if (!db || !isServerId(n.userId)) return false;
   const { data: sess } = await db.auth.getSession();
   const myId = sess.session?.user?.id;
   if (!myId || myId === n.userId) return false; /* no hand bells itself */
-  const { error } = await db.from("notifications").insert({
-    user_id: n.userId, category: n.category, kind: n.kind,
-    priority: "normal", title: n.title, body: n.body ?? null, link: n.link ?? null,
+  const { error } = await db.rpc("notify_peer", {
+    p_user: n.userId, p_kind: n.kind, p_actor_name: n.actorName, p_ref: n.ref ?? null,
   });
   return !error;
+}
+
+/* the platform's own count of a hand's days — the server keeps the streak,
+   the client only echoes what it earned (0011) */
+export type ServerStreak = { current: number; longest: number; lastActive: string | null };
+
+export async function pullMyStreak(): Promise<{ streak: ServerStreak | null; ok: boolean }> {
+  const db = await supabase();
+  if (!db) return { streak: null, ok: false };
+  const { data, error } = await db.from("streaks").select("current_days, longest_days, last_active_on").maybeSingle();
+  if (error || !data) return { streak: null, ok: false };
+  const r = data as { current_days: number; longest_days: number; last_active_on: string | null };
+  return { streak: { current: r.current_days ?? 0, longest: r.longest_days ?? 0, lastActive: r.last_active_on }, ok: true };
+}
+
+export async function touchActivityCloud(minutes = 1, kind = "study"): Promise<boolean> {
+  const db = await supabase();
+  if (!db) return false;
+  const { error } = await db.rpc("touch_activity", { p_minutes: minutes, p_kind: kind });
+  return !error;
+}
+
+/* the platform's own count of a hand's own shorts — creator analytics
+   straight from the ledger (0011); nothing is invented here */
+export type ReelStat = { id: string; caption: string; category: string | null; viewCount: number; likeCount: number; commentCount: number; fullViews: number; createdAt: string };
+
+export async function pullMyReelStats(): Promise<{ stats: ReelStat[]; ok: boolean; error?: string }> {
+  const db = await supabase();
+  if (!db) return { stats: [], ok: false };
+  const { data, error } = await db.rpc("my_reel_stats");
+  if (error) return { stats: [], ok: false, error: error.message };
+  const rows = (data ?? []) as Record<string, unknown>[];
+  return {
+    stats: rows.map((r) => ({
+      id: String(r.id ?? ""), caption: String(r.caption ?? ""), category: (r.category as string) ?? null,
+      viewCount: Number(r.view_count ?? 0), likeCount: Number(r.like_count ?? 0), commentCount: Number(r.comment_count ?? 0),
+      fullViews: Number(r.full_views ?? 0), createdAt: String(r.created_at ?? ""),
+    })),
+    ok: true,
+  };
+}
+
+/* the honest numbers the invite screen may quote — the platform counts
+   its own hands; no milestone is ever invented (0011) */
+export type PlatformCounts = { learners: number; teachers: number; hands: number; courses: number; circles: number; shorts: number };
+
+export async function pullPlatformCounts(): Promise<{ counts: PlatformCounts | null; ok: boolean }> {
+  if (!isCloudConfigured()) return { counts: null, ok: false };
+  const db = await supabase();
+  if (!db) return { counts: null, ok: false };
+  const { data, error } = await db.rpc("platform_counts");
+  if (error || !data) return { counts: null, ok: false };
+  const d = data as Record<string, number>;
+  return {
+    counts: {
+      learners: Number(d.learners ?? 0), teachers: Number(d.teachers ?? 0), hands: Number(d.hands ?? 0),
+      courses: Number(d.courses ?? 0), circles: Number(d.circles ?? 0), shorts: Number(d.shorts ?? 0),
+    },
+    ok: true,
+  };
 }
 
 export async function pullNotifications(limit = 40): Promise<{ notifs: CloudNotif[]; ok: boolean }> {

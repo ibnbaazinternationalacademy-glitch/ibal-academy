@@ -45,7 +45,7 @@ const ACH_ICONS: Record<string, React.ComponentType<{ size?: number; color?: str
 
 /* a certificate is not a row in a table — it is earned, and only
    then written here. Shaped for the card and the light-ledger sheet. */
-type EarnedCert = { id: string; title: string; issuer: string; note: string };
+type EarnedCert = { id: string; title: string; issuer: string; note: string; serial?: string };
 
 export default function ProfileScreen() {
   const { user, go, saved, likes, follows, enrolled, myPosts, feedPosts, toast, streak, activityDays, quizBest, lessonDone, updateUser, certificates: cloudCerts } = useIBAL();
@@ -172,7 +172,7 @@ export default function ProfileScreen() {
     ...(mulkPassed && mulkCourse
       ? [{ id: "mulk", title: mulkCourse.title, issuer: "IBAL", note: "every lesson's quiz answered whole" }]
       : []),
-    ...cloudCerts.map((c) => ({ id: c.serial, title: c.title, issuer: "IBAL", note: `serial ${c.serial}` })),
+    ...cloudCerts.map((c) => ({ id: c.serial, title: c.title, issuer: "IBAL", note: `serial ${c.serial}`, serial: c.serial })),
   ];
 
   /* achievements are earned from the record or not yet reached —
@@ -660,28 +660,45 @@ export default function ProfileScreen() {
                 </p>
                 <div className="mono mt-7 flex flex-wrap items-center justify-center gap-x-7 gap-y-2.5 text-[0.54rem] tracking-[0.18em] text-[var(--l-40)]">
                   <span>{certOpen.issuer.toUpperCase()}</span>
-                  <span style={{ color: "var(--noor-deep)" }}>ID · {certId(certOpen.id, user?.name ?? "")}</span>
+                  <span style={{ color: "var(--noor-deep)" }}>SERIAL · {certOpen.serial ?? certId(certOpen.id, user?.name ?? "")}</span>
                 </div>
                 <span className="mx-auto mt-7 flex h-16 w-16 items-center justify-center rounded-full glow-warm" style={{ background: "rgba(239,230,209,0.08)" }} aria-hidden>
                   <Award size={24} color="var(--noor)" />
                 </span>
-                <p className="mono mt-3.5 text-[0.5rem] tracking-[0.2em] text-[var(--l-20)]">VERIFIED ON THE LIGHT LEDGER · NOOR WITNESSED EVERY LESSON</p>
+                <p className="mono mt-3.5 text-[0.5rem] tracking-[0.2em] text-[var(--l-20)]">{certOpen.serial ? "VERIFIED AT THE DESK · /#/VERIFY · THE PLATFORM'S OWN LEDGER" : "KEPT ON THIS DEVICE · A SERIAL IS MINTED WHEN THE COURSE IS THE PLATFORM'S OWN"}</p>
               </div>
             </div>
-            <button
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(`${window.location.origin}/#/profile`);
-                  setCertOpen(null);
-                  toast("Profile link copied — your credentials travel with it", "ok");
-                } catch {
-                  toast("Copying is held back by the browser", "live");
-                }
-              }}
-              className="mono flex min-h-[52px] w-full items-center justify-center gap-3 rounded-full border border-[rgba(239,230,209,0.3)] text-[0.62rem] tracking-[0.16em] text-[var(--noor)] transition-colors hover:bg-[rgba(239,230,209,0.08)]"
-            >
-              <Share2 size={13} /> COPY YOUR PROFILE LINK — CREDENTIALS TRAVEL WITH IT
-            </button>
+            {certOpen.serial ? (
+              <button
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(`${window.location.origin}/#/verify/${certOpen.serial}`);
+                    setCertOpen(null);
+                    toast("Verification link copied — anyone may check the serial at the desk", "ok");
+                  } catch {
+                    toast("Copying is held back by the browser", "live");
+                  }
+                }}
+                className="mono flex min-h-[52px] w-full items-center justify-center gap-3 rounded-full border border-[rgba(239,230,209,0.3)] text-[0.62rem] tracking-[0.16em] text-[var(--noor)] transition-colors hover:bg-[rgba(239,230,209,0.08)]"
+              >
+                <Share2 size={13} /> COPY THE VERIFICATION LINK — ANYONE MAY CHECK
+              </button>
+            ) : (
+              <button
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(`${window.location.origin}/#/profile`);
+                    setCertOpen(null);
+                    toast("Profile link copied — your credentials travel with it", "ok");
+                  } catch {
+                    toast("Copying is held back by the browser", "live");
+                  }
+                }}
+                className="mono flex min-h-[52px] w-full items-center justify-center gap-3 rounded-full border border-[rgba(239,230,209,0.3)] text-[0.62rem] tracking-[0.16em] text-[var(--noor)] transition-colors hover:bg-[rgba(239,230,209,0.08)]"
+              >
+                <Share2 size={13} /> COPY YOUR PROFILE LINK — CREDENTIALS TRAVEL WITH IT
+              </button>
+            )}
           </div>
         )}
       </Sheet>

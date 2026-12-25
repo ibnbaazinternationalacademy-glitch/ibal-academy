@@ -7,6 +7,7 @@ import { DUR, EASE } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { COURSE_COVERS, MULK_LESSONS } from "@/lib/data";
 import type { MappedLesson } from "@/lib/cloud";
+import QuizBank from "@/components/screens/learn/QuizBank";
 import { Avatar, Chip } from "@/components/ui/controls";
 import { BackButton, CoverArt, EmptyState, LightBar, StatNum, Tabs } from "@/components/app/kit";
 
@@ -206,6 +207,16 @@ export default function CourseDetail({ id }: { id: string }) {
               <p className="mono text-[0.54rem] tracking-[0.14em] text-[var(--l-20)]">{lessons.length} LESSONS PUBLISHED — STUDENTS SEE THEM THE MOMENT THEY LAND</p>
             )}
           </div>
+        </div>
+      )}
+
+      {/* the teacher's second desk — the quiz bank. Questions pour onto
+          real lessons; the server grades the students' attempts and never
+          shows the key to a hand that is learning. */}
+      {course.mine && user && !user.guest && (
+        <div className="glass glass--veil rounded-[var(--r-md)] p-5" style={{ boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.14)" }}>
+          <p className="mono mb-3.5 text-[0.6rem] tracking-[0.16em] text-[var(--l-40)]">YOUR DESK — POUR THE QUIZ BANK</p>
+          <QuizBank lessons={lessons.map((l) => ({ id: l.id, n: l.n, title: l.title }))} />
         </div>
       )}
 

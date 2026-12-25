@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { CalendarDays, FileText, Megaphone, Plus } from "lucide-react";
+import { Award, FileText, Megaphone, Plus } from "lucide-react";
 import { DUR, EASE } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { can } from "@/lib/roles";
 import { MULK_LESSONS, STUDENT_TASKS } from "@/lib/data";
+import { pullCourseRoster, teacherIssueCertificate, isServerId, type RosterRow } from "@/lib/cloud";
 import { LightBar, SectionTitle, Sheet, StatNum, Tabs } from "@/components/app/kit";
 
 /* ============================================================
@@ -83,25 +84,12 @@ function TeacherView() {
 
   return (
     <div className="flex flex-col gap-11">
-      {/* today */}
+      {/* the roster — the course's real seats, the platform's own count */}
       <section className="glass glass--prism grain relative overflow-hidden rounded-[var(--r-lg)] p-6.5">
         <div aria-hidden className="absolute inset-x-0 top-0 h-32" style={{ background: "radial-gradient(60% 100% at 50% 0%, rgba(239,230,209,0.08), transparent 75%)" }} />
         <div className="relative">
-          <span className="kicker">{`TODAY · ${new Date().toLocaleDateString("en", { weekday: "long" }).toUpperCase()}`}</span>
-          <div className="mt-4 flex flex-col gap-3">
-            {[
-              { t: "09:00", label: "Arabic Morphology — live halaqah", meta: "HALL OF LETTERS · LIVE HALAQAH" },
-              { t: "14:30", label: "Office hours", meta: "THE FLOOR IS YOURS · BRING YOUR QUESTIONS" },
-            ].map((row) => (
-              <div key={row.t} className="flex items-center gap-4.5 rounded-[var(--r-md)] px-4.5 py-3.5" style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}>
-                <span className="mono w-12 shrink-0 text-[0.66rem] text-[var(--noor-deep)]">{row.t}</span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[0.9rem] leading-[1.45] text-[var(--l-100)]">{row.label}</p>
-                  <p className="mono mt-1 text-[0.56rem] tracking-[0.14em] text-[var(--l-20)]">{row.meta}</p>
-                </div>
-              </div>
-            ))}
-          </div>
+          <span className="kicker">{`THE ROSTER · ${new Date().toLocaleDateString("en", { weekday: "long" }).toUpperCase()}`}</span>
+          <TeacherRoster />
         </div>
       </section>
 
@@ -168,7 +156,7 @@ function TeacherView() {
         <SectionTitle kicker="SPEAK TO EVERY COHORT AT ONCE" title="Announcements" />
         <button onClick={() => setAnnounceOpen(true)} className="glass glass--veil flex min-h-[60px] w-full items-center gap-4 rounded-full px-6 text-left transition-colors hover:bg-[rgba(255,255,255,0.05)]">
           <Megaphone size={15} color="var(--noor)" />
-          <span className="flex-1 text-[0.88rem] text-[var(--l-40)]">Write an announcement — the platform carries it to each class</span>
+          <span className="flex-1 text-[0.88rem] text-[var(--l-40)]">Write an announcement — kept with your classroom on this account</span>
           <span className="mono text-[0.58rem] tracking-[0.16em] text-[var(--noor)]">COMPOSE</span>
         </button>
         {announcements.length > 0 && (
@@ -264,6 +252,99 @@ function TeacherView() {
   );
 }
 
+/* ---- the teacher's roster — the platform's own count ------------- */
+
+function TeacherRoster() {
+  const { toast, courses } = useIBAL();
+  const mine = courses.filter((c) => c.mine && isServerId(c.id));
+  const [courseId, setCourseId] = useState("");
+  const [rows, setRows] = useState<RosterRow[] | null>(null);
+  const [pulling, setPulling] = useState(false);
+  const [issuing, setIssuing] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!courseId && mine.length > 0) setCourseId(mine[0].id);
+  }, [mine, courseId]);
+
+  useEffect(() => {
+    if (!isServerId(courseId)) { setRows(null); return; }
+    let alive = true;
+    setPulling(true);
+    void (async () => {
+      const r = await pullCourseRoster(courseId);
+      if (!alive) return;
+      setRows(r.ok ? r.rows : []);
+      setPulling(false);
+    })();
+    return () => { alive = false; };
+  }, [courseId]);
+
+  if (mine.length === 0) {
+    return (
+      <p className="mt-4 text-[0.88rem] leading-[1.8] text-[var(--l-40)]">
+        The roster opens with your first published course — every seat it lists will be a real hand that truly enrolled.
+      </p>
+    );
+  }
+
+  const issue = async (userId: string) => {
+    if (!isServerId(courseId)) return;
+    setIssuing(userId);
+    const r = await teacherIssueCertificate(userId, courseId);
+    setIssuing(null);
+    if (!r.ok) {
+      toast(r.error === "already-issued" ? "The serial for this seat is already minted" : `The desk refused — ${r.error}`, "live");
+      return;
+    }
+    toast(`Serial minted — ${r.serial}`, "noor");
+  };
+
+  return (
+    <div className="mt-4 flex flex-col gap-3">
+      <div className="flex flex-wrap gap-2">
+        {mine.map((c) => (
+          <button
+            key={c.id}
+            onClick={() => setCourseId(c.id)}
+            className={`mono max-w-[240px] truncate rounded-full px-4 py-2 text-[0.56rem] tracking-[0.12em] transition-all duration-300 ${courseId === c.id ? "text-[var(--s-2)]" : "text-[var(--l-40)] hover:text-[var(--l-80)]"}`}
+            style={courseId === c.id ? { background: "var(--l-100)" } : { boxShadow: "inset 0 0 0 1px var(--l-10)" }}
+          >
+            {c.title.toUpperCase()}
+          </button>
+        ))}
+      </div>
+      {pulling && <p className="mono text-[0.58rem] tracking-[0.16em] text-[var(--l-20)]">COUNTING THE SEATS…</p>}
+      {rows !== null && rows.length === 0 && !pulling && (
+        <p className="text-[0.88rem] leading-[1.8] text-[var(--l-40)]">
+          No hand has taken a seat in this course yet — the roster holds its silence until one truly does.
+        </p>
+      )}
+      {rows?.map((r) => (
+        <div key={r.userId} className="flex items-center gap-4.5 rounded-[var(--r-md)] px-4.5 py-3.5" style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[0.9rem] text-[var(--l-100)]">{r.name}</p>
+            <p className="mono mt-1 text-[0.56rem] tracking-[0.14em] text-[var(--l-20)]">
+              {r.pct}% OF THE COURSE · ON LESSON {r.currentN}
+            </p>
+          </div>
+          {r.pct >= 100 ? (
+            <button
+              onClick={() => void issue(r.userId)}
+              disabled={issuing === r.userId}
+              className="mono flex min-h-[38px] shrink-0 items-center gap-2 rounded-full px-4 text-[0.56rem] tracking-[0.14em] text-[var(--noor)] transition-colors hover:bg-[rgba(239,230,209,0.08)] disabled:opacity-60"
+              style={{ boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.3)" }}
+            >
+              <Award size={12} /> {issuing === r.userId ? "MINTING…" : "ISSUE SERIAL"}
+            </button>
+          ) : (
+            <span className="mono shrink-0 text-[0.54rem] tracking-[0.14em] text-[var(--l-20)]">IN PROGRESS</span>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /* ---- student ---------------------------------------------------- */
 
 function StudentView() {
@@ -286,23 +367,13 @@ function StudentView() {
 
   return (
     <div className="flex flex-col gap-11">
-      {/* classes today */}
+      {/* classes — the seats this hand really holds; no invented timetable */}
       <section>
-        <SectionTitle kicker="WHERE YOU SIT TODAY" title="Classes" />
+        <SectionTitle kicker="WHERE YOU SIT" title="Classes" />
         <div className="flex flex-col gap-3">
-          {[
-            { t: "09:00", label: "Arabic Morphology — live halaqah", meta: "MARYAM KHALIL · ROOM OPEN" },
-            { t: "19:00", label: "Tafsīr of al-Mulk — lesson 13 releases", meta: "SELF-PACED · 44 MIN" },
-          ].map((row) => (
-            <div key={row.t} className="glass glass--veil flex items-center gap-4.5 rounded-[var(--r-md)] px-5 py-4">
-              <CalendarDays size={15} color="var(--noor)" />
-              <span className="mono w-12 shrink-0 text-[0.66rem] text-[var(--noor-deep)]">{row.t}</span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[0.9rem] text-[var(--l-100)]">{row.label}</p>
-                <p className="mono mt-1 text-[0.56rem] tracking-[0.14em] text-[var(--l-20)]">{row.meta}</p>
-              </div>
-            </div>
-          ))}
+          <p className="glass glass--veil rounded-[var(--r-md)] px-5 py-6 text-[0.88rem] leading-[1.8] text-[var(--l-40)]">
+            No timetable is invented here. A class appears the moment you take a real seat in a course — and a live halaqah appears the moment its host opens the door.
+          </p>
         </div>
       </section>
 

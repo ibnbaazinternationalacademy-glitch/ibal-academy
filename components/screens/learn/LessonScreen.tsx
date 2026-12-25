@@ -640,7 +640,8 @@ function CloudLessonRoom({ courseId }: { courseId: string }) {
             : `Lesson ${lesson.n} stands in your record — ${newPct}% of the course now holds.`,
         ],
         actions: [
-          ...(idx < lessons.length - 1 ? [{ label: "Next lesson", onClick: () => setIdx(idx + 1), primary: true }] : []),
+          { label: "Take the quiz", onClick: () => lesson && go(`learn/quiz/${lesson.id}`), primary: true },
+          ...(idx < lessons.length - 1 ? [{ label: "Next lesson", onClick: () => setIdx(idx + 1) }] : []),
           { label: "Back to course", onClick: () => go(`learn/course/${courseId}`) },
         ],
         share: {
@@ -660,7 +661,17 @@ function CloudLessonRoom({ courseId }: { courseId: string }) {
       <div className="flex items-center justify-between">
         <BackButton to={`learn/course/${courseId}`} />
         {isEnrolled && lessons.length > 0 && (
-          <span className="mono text-[0.6rem] tracking-[0.16em] text-[var(--l-40)]">{doneCount} / {lessons.length} · {pct}%</span>
+          <div className="flex items-center gap-3">
+            {lesson && (
+              <button
+                onClick={() => go(`learn/quiz/${lesson.id}`)}
+                className="glass glass--veil rounded-full px-4 py-2 text-[0.68rem] tracking-[0.08em] text-[var(--noor)] transition-all duration-300 hover:text-[var(--l-100)]"
+              >
+                TAKE THE QUIZ
+              </button>
+            )}
+            <span className="mono text-[0.6rem] tracking-[0.16em] text-[var(--l-40)]">{doneCount} / {lessons.length} · {pct}%</span>
+          </div>
         )}
       </div>
 

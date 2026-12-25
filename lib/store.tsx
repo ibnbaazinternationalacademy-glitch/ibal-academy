@@ -25,6 +25,8 @@ import {
   pullGroups, pushGroup, joinGroup, pullGroupThreads, pushGroupThread,
   pullThreadReplies, pushGroupThreadReply,
   pushPeerNotification, pullNotifications, markNotificationsRead, pullLiveSessions,
+  fetchLessonQuiz, submitLessonQuiz, pushQuizQuestion, deleteQuizQuestion, pullLessonBank,
+  touchActivityCloud,
   type MappedCourse, type MappedLesson, type MappedLibItem, type MappedReel,
   type MappedGroup, type MappedThread, type MappedReply, type MappedLiveSession,
   type CertificateRow, type StudyState, type SavedKind,
@@ -163,6 +165,7 @@ export type NowPlaying = {
 const LINEAGE: Record<string, string | null> = {
   home: null, social: null, learn: null, quran: null,
   "social/profile": "social", "social/reels": "social",
+  "verify": null,
   "learn/course": "learn", "learn/lesson": "learn/course", "learn/quiz": "learn/lesson",
   live: "home", "live/waiting": "live", "live/room": "live/waiting", "live/replay": "live",
   groups: "home", "groups/detail": "groups",
@@ -269,7 +272,7 @@ type Ctx = {
   announce: (text: string, to: string[]) => void;
   /* comments — real speech on real posts, kept with the account */
   comments: PostComment[];
-  addComment: (postId: string, body: string) => void;
+  addComment: (postId: string, body: string, postAuthorId?: string) => void;
   /* the voice that is yours */
   myPosts: Post[];
   addPost: (p: Post) => void;
@@ -349,6 +352,13 @@ type Ctx = {
      toast says it is kept ("quiz — lesson 12 · best 3 of 4") */
   quizBest: Record<string, number>;
   recordQuizScore: (id: string, score: number, of: number) => void;
+  /* the server pours the bank and grades the attempt itself — the key
+     never crosses the wire, the record is the platform's own (0011) */
+  fetchServerQuiz: (lessonId: string) => Promise<{ questions: { id: string; q: string; options: string[] }[]; ok: boolean; error?: string }>;
+  submitServerQuiz: (lessonId: string, answers: Record<string, number>) => Promise<{ ok: boolean; correct?: number; total?: number; error?: string }>;
+  pourQuizQuestion: (lessonId: string, q: { q: string; options: string[]; correctIdx: number; why?: string }) => Promise<{ ok: boolean; id?: string; error?: string }>;
+  pullQuizBank: (lessonId: string) => Promise<{ questions: { id: string; q: string; options: string[]; correctIdx: number; why: string | null }[]; ok: boolean; error?: string }>;
+  removeQuizQuestion: (questionId: string) => Promise<boolean>;
   /* chat that survives the reload — your words stay where you left them */
   chatDrafts: Record<string, string>;
   setChatDraft: (convId: string, text: string) => void;
@@ -426,10 +436,10 @@ function dayStamp(iso: string): string {
    route is open. (Live route guards re-check capabilities at arrival.)
    Exported for the notification center's deep-link guard. */
 export const LINK_OK: Record<Role, Set<string> | null> = {
-  student: new Set(["home", "learn", "live", "live/waiting", "messages", "social", "profile", "classroom", "quran", "library", "groups", "tools", "invite"]),
-  teacher: new Set(["home", "learn", "live", "live/waiting", "messages", "social", "profile", "classroom", "quran", "library", "groups", "tools", "invite", "institution"]),
-  owner: new Set(["home", "learn", "live", "live/waiting", "messages", "social", "profile", "classroom", "quran", "library", "groups", "tools", "invite", "institution"]),
-  staff: new Set(["home", "learn", "live", "live/waiting", "messages", "social", "profile", "classroom", "quran", "library", "groups", "tools", "invite", "institution"]),
+  student: new Set(["home", "learn", "live", "live/waiting", "messages", "social", "profile", "classroom", "quran", "library", "groups", "tools", "invite", "verify"]),
+  teacher: new Set(["home", "learn", "live", "live/waiting", "messages", "social", "profile", "classroom", "quran", "library", "groups", "tools", "invite", "institution", "verify"]),
+  owner: new Set(["home", "learn", "live", "live/waiting", "messages", "social", "profile", "classroom", "quran", "library", "groups", "tools", "invite", "institution", "verify"]),
+  staff: new Set(["home", "learn", "live", "live/waiting", "messages", "social", "profile", "classroom", "quran", "library", "groups", "tools", "invite", "institution", "verify"]),
   moderator: null, // null = unrestricted (capability-checked at the route)
   admin: null,
 };
@@ -1099,6 +1109,11 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     });
     /* the record of days — the heatmap is earned, never invented */
     setActivityDays((a) => ({ ...a, [todayStr]: (a[todayStr] ?? 0) + Math.max(1, Math.round(min)) }));
+    /* the platform keeps its own streak too — the server's count is the
+       one that survives devices (0011); the local mirror stays honest
+       for guests and offline hands */
+    const u = userRef.current;
+    if (u && !u.guest) void touchActivityCloud(Math.max(1, Math.round(min)));
   }, []);
 
   const completeOnboarding = useCallback((u: User, opts?: { sample?: boolean }) => {
@@ -1267,7 +1282,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
         });
         const me = userRef.current;
         if (next && me && !me.guest) {
-          void pushPeerNotification({ userId: id, category: "social", kind: "follow", title: `${me.name} started following your voice`, link: "social" });
+          void pushPeerNotification({ userId: id, kind: "follow", actorName: me.name, ref: "social" });
         }
       }
     },
@@ -1289,7 +1304,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
         const teacher = courses.find((c) => c.id === id)?.teacherId;
         const me = userRef.current;
         if (teacher && me && !me.guest) {
-          void pushPeerNotification({ userId: teacher, category: "learning", kind: "enroll", title: `${me.name} enrolled in ${title}`, body: "A new seat was taken in your course.", link: `learn/course/${id}` });
+          void pushPeerNotification({ userId: teacher, kind: "enroll", actorName: me.name, ref: `learn/course/${id}` });
         }
       }
       /* a real enrollment is a real event — the bell carries it */
@@ -1560,7 +1575,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
 
   /* a comment — real speech, attached to a real post, kept —
      carrying its own author so no voice is ever borrowed */
-  const addComment = useCallback((postId: string, body: string) => {
+  const addComment = useCallback((postId: string, body: string, postAuthorId?: string) => {
     const u = userRef.current;
     const localId = `cm-${Date.now().toString(36)}`;
     const local: PostComment = {
@@ -1572,6 +1587,10 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       pushComment(postId, body).then((r) => {
         if (r.ok) {
           setComments((cs) => cs.map((x) => (x.id === localId ? r.comment : x)));
+          /* the author hears the bell — written by the platform, not by us */
+          if (postAuthorId && postAuthorId !== u.id) {
+            void pushPeerNotification({ userId: postAuthorId, kind: "comment", actorName: u.name, ref: "social" });
+          }
         } else {
           toast("The comment could not travel — it stays with you on this device", "live");
         }
@@ -1727,6 +1746,25 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     touchStreak(5);
   }, [touchStreak, pushNotif]);
 
+  /* ---- the server's own quiz law (0011) ---------------------------- */
+  const fetchServerQuiz = useCallback((lessonId: string) => fetchLessonQuiz(lessonId), []);
+  const submitServerQuiz = useCallback(
+    async (lessonId: string, answers: Record<string, number>) => {
+      const r = await submitLessonQuiz(lessonId, answers);
+      if (r.ok && typeof r.correct === "number" && typeof r.total === "number" && r.total > 0) {
+        recordQuizScore(lessonId, r.correct, r.total);
+      }
+      return r;
+    },
+    [recordQuizScore]
+  );
+  const pourQuizQuestion = useCallback(
+    (lessonId: string, q: { q: string; options: string[]; correctIdx: number; why?: string }) => pushQuizQuestion(lessonId, q),
+    []
+  );
+  const pullQuizBank = useCallback((lessonId: string) => pullLessonBank(lessonId), []);
+  const removeQuizQuestion = useCallback((questionId: string) => deleteQuizQuestion(questionId), []);
+
   /* ---- chat that survives the reload ------------------------------ */
   const setChatDraft = useCallback((convId: string, text: string) => {
     setChatDrafts((d) => {
@@ -1809,6 +1847,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       signOut,
       applications, submitApplication, reviewApplication,
       streak, activityDays, lessonDone, quizBest, recordQuizScore, markLessonDone,
+      fetchServerQuiz, submitServerQuiz, pourQuizQuestion, pullQuizBank, removeQuizQuestion,
       chatDrafts, setChatDraft, chatExtra, pushChatMsg,
       toasts, toast, dismissToast,
     }),
@@ -1824,6 +1863,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       nowPlaying, playMedia, toggleMedia, seekMedia, tickMedia, playQueueIndex, closeMedia,
       updateUser, applications, submitApplication, reviewApplication,
       streak, activityDays, lessonDone, quizBest, recordQuizScore, markLessonDone,
+      fetchServerQuiz, submitServerQuiz, pourQuizQuestion, pullQuizBank, removeQuizQuestion,
       chatDrafts, setChatDraft, chatExtra, pushChatMsg,
       toasts, toast, dismissToast, setSoundPref,
       courses, library, reels, groups, liveSessions, certificates, studies, studyLoaded,
