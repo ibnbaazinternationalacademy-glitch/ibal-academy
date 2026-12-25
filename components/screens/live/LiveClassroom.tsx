@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowUp, BarChart3, Camera, CheckCircle2, ChevronLeft, ChevronRight, FileText, Hand,
   LayoutPanelLeft, Mic, MicOff, MonitorPlay, MonitorUp, Pause, Play, Radio,
-  Send, Shield, Sparkles, Users, VideoOff, X,
+  Send, Shield, Sparkles, Users, VideoOff, Volume2, X,
 } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
@@ -16,6 +16,11 @@ import { Avatar } from "@/components/ui/controls";
 import type { ReactionKey } from "@/components/lumen/ReactionBar";
 import { chromeMotion, ImmersiveSheet, useImmersiveChrome } from "@/components/lumen/immersive/immersive";
 import { joinLive, startRecording, rememberRecording, type LiveHandle, type RoomState, type BusChat, type BusQA, type BusHand, type RecSession } from "@/lib/liveBus";
+import {
+  rigStart, rigStop, rigSetMic, rigSetVideo, rigShareScreen, stopScreenShare,
+  rigStreamRef, rigSnapshot, subscribeRig, startPublisher, attachSubscriber, loadTurnConfig,
+  type RigState, type PublisherHandle, type SubscriberHandle,
+} from "@/lib/broadcast";
 import LiveNotes from "@/components/lumen/live/LiveNotes";
 import LiveNoor from "@/components/lumen/live/LiveNoor";
 import { LiveReactButton, ReactionLayer } from "@/components/lumen/live/LiveReactions";
@@ -92,17 +97,66 @@ export default function LiveClassroom({ id }: { id?: string }) {
   const notesCountRef = useRef(0);
   const onNotesCount = useCallback((n: number) => { notesCountRef.current = n; }, []);
 
+  /* ---- the stream's legs ---------------------------------------------
+     THE FLAW THIS ROOM CARRIED: no <video> element ever mounted here —
+     the mihrab arch was an honest placeholder for a stream that had
+     nowhere to attach, and the desk's camera switch moved nothing.
+     The rig (lib/broadcast) is the single owner of the camera; this
+     room now mounts a video element on its stage and binds it — the
+     host's own rig as their self-view, the subscriber's received
+     stream as a viewer's stage. */
+  const [rig, setRig] = useState<RigState>(rigSnapshot);
+  const [remote, setRemote] = useState<MediaStream | null>(null);
+  const remoteRef = useRef<MediaStream | null>(null);
+  const [pcState, setPcState] = useState<RTCPeerConnectionState | "new">("new");
+  const [needsSound, setNeedsSound] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const selfVideoRef = useRef<HTMLVideoElement>(null);
+  const pubRef = useRef<PublisherHandle | null>(null);
+  const subRef = useRef<SubscriberHandle | null>(null);
+  const helloTries = useRef(0);
+  const roomStateRef = useRef<RoomState | null>(null);
+  /* this mount lit the camera — only its owner puts it out (the rig
+     is single-owner; a room never kills a stream it did not light) */
+  const rigOwnerRef = useRef(false);
+  /* the host arrived to open this room — pre-flight holds it: the
+     camera and its preview come first, the room opens when the host
+     says GO LIVE (see yourself before the hall does) */
+  const [preflight, setPreflight] = useState(false);
+
+  /* the room's own host — whoever opened it, by the bus's own id */
+  const iAmRoomHost = !!roomState && roomState.hostId === busRef.current?.id;
+  /* what the stage carries: my rig when this hand hosts (or waits in
+     pre-flight), the received stream when this hand watches */
+  const stageSelf = preflight || iAmRoomHost;
+  const stageOn = stageSelf ? rig.status === "live" && rig.hasVideo && rig.videoOn : !!remote;
+  /* a viewer's own camera — their seat, seen by them alone, never a
+     promise the room sees it */
+  const selfSeatOn = !stageSelf && rig.status === "live" && rig.hasVideo;
+
   useEffect(() => {
+    void loadTurnConfig();
+    /* the desk's flag — the host arrives to OPEN this room: the camera
+       lights first and the room itself opens only when they say GO LIVE
+       (the preview is the last honest check before the hall arrives) */
+    let opening = false;
+    try { opening = isHost && sessionStorage.getItem("ibal.openRoom") === "1"; } catch { /* private mode */ }
+    if (opening) {
+      setPreflight(true);
+      if (!rigStreamRef()) {
+        rigOwnerRef.current = true; /* this room lit the camera */
+        void rigStart();
+      }
+    }
     const handle = joinLive(
       /* one bus channel per session — two gatherings never share a hall */
       session ? `live:${session.id}` : "live:open-hall",
       { name: user?.name ?? "A hand", isHost },
-      /* the host opens the room only when the desk told it to */
-      isHost && typeof sessionStorage !== "undefined" && sessionStorage.getItem("ibal.openRoom") === "1"
-        ? { title: session?.title ?? "The open hall", host: user?.name ?? "The host", hostId: "me", streaming: false, slowMode: false, pinned: null, poll: null }
-        : null,
+      /* the room opens from the host's own GO LIVE, never on arrival */
+      null,
       {
         onState: (s) => {
+          roomStateRef.current = s;
           setRoomState(s);
           setRoomOpen(!!s && s.status === "open");
           if (s?.status === "ended") setEnding(true);
@@ -138,13 +192,44 @@ export default function LiveClassroom({ id }: { id?: string }) {
              voter; the rendered tally is the one that moves */
           setPoll((pl) => (!pl ? pl : { ...pl, votes: pl.votes.map((v, j) => (j === idx ? v + 1 : v)) }));
         },
+        onSignal: (ev) => {
+          /* the stream's signaling — a hello reaches the publisher, an
+             offer reaches the subscriber; ICE follows its sender */
+          if (ev.t === "sig-hello") { if (roomStateRef.current?.hostId === busRef.current?.id) pubRef.current?.addPeer(ev.from); return; }
+          if (ev.t === "sig-answer") { pubRef.current?.accept(ev.from, ev.sdp); return; }
+          if (ev.t === "sig-ice") {
+            if (roomStateRef.current?.hostId && ev.from === roomStateRef.current.hostId) subRef.current?.ice(ev.from, ev.cand);
+            else pubRef.current?.ice(ev.from, ev.cand);
+            return;
+          }
+          if (ev.t === "sig-offer") subRef.current?.offer(ev.from, ev.sdp);
+        },
         onRTT: () => { /* the ConnectionDot keeps its own quality curve */ },
       },
     );
     busRef.current = handle;
     /* the desk's flag has served its purpose — the room now lives on the bus */
     try { sessionStorage.removeItem("ibal.openRoom"); } catch { /* private mode */ }
+    /* the subscriber exists even before an offer — one may arrive any heartbeat */
+    subRef.current = attachSubscriber(
+      handle?.id ?? "",
+      (ev) => handle?.signal(ev),
+      (stream) => {
+        remoteRef.current = stream;
+        setRemote(stream);
+        if (!stream) setPcState("new");
+      },
+      (st) => setPcState(st),
+    );
     return () => {
+      /* the host that leaves closes what it opened — no ghost rooms,
+         no orphan cameras; a stream this room did not light survives it */
+      subRef.current?.close();
+      pubRef.current?.close();
+      pubRef.current = null;
+      if (rigOwnerRef.current) rigStop();
+      rigOwnerRef.current = false;
+      remoteRef.current = null;
       handle?.leave();
       busRef.current = null;
     };
@@ -168,7 +253,10 @@ export default function LiveClassroom({ id }: { id?: string }) {
         toast("The recording came back empty", "ok");
       }
     } else {
-      const session = await startRecording("The open hall");
+      /* the recording rides the rig's stream when the camera is live —
+         never a second getUserMedia, which kills the camera the room
+         is already holding (the rig's own law) */
+      const session = await startRecording("The open hall", rigStreamRef() ?? undefined);
       if (!session) {
         toast("The camera and microphone stayed closed — recording needs their permission", "ok");
         return;
@@ -249,6 +337,87 @@ export default function LiveClassroom({ id }: { id?: string }) {
     return () => clearInterval(iv);
   }, []);
 
+  /* ---- the rig's state, subscribed once — the room's switches follow
+     the rig's truth, never a local pretense */
+  useEffect(() => subscribeRig((r) => {
+    setRig(r);
+    if (r.status === "live") {
+      setCam(r.hasVideo && r.videoOn);
+      setMic(r.micOn);
+      setShare(r.sharing);
+    }
+  }), []);
+
+  /* ---- the publisher — born when the room's host holds a live rig.
+     One RTCPeerConnection per viewer; the ask arrives as a hello. */
+  useEffect(() => {
+    if (!iAmRoomHost || !rigStreamRef() || pubRef.current) return;
+    pubRef.current = startPublisher((ev) => busRef.current?.signal(ev));
+    return () => { pubRef.current?.close(); pubRef.current = null; };
+  }, [iAmRoomHost, rig.status]);
+
+  /* the camera died and came back — every sender carries the fresh
+     tracks, or the room watches a frozen lamp forever */
+  useEffect(() => {
+    if (iAmRoomHost && rig.status === "live") pubRef.current?.swapTracks();
+  }, [iAmRoomHost, rig.status]);
+
+  /* the room's streaming flag follows the rig — a dark camera stops
+     promising a stream, a lit one resumes the promise */
+  useEffect(() => {
+    if (!iAmRoomHost || !roomOpen || roomState?.status === "ended") return;
+    const want = rig.status === "live" && rig.hasVideo && rig.videoOn;
+    if (want !== !!roomState?.streaming) busRef.current?.patchState({ streaming: want });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [iAmRoomHost, roomOpen, rig.status, rig.hasVideo, rig.videoOn]);
+
+  /* ---- a viewer asks for the stream until it flows ------------------ */
+  useEffect(() => {
+    if (!roomOpen || iAmRoomHost || !roomState?.streaming) return;
+    const ask = () => {
+      if (remoteRef.current || helloTries.current > 12) return;
+      helloTries.current += 1;
+      busRef.current?.signal({ t: "sig-hello", room: "", from: "" });
+    };
+    ask();
+    const iv = setInterval(ask, 2600);
+    return () => clearInterval(iv);
+  }, [roomOpen, roomState?.streaming, iAmRoomHost]);
+
+  /* ---- the stage's video element — the stream's own mount -----------
+     The host sees their rig (muted — the preview is their own eye);
+     a viewer sees the subscriber's stream and gets sound with one
+     tap when the browser asks for it. */
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    const stream = stageSelf ? rigStreamRef() : remote;
+    if (!stream) { el.srcObject = null; return; }
+    if (el.srcObject !== stream) el.srcObject = stream;
+    if (stageSelf) {
+      el.muted = true; /* the host never hears their own echo */
+      el.play().catch(() => { /* preview needs no sound */ });
+      return;
+    }
+    el.muted = false;
+    el.play().catch(() => {
+      el.muted = true;
+      setNeedsSound(true);
+      el.play().catch(() => { /* the chip below unlocks it */ });
+    });
+  }, [remote, stageSelf, rig.status, rig.hasVideo, preflight]);
+
+  /* a viewer's own camera at their seat — muted, theirs alone */
+  useEffect(() => {
+    const el = selfVideoRef.current;
+    if (!el) return;
+    const stream = selfSeatOn ? rigStreamRef() : null;
+    if (!stream) { el.srcObject = null; return; }
+    if (el.srcObject !== stream) el.srcObject = stream;
+    el.muted = true;
+    el.play().catch(() => { /* the seat never speaks */ });
+  }, [selfSeatOn, rig.status]);
+
   useEffect(() => {
     chatRef.current?.scrollTo({ top: chatRef.current.scrollHeight, behavior: "smooth" });
   }, [allChat, panel, deskTab]);
@@ -281,9 +450,95 @@ export default function LiveClassroom({ id }: { id?: string }) {
     setNoorOpen(true);
   };
 
+  /* ---- the host's real switches — the rig is the single owner ---- */
+  const toggleMic = () => {
+    const next = !mic;
+    setMic(next);
+    playSound(next ? "live.mic" : "live.mic.off");
+    const mine = preflight || iAmRoomHost;
+    if (mine && rig.status === "live") rigSetMic(next);
+    toast(next
+      ? (mine ? "Your mic is live" : "Your mic rests until the host seats you on the stage")
+      : "Your mic rests — the room still hears the teacher", "ok");
+  };
+
+  const toggleCam = async () => {
+    const mine = preflight || iAmRoomHost;
+    const next = !cam;
+    if (!mine) {
+      /* a seat is not a stage: the viewer's camera opens at their own
+         seat, seen by them alone — never a promise the room sees it */
+      setCam(next);
+      if (next) {
+        if (rig.status !== "live") {
+          rigOwnerRef.current = true;
+          const s = await rigStart();
+          if (!s) { toast("The camera stayed closed — its permission was declined", "ok"); return; }
+        }
+        toast("Your camera is open at your seat", "ok");
+      } else {
+        if (rigOwnerRef.current) rigStop();
+        toast("Your camera rests — your seat stays", "ok");
+      }
+      return;
+    }
+    if (!next) {
+      setCam(false);
+      if (rig.status === "live") rigSetVideo(false); /* the track rests; the room's streaming flag follows in its own effect */
+      toast("Camera rests — your voice carries the room", "ok");
+      return;
+    }
+    setCam(true);
+    if (rig.status !== "live") {
+      rigOwnerRef.current = true;
+      const s = await rigStart();
+      if (s) toast("Camera on — this is what the room sees", "noor");
+      /* a failure speaks from the room's own honest states */
+    } else {
+      rigSetVideo(true);
+      toast("Camera on — this is what the room sees", "noor");
+    }
+  };
+
+  const toggleShare = async () => {
+    if (!(preflight || iAmRoomHost)) {
+      toast("The stage is the host's tonight — sharing arrives with the host's desk", "ok");
+      return;
+    }
+    if (rig.sharing) {
+      stopScreenShare();
+      toast("Screen sharing ended — the camera returns", "ok");
+      return;
+    }
+    const ok = await rigShareScreen();
+    toast(ok ? "Your screen is shared with the room" : "The share was declined — the camera keeps the stage", ok ? "noor" : "ok");
+  };
+
+  /* GO LIVE — the room's truth begins here: the bus opens, the
+     heartbeat carries it, and this hand becomes its host */
+  const goLiveNow = () => {
+    busRef.current?.open({
+      title: session?.title ?? "The open hall",
+      host: user?.name ?? "The host",
+      hostId: "",
+      streaming: rig.status === "live" && rig.hasVideo && rig.videoOn,
+      slowMode: false,
+      pinned: null,
+      poll: null,
+    });
+    setPreflight(false);
+    toast("The hall is open — the room is live", "live");
+  };
+
   const leave = () => {
-    /* the host's ending is the room's ending — announced, not local */
-    if (isHost && roomOpen) busRef.current?.end();
+    /* pre-flight was never a room — leaving it is just walking back */
+    if (preflight) { go("live"); return; }
+    /* the host's ending is the room's ending — announced, not local;
+       the camera this room lit goes out with it */
+    if (iAmRoomHost && roomOpen) {
+      busRef.current?.end();
+      if (rigOwnerRef.current) rigStop();
+    }
     setEnding(true);
   };
 
@@ -538,28 +793,57 @@ export default function LiveClassroom({ id }: { id?: string }) {
       <div aria-hidden className="grain pointer-events-none absolute inset-0" />
       <div aria-hidden className="absolute left-[12%] top-[16%] h-[52%] w-[24%] rounded-t-full border border-[rgba(255,255,255,0.06)]" />
 
+      {/* the stream's own mount — the host's rig as a self-view, the
+          received stream as a viewer's stage. The mihrab arch beneath
+          is the honest placeholder when no stream is attached, never a
+          frame that pretends one is there */}
+      <video
+        ref={videoRef}
+        autoPlay
+        playsInline
+        muted
+        className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ${stageOn ? "opacity-100" : "opacity-0"}`}
+        aria-label={stageSelf ? "Your camera, the room's stage" : `The teacher's live stream — ${stage.name}`}
+      />
+      {stageOn && (
+        <div aria-hidden className="pointer-events-none absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(0,0,0,0.45) 0%, transparent 22%, transparent 60%, rgba(0,0,0,0.55) 100%)" }} />
+      )}
+
       {/* the teacher, centre stage — the bus's state is the truth:
-          whoever opened the room stands here */}
-      <div className="absolute left-1/2 top-[40%] -translate-x-1/2 -translate-y-1/2 text-center">
-        <motion.span animate={{ opacity: [0.85, 1, 0.85] }} transition={{ duration: 3.4, repeat: Infinity, ease: "easeInOut" }} className="block">
-          <span className="mx-auto flex h-[88px] w-[88px] items-center justify-center rounded-full text-[1.3rem] font-medium text-[var(--l-80)]"
-            style={{ background: "linear-gradient(180deg, var(--s-4), var(--s-2))", boxShadow: "0 0 0 1px rgba(239,230,209,0.28), 0 0 60px -8px rgba(239,230,209,0.4)" }}
-            aria-hidden>
-            {stage.initials}
-          </span>
-        </motion.span>
-        <p className="serif mt-5 text-[1.35rem] text-[var(--l-100)]">{stage.name}</p>
-        <p className="mono mt-2 text-[0.54rem] tracking-[0.24em] text-[var(--l-40)]">{stage.sub}</p>
-        {share && <p className="mono mt-3 text-[0.56rem] tracking-[0.16em] text-[var(--warn)]">YOUR SCREEN IS SHARED WITH THE ROOM</p>}
-      </div>
+          whoever opened the room stands here; the initials rest the
+          moment a real stream owns the stage */}
+      {!stageOn && (
+        <div className="absolute left-1/2 top-[40%] -translate-x-1/2 -translate-y-1/2 text-center">
+          <motion.span animate={{ opacity: [0.85, 1, 0.85] }} transition={{ duration: 3.4, repeat: Infinity, ease: "easeInOut" }} className="block">
+            <span className="mx-auto flex h-[88px] w-[88px] items-center justify-center rounded-full text-[1.3rem] font-medium text-[var(--l-80)]"
+              style={{ background: "linear-gradient(180deg, var(--s-4), var(--s-2))", boxShadow: "0 0 0 1px rgba(239,230,209,0.28), 0 0 60px -8px rgba(239,230,209,0.4)" }}
+              aria-hidden>
+              {stage.initials}
+            </span>
+          </motion.span>
+          <p className="serif mt-5 text-[1.35rem] text-[var(--l-100)]">{stage.name}</p>
+          <p className="mono mt-2 text-[0.54rem] tracking-[0.24em] text-[var(--l-40)]">{stage.sub}</p>
+          {share && <p className="mono mt-3 text-[0.56rem] tracking-[0.16em] text-[var(--warn)]">YOUR SCREEN IS SHARED WITH THE ROOM</p>}
+          {roomOpen && !stageSelf && roomState?.streaming && (
+            <p className="mono mt-3 text-[0.54rem] tracking-[0.16em] text-[var(--warn)]" aria-live="polite">
+              {helloTries.current > 12
+                ? "THE STREAM HAS NOT FOUND YOU — RELOAD THE PAGE"
+                : pcState === "connected"
+                  ? "CONNECTED — THE STREAM IS WARMING"
+                  : "CONNECTING — THE STREAM IS FINDING YOU"}
+            </p>
+          )}
+        </div>
+      )}
 
       {/* the room's words rising through the stage */}
       <ReactionLayer pulse={pulse} />
 
       {/* rec — the one permanent lamp, honest to the room's state:
           red only when the room truly breathes; a quiet lamp when
-          it does not */}
-      <span className="absolute left-4 top-4 z-10 flex items-center gap-2.5 rounded-full px-3.5 py-2.5 lg:left-5 lg:top-5" style={{ background: "rgba(0,0,0,0.4)", backdropFilter: "blur(10px)" }}>
+          it does not. On a desk it stands clear of the participants
+          toggle at the left edge — never beneath it */}
+      <span className={`absolute left-4 top-4 z-10 flex items-center gap-2.5 rounded-full px-3.5 py-2.5 lg:top-5 ${deskLeft && !presenting ? "lg:left-[248px]" : "lg:left-[92px]"}`} style={{ background: "rgba(0,0,0,0.4)", backdropFilter: "blur(10px)" }}>
         <span
           className="h-1.5 w-1.5 rounded-full"
           style={{
@@ -589,7 +873,7 @@ export default function LiveClassroom({ id }: { id?: string }) {
      It sits beneath the permanent rec lamp, never over it. */
 
   const titleBar = (
-    <motion.div {...chromeMotion(chrome)} className="absolute left-4 top-[62px] z-10 flex min-w-0 items-center gap-3 lg:left-5 lg:top-[66px]">
+    <motion.div {...chromeMotion(chrome)} className={`absolute left-4 top-[62px] z-10 flex min-w-0 items-center gap-3 lg:left-5 lg:top-[66px] ${deskLeft && !presenting ? "lg:left-[248px]" : ""}`}>
       <h1 className="serif max-w-[60vw] truncate text-[1.05rem] text-[var(--l-100)] lg:max-w-[34ch]">{stage.title}</h1>
     </motion.div>
   );
@@ -610,8 +894,125 @@ export default function LiveClassroom({ id }: { id?: string }) {
       {canvas}
       {titleBar}
 
+      {/* ============ pre-flight — see yourself before the hall does = */}
+      {/* Instagram's own law, held here: the camera opens, the host
+          checks their light with mic/camera/share live controls, and
+          the room itself opens only when they say GO LIVE. Until then
+          the hall is quiet and no one is told. */}
+      <AnimatePresence>
+        {preflight && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="absolute inset-0 z-30 flex flex-col items-center justify-between gap-6 px-6 pb-7 pt-16 lg:pb-9 lg:pt-20"
+            style={{ background: "linear-gradient(180deg, rgba(2,2,3,0.42) 0%, rgba(2,2,3,0.18) 38%, rgba(2,2,3,0.74) 100%)" }}
+          >
+            <div className="flex flex-col items-center gap-3 text-center">
+              <span className="kicker !text-[0.56rem]">THE ROOM WAITS — SEE YOURSELF FIRST</span>
+              {rig.status === "starting" && (
+                <p className="mono text-[0.54rem] tracking-[0.18em] text-[var(--l-40)]">THE CAMERA IS OPENING…</p>
+              )}
+              {rig.status === "live" && rig.hasVideo && rig.videoOn && (
+                <p className="mono text-[0.54rem] tracking-[0.18em] text-[var(--ok)]">THIS IS WHAT THE ROOM WILL SEE</p>
+              )}
+              {rig.status === "live" && (!rig.hasVideo || !rig.videoOn) && (
+                <p className="mono text-[0.54rem] tracking-[0.18em] text-[var(--l-40)]">THE CAMERA RESTS — YOUR VOICE AND WORDS CARRY THE ROOM</p>
+              )}
+              {rig.status === "error" && rig.error && (
+                <div className="mt-2 flex max-w-[46ch] flex-col gap-2.5 rounded-[var(--r-sm)] p-4" style={{ boxShadow: "inset 0 0 0 1px rgba(255,107,107,0.4)", background: "rgba(0,0,0,0.55)", backdropFilter: "blur(10px)" }}>
+                  <p className="text-[0.82rem] leading-[1.6] text-[var(--warn)]">{rig.error}</p>
+                  <button
+                    onClick={() => { void rigStart(); }}
+                    className="mono w-fit rounded-full border border-[rgba(239,230,209,0.35)] px-4 py-2 text-[0.56rem] tracking-[0.14em] text-[var(--l-80)] transition-colors hover:text-[var(--l-100)]"
+                  >
+                    ASK THE CAMERA AGAIN
+                  </button>
+                </div>
+              )}
+            </div>
+            <div className="flex w-full max-w-[420px] flex-col items-center gap-5">
+              <div className="text-center">
+                <p className="serif text-[1.2rem] text-[var(--l-100)]">{session?.title ?? "The open hall"}</p>
+                <p className="mono mt-2 text-[0.52rem] tracking-[0.16em] text-[var(--l-40)]">OPEN TO EVERYONE · {(user?.name ?? "THE HOST").toUpperCase()} HOLDS THE DESK</p>
+              </div>
+              <button
+                onClick={goLiveNow}
+                className="relative min-h-[52px] w-full rounded-full text-[0.9rem] font-medium text-black transition-all duration-300 hover:scale-[1.01] active:scale-[0.99]"
+                style={{ background: "var(--live)", boxShadow: "0 0 40px -8px rgba(226,138,118,0.7)" }}
+              >
+                GO LIVE — OPEN THE HALL
+              </button>
+              <div className="flex items-center gap-2.5">
+                <DeskButton label={mic ? "Mute microphone" : "Unmute microphone"} active={mic} onClick={toggleMic}>
+                  {mic ? <Mic size={16} strokeWidth={1.7} /> : <MicOff size={16} strokeWidth={1.7} />}
+                </DeskButton>
+                <DeskButton label={cam ? "Camera rests" : "Camera on"} active={cam} onClick={() => { void toggleCam(); }}>
+                  {cam ? <Camera size={16} strokeWidth={1.7} /> : <VideoOff size={16} strokeWidth={1.7} />}
+                </DeskButton>
+                <DeskButton label={share ? "Stop sharing your screen" : "Share your screen"} active={share} onClick={() => { void toggleShare(); }}>
+                  <MonitorUp size={16} strokeWidth={1.7} />
+                </DeskButton>
+                <span className="mx-0.5 h-6 w-px bg-[rgba(255,255,255,0.12)]" aria-hidden />
+                <button
+                  onClick={() => { setPreflight(false); go("live"); }}
+                  className="mono flex min-h-[44px] items-center rounded-full px-4 text-[0.56rem] tracking-[0.14em] text-[var(--l-40)] transition-colors hover:text-[var(--l-100)]"
+                  style={{ boxShadow: "inset 0 0 0 1px var(--l-10)" }}
+                >
+                  NOT YET
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* sound, held back by the browser until a hand asks for it */}
+      <AnimatePresence>
+        {needsSound && !preflight && !stageSelf && stageOn && (
+          <motion.button
+            {...chromeMotion(true)}
+            onClick={() => {
+              const el = videoRef.current;
+              if (!el) return;
+              el.muted = false;
+              el.play().catch(() => { el.muted = true; });
+              setNeedsSound(false);
+            }}
+            className="mono absolute left-1/2 top-[110px] z-20 flex min-h-[40px] -translate-x-1/2 items-center gap-2 rounded-full px-4 text-[0.54rem] tracking-[0.14em] text-[var(--l-80)]"
+            style={{ background: "rgba(0,0,0,0.55)", backdropFilter: "blur(10px)" }}
+            aria-label="Turn on the room's sound"
+          >
+            <Volume2 size={12} /> TAP TO HEAR THE ROOM
+          </motion.button>
+        )}
+      </AnimatePresence>
+
+      {/* your seat's own camera — seen by you, muted; the stage stays
+          the host's light, and the seat claims nothing more */}
+      <AnimatePresence>
+        {selfSeatOn && !preflight && (
+          <motion.div
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 10 }}
+            transition={{ duration: DUR.glide, ease: EASE.rise }}
+            className="absolute bottom-[112px] left-4 z-[15] lg:bottom-[104px] lg:left-6"
+          >
+            <div className="relative h-[126px] w-[224px] overflow-hidden rounded-[var(--r-md)]" style={{ boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.14), 0 18px 40px -18px rgba(0,0,0,0.9)" }}>
+              <video ref={selfVideoRef} autoPlay playsInline muted className="h-full w-full object-cover" aria-label="Your camera, at your seat" />
+              <span className="mono absolute bottom-2 left-2 rounded-full px-2.5 py-1 text-[0.46rem] tracking-[0.14em] text-[var(--l-80)]" style={{ background: "rgba(0,0,0,0.55)", backdropFilter: "blur(8px)" }}>YOUR SEAT</span>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* ============ top-right chrome — state, link, leave ======== */}
-      <motion.div {...chromeMotion(chrome)} className="absolute right-4 top-4 z-20 flex items-center gap-2 lg:right-5 lg:top-5">
+      {/* the chrome steps left of the companion panel when it stands —
+          the same geometry law the canvas already holds, so LEAVE is
+          never buried under a panel it outlives */}
+      {!preflight && (
+      <motion.div {...chromeMotion(chrome)} className={`absolute right-4 top-4 z-20 flex items-center gap-2 lg:right-5 lg:top-5 ${deskRight && !presenting ? "lg:right-[340px]" : ""}`}>
         {hand && (
           <span className="mono flex items-center gap-1.5 rounded-full px-3 py-2.5 text-[0.5rem] tracking-[0.14em]" style={{ background: "rgba(0,0,0,0.4)", color: "var(--noor)", backdropFilter: "blur(10px)" }}>
             <Hand size={11} /> YOUR HAND
@@ -638,6 +1039,7 @@ export default function LiveClassroom({ id }: { id?: string }) {
           <Radio size={13} /> LEAVE
         </button>
       </motion.div>
+      )}
 
       {/* ============ the host admits — floating, chrome-bound ===== */}
       {isHost && waitCount > 0 && (
@@ -657,15 +1059,22 @@ export default function LiveClassroom({ id }: { id?: string }) {
       </motion.div>
 
       {/* ============ MOBILE — the one pill, the sheets ============ */}
+      {!preflight && (
       <motion.div {...chromeMotion(chrome, 10)} className="absolute inset-x-0 bottom-5 z-10 flex justify-center px-4 lg:hidden">
-        <div className="glass glass--prism flex items-center gap-0.5 rounded-full px-2 py-2" style={{ boxShadow: "0 24px 50px -20px rgba(0,0,0,0.85), inset 0 0 0 1px rgba(255,255,255,0.09)" }}>
+        <div className="glass glass--prism flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full px-2 py-2" style={{ boxShadow: "0 24px 50px -20px rgba(0,0,0,0.85), inset 0 0 0 1px rgba(255,255,255,0.09)", scrollbarWidth: "none" }}>
           <PillButton label="Room chat" icon={Send} active={panel === "chat"} onClick={() => openPanel("chat")} />
           <PillButton label="Questions and poll" icon={Hand} active={panel === "qa"} onClick={() => openPanel("qa")} />
           <PillButton
             label={mic ? "Mute microphone" : "Unmute microphone"}
             icon={mic ? Mic : MicOff}
             active={mic}
-            onClick={() => { const next = !mic; setMic(next); playSound(next ? "live.mic" : "live.mic.off"); toast(next ? "Your mic is live" : "Your mic rests — the room still hears the teacher", "ok"); poke(); }}
+            onClick={() => { toggleMic(); poke(); }}
+          />
+          <PillButton
+            label={cam ? "Camera rests" : "Camera on"}
+            icon={cam ? Camera : VideoOff}
+            active={cam}
+            onClick={() => { void toggleCam(); poke(); }}
           />
           <PillButton label="Raise your hand" icon={Hand} active={hand} onClick={() => {
             const next = !hand;
@@ -678,6 +1087,7 @@ export default function LiveClassroom({ id }: { id?: string }) {
           <PillButton label="Your notes" icon={FileText} active={panel === "notes"} onClick={() => openPanel("notes")} />
           <PillButton label="Ask Noor" icon={Sparkles} active={panel === "noor"} onClick={() => openPanel("noor")} accent />
           <PillButton label="Participants" icon={Users} active={panel === "people"} onClick={() => openPanel("people")} />
+          {iAmRoomHost && <PillButton label={share ? "Stop sharing your screen" : "Share your screen"} icon={MonitorUp} active={share} onClick={() => { void toggleShare(); poke(); }} />}
           {isHost && <PillButton label="Host tools" icon={Shield} active={hostOpen} onClick={() => { setHostOpen(true); poke(); }} />}
           {isHost && <PillButton label={recording ? "Recording — every second kept" : "Record the session for the replay"} icon={Radio} active={recording} onClick={() => { toggleRecording(); poke(); }} />}
           {isHost && recording && (
@@ -695,6 +1105,7 @@ export default function LiveClassroom({ id }: { id?: string }) {
           )}
         </div>
       </motion.div>
+      )}
 
       {/* the panels — arrive from below, leave when dismissed */}
       <ImmersiveSheet open={panel !== null} onClose={() => { setPanel(null); poke(); }} label="Classroom panel">
@@ -709,7 +1120,7 @@ export default function LiveClassroom({ id }: { id?: string }) {
       {/* ============ DESKTOP — the lecture workspace ============== */}
       {/* left — the room, optional */}
       <AnimatePresence initial={false}>
-        {deskLeft && !presenting && (
+        {deskLeft && !presenting && !preflight && (
           <motion.aside
             key="left"
             initial={{ opacity: 0, x: -34, filter: "blur(8px)" }}
@@ -731,7 +1142,7 @@ export default function LiveClassroom({ id }: { id?: string }) {
         )}
       </AnimatePresence>
       <AnimatePresence>
-        {!deskLeft && chrome && !presenting && (
+        {!deskLeft && chrome && !presenting && !preflight && (
           <motion.button
             {...chromeMotion(true)}
             onClick={() => { setDeskLeft(true); poke(); }}
@@ -746,7 +1157,7 @@ export default function LiveClassroom({ id }: { id?: string }) {
 
       {/* right — the companion */}
       <AnimatePresence initial={false}>
-        {deskRight && !presenting && (
+        {deskRight && !presenting && !preflight && (
           <motion.aside
             key="right"
             initial={{ opacity: 0, x: 40, filter: "blur(8px)" }}
@@ -791,7 +1202,7 @@ export default function LiveClassroom({ id }: { id?: string }) {
         )}
       </AnimatePresence>
       <AnimatePresence>
-        {!deskRight && chrome && !presenting && (
+        {!deskRight && chrome && !presenting && !preflight && (
           <motion.button
             {...chromeMotion(true)}
             onClick={() => { setDeskRight(true); poke(); }}
@@ -830,19 +1241,26 @@ export default function LiveClassroom({ id }: { id?: string }) {
         )}
       </AnimatePresence>
 
-      {/* bottom — the floating desk */}
-      <motion.div {...chromeMotion(chrome && !presenting, 12)} className="absolute bottom-5 left-1/2 z-30 hidden -translate-x-1/2 lg:block">
+      {/* bottom — the floating desk, centred on the FREE stage — the
+          same geometry law the canvas holds: it never stands over a
+          panel's composer, it centres in the space the panels leave */}
+      {!preflight && (
+      <motion.div
+        {...chromeMotion(chrome && !presenting, 12)}
+        className="absolute bottom-5 z-30 hidden -translate-x-1/2 lg:block"
+        style={{ left: `calc(50% ${((deskLeft && !presenting ? 116 : 0) - (deskRight && !presenting ? 162 : 0)) >= 0 ? "+" : "-"} ${Math.abs((deskLeft && !presenting ? 116 : 0) - (deskRight && !presenting ? 162 : 0))}px)` }}
+      >
         <div className="glass glass--prism flex items-center gap-1 rounded-full px-2.5 py-2.5" style={{ boxShadow: "0 30px 60px -24px rgba(0,0,0,0.9), inset 0 0 0 1px rgba(255,255,255,0.1)" }}>
-          <DeskButton label={mic ? "Mute microphone" : "Unmute microphone"} active={mic} onClick={() => { const next = !mic; setMic(next); playSound(next ? "live.mic" : "live.mic.off"); poke(); }}>
+          <DeskButton label={mic ? "Mute microphone" : "Unmute microphone"} active={mic} onClick={() => { toggleMic(); poke(); }}>
             {mic ? <Mic size={16} strokeWidth={1.7} /> : <MicOff size={16} strokeWidth={1.7} />}
           </DeskButton>
-          <DeskButton label={cam ? "Camera rests" : "Camera on"} active={cam} onClick={() => { setCam((c) => !c); toast(cam ? "Camera rests — your seat stays" : "Camera on — the room can see you", "ok"); poke(); }}>
+          <DeskButton label={cam ? "Camera rests" : "Camera on"} active={cam} onClick={() => { void toggleCam(); poke(); }}>
             {cam ? <Camera size={16} strokeWidth={1.7} /> : <VideoOff size={16} strokeWidth={1.7} />}
           </DeskButton>
           <DeskButton label="Raise your hand" active={hand} onClick={() => { const next = !hand; setHand(next); playSound(next ? "live.hand" : "live.mic.off"); toast(next ? "Your hand is raised — the teacher sees" : "Hand lowered", "noor"); poke(); }}>
             <Hand size={16} strokeWidth={1.7} />
           </DeskButton>
-          <DeskButton label={share ? "Stop sharing your screen" : "Share your screen"} active={share} onClick={() => { setShare((s) => !s); toast(share ? "Screen sharing ended" : "Your screen is shared with the room", "noor"); poke(); }}>
+          <DeskButton label={share ? "Stop sharing your screen" : "Share your screen"} active={share} onClick={() => { void toggleShare(); poke(); }}>
             <MonitorUp size={16} strokeWidth={1.7} />
           </DeskButton>
           <span className="mx-1 h-6 w-px bg-[var(--l-06)]" aria-hidden />
@@ -891,6 +1309,7 @@ export default function LiveClassroom({ id }: { id?: string }) {
           </DeskButton>
         </div>
       </motion.div>
+      )}
 
       {/* the ending — the circle closes */}
       <LiveEnding
