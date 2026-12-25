@@ -7,6 +7,14 @@ import ReelIdentity from "@/components/lumen/reels/ReelIdentity";
 import ReelNoor from "@/components/lumen/reels/ReelNoor";
 import ReelRelated from "@/components/lumen/reels/ReelRelated";
 import ImmersiveShorts from "@/components/lumen/immersive/ImmersiveShorts";
+import type { MappedReel } from "@/lib/cloud";
+
+/* the lab's own sample — server-shaped, honestly local */
+const LAB_REELS: MappedReel[] = [
+  { id: "r1", author: "Ibn Bawā", authorId: "lab-1", mine: false, caption: "The night visit — al-Mulk keeps its own tafsīr", tag: "QURʾĀN", summary: [], videoPath: null, videoUrl: null, category: "quran", source: { type: "none", ref: {} }, likeCount: 0, liked: false, commentCount: 0, viewCount: 0 },
+  { id: "r2", author: "Ibn Bawā", authorId: "lab-1", mine: false, caption: "Form V and VI — the reflex of the tongue", tag: "ARABIC", summary: [], videoPath: null, videoUrl: null, category: "arabic", source: { type: "none", ref: {} }, likeCount: 0, liked: false, commentCount: 0, viewCount: 0 },
+  { id: "r3", author: "Ibn Bawā", authorId: "lab-1", mine: false, caption: "The patience of Yūsuf — a sīrah beat", tag: "SĪRAH", summary: [], videoPath: null, videoUrl: null, category: "seerah", source: { type: "none", ref: {} }, likeCount: 0, liked: false, commentCount: 0, viewCount: 0 },
+];
 
 /* ============================================================
    THE SHORTS LABORATORY — Priority 2 prototype space.
@@ -124,7 +132,7 @@ export default function ShortsLab() {
               note="Topic kinship, not an algorithmic fog. Three threads, chosen by what the short is actually about — tap one and the current glides to it."
             >
               <div className="max-w-[460px]">
-                <ReelRelated reelId="r1" onJump={(id) => setRelated(id)} />
+                <ReelRelated reelId="r1" reels={LAB_REELS} onJump={(id) => setRelated(id)} />
                 {related && (
                   <p className="mono mt-3 text-[0.56rem] tracking-[0.14em] text-[var(--noor)]">
                     THE CURRENT WOULD GLIDE TO {related.toUpperCase()} IN THE PRODUCT

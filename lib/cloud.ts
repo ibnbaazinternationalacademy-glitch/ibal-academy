@@ -981,12 +981,28 @@ export async function setSavedServer(kind: SavedKind, entityId: string, on: bool
 
 /* ============================================================
    THE SHORTS WALL — real moments, real bytes, real hearts.
+   The wall is the platform's growth engine: a short plays only
+   real recorded bytes (a signed URL — the bucket is private),
+   carries its source with it (the verified knowledge layer), and
+   its counts come from the server's own truth.
    ============================================================ */
+
+export type ReelSource = {
+  type: "quran" | "hadith" | "scholar" | "book" | "none";
+  ref: Record<string, unknown>;
+};
 
 export type MappedReel = {
   id: string; author: string; authorId: string; mine: boolean;
   caption: string; tag: string; summary: string[];
-  videoPath: string | null; likeCount: number; liked: boolean;
+  videoPath: string | null;
+  /* the playable url — a signed URL minted for this pull; the
+     bytes stay private and the link expires */
+  videoUrl: string | null;
+  category: string;
+  source: ReelSource;
+  likeCount: number; liked: boolean;
+  commentCount: number; viewCount: number;
 };
 
 export async function pullReelsFeed(): Promise<{ reels: MappedReel[]; people: Record<string, Person>; ok: boolean; error?: string }> {
@@ -999,13 +1015,26 @@ export async function pullReelsFeed(): Promise<{ reels: MappedReel[]; people: Re
     const myId = sess.session?.user?.id ?? null;
     const { data: rows, error } = await db
       .from("reels")
-      .select("id, author_id, caption, tag, video_path, duration_s, summary, like_count, created_at")
+      .select("id, author_id, caption, tag, video_path, duration_s, summary, like_count, comment_count, view_count, category, source_type, source_ref, created_at")
       .order("created_at", { ascending: false })
       .limit(60);
     if (error || !rows) return { ...empty, error: error?.message };
     const { data: likes } = await db.from("reel_likes").select("reel_id");
     const likedSet = new Set((likes ?? []).map((l) => l.reel_id));
     const people = await peopleMap(db, rows.map((r) => r.author_id));
+    /* every real film gets a playable link this pull — signed together,
+       one breath; a film the vault cannot vouch for stays unplayed
+       and says so with its absence, never with a spinner */
+    const films = rows.filter((r) => r.video_path);
+    const signed = new Map<string, string>();
+    if (films.length) {
+      const { data: urls } = await db.storage
+        .from("reels")
+        .createSignedUrls(films.map((r) => r.video_path as string), 7200);
+      for (const u of urls ?? []) {
+        if (u?.path && !u.error && typeof u.signedUrl === "string") signed.set(u.path, u.signedUrl);
+      }
+    }
     return {
       reels: rows.map((r) => ({
         id: r.id,
@@ -1016,8 +1045,18 @@ export async function pullReelsFeed(): Promise<{ reels: MappedReel[]; people: Re
         tag: r.tag ?? "",
         summary: Array.isArray(r.summary) ? (r.summary as string[]) : [],
         videoPath: r.video_path ?? null,
+        videoUrl: signed.get(r.video_path ?? "") ?? null,
+        category: r.category ?? "reminder",
+        source: {
+          type: (r.source_type ?? "none") as ReelSource["type"],
+          ref: (r.source_ref && typeof r.source_ref === "object" && !Array.isArray(r.source_ref)
+            ? (r.source_ref as Record<string, unknown>)
+            : {}),
+        },
         likeCount: r.like_count ?? 0,
         liked: likedSet.has(r.id),
+        commentCount: r.comment_count ?? 0,
+        viewCount: r.view_count ?? 0,
       })),
       people,
       ok: true,
@@ -1027,7 +1066,11 @@ export async function pullReelsFeed(): Promise<{ reels: MappedReel[]; people: Re
   }
 }
 
-export async function pushReel(draft: { caption: string; tag: string; videoPath: string; durationS?: number }): Promise<{ ok: boolean; error?: string }> {
+export async function pushReel(draft: {
+  caption: string; tag: string; videoPath: string; durationS?: number;
+  category?: string; sourceType?: ReelSource["type"]; sourceRef?: Record<string, unknown>;
+  transcript?: string;
+}): Promise<{ ok: boolean; error?: string }> {
   const db = await supabase();
   if (!db) return { ok: false, error: "cloud-not-configured" };
   const { data: sess } = await db.auth.getSession();
@@ -1040,8 +1083,77 @@ export async function pushReel(draft: { caption: string; tag: string; videoPath:
     video_path: draft.videoPath,
     duration_s: draft.durationS ?? null,
     summary: [],
+    category: draft.category ?? "reminder",
+    source_type: draft.sourceType ?? "none",
+    source_ref: draft.sourceRef ?? {},
+    ...(draft.transcript ? { transcript: draft.transcript } : {}),
   });
   return error ? { ok: false, error: error.message } : { ok: true };
+}
+
+/* ---- reel replies — a reply belongs to its reel, on the server ----
+   The old wall wrote replies into the posts' comment table (a
+   foreign key away from the reel, silently rejected, kept local
+   only). The reply now stands where it belongs: reel_comments,
+   written by real accounts, read by everyone. */
+
+export type ReelComment = { id: string; authorName: string; authorInitials: string; body: string; at: number };
+
+export async function pullReelComments(reelId: string, limit = 60): Promise<{ comments: ReelComment[]; ok: boolean; error?: string }> {
+  const empty = { comments: [] as ReelComment[], ok: false };
+  if (!isCloudConfigured()) return empty;
+  const db = await supabase();
+  if (!db || !isServerId(reelId)) return empty;
+  try {
+    const { data: rows, error } = await db
+      .from("reel_comments")
+      .select("id, author_id, body, created_at, profiles!inner(name, initials)")
+      .eq("reel_id", reelId)
+      .order("created_at", { ascending: true })
+      .limit(limit);
+    if (error || !rows) return { ...empty, error: error.message };
+    return {
+      comments: rows.map((r) => {
+        const p = (r as { profiles?: { name?: string | null; initials?: string | null } }).profiles;
+        return {
+          id: r.id,
+          authorName: p?.name ?? "A voice of the house",
+          authorInitials: (p?.initials ?? "...").slice(0, 2).toUpperCase(),
+          body: r.body,
+          at: new Date(r.created_at).getTime(),
+        };
+      }),
+      ok: true,
+    };
+  } catch {
+    return { ...empty, error: "replies unreachable" };
+  }
+}
+
+export async function addReelComment(reelId: string, body: string): Promise<{ ok: boolean; error?: string }> {
+  const db = await supabase();
+  if (!db) return { ok: false, error: "cloud-not-configured" };
+  const { data: sess } = await db.auth.getSession();
+  const myId = sess.session?.user?.id;
+  if (!myId) return { ok: false, error: "not-signed-in" };
+  const { error } = await db.from("reel_comments").insert({ reel_id: reelId, author_id: myId, body: body.trim() });
+  return error ? { ok: false, error: error.message } : { ok: true };
+}
+
+/* ---- the honest watch — a view is a real hand's real seconds ---- */
+
+export async function recordReelView(reelId: string, watchedS: number): Promise<boolean> {
+  const db = await supabase();
+  if (!db || !isServerId(reelId)) return false;
+  const { data: sess } = await db.auth.getSession();
+  const myId = sess.session?.user?.id;
+  if (!myId) return false; /* a guest's glance is honestly not counted */
+  if (watchedS < 1) return false;
+  const { error } = await db.from("reel_views").upsert(
+    { reel_id: reelId, user_id: myId, watched_s: Math.round(watchedS) },
+    { onConflict: "reel_id,user_id" },
+  );
+  return !error;
 }
 
 export async function setReelLike(reelId: string, on: boolean): Promise<boolean> {

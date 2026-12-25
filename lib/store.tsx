@@ -249,7 +249,11 @@ type Ctx = {
   publishLibraryItem: (d: { title: string; kind: "book" | "research" | "article" | "pdf" | "audio"; desc?: string; pages?: number; filePath?: string; audioPath?: string }) => Promise<boolean>;
   removeLibraryItem: (id: string) => Promise<boolean>;
   setSavedOn: (kind: SavedKind, id: string, on: boolean) => Promise<boolean>;
-  uploadReelCloud: (d: { caption: string; tag: string; videoPath: string; durationS?: number }) => Promise<boolean>;
+  uploadReelCloud: (d: {
+    caption: string; tag: string; videoPath: string; durationS?: number;
+    category?: string; sourceType?: "quran" | "hadith" | "scholar" | "book" | "none";
+    sourceRef?: Record<string, unknown>; transcript?: string;
+  }) => Promise<boolean>;
   likeReelServer: (reelId: string, on: boolean) => Promise<boolean>;
   createGroupCloud: (d: { name: string; about: string; kind: "interest" | "class" | "institution" }) => Promise<boolean>;
   joinGroupServer: (groupId: string, on: boolean) => Promise<boolean>;
@@ -1411,8 +1415,15 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     return ok;
   }, []);
 
-  const uploadReelCloud = useCallback(async (d: { caption: string; tag: string; videoPath: string; durationS?: number }): Promise<boolean> => {
-    const r = await pushReel(d);
+  const uploadReelCloud = useCallback(async (d: {
+    caption: string; tag: string; videoPath: string; durationS?: number;
+    category?: string; sourceType?: "quran" | "hadith" | "scholar" | "book" | "none";
+    sourceRef?: Record<string, unknown>; transcript?: string;
+  }): Promise<boolean> => {
+    const r = await pushReel({
+      caption: d.caption, tag: d.tag, videoPath: d.videoPath, durationS: d.durationS,
+      category: d.category, sourceType: d.sourceType, sourceRef: d.sourceRef, transcript: d.transcript,
+    });
     if (!r.ok) {
       toast(`The reel could not be published — ${r.error ?? "unknown"}`, "live");
       return false;
