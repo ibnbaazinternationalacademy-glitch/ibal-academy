@@ -2,18 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Bookmark, ChevronLeft, Heart, MessageCircle, Pause, Play, Share2, Volume2, VolumeX, Video } from "lucide-react";
+import { Bookmark, ChevronLeft, Heart, MessageCircle, Pause, Play, Search, Share2, Volume2, VolumeX, Video, BarChart3 } from "lucide-react";
 import { useIBAL } from "@/lib/store";
 import { BackButton, Sheet } from "@/components/app/kit";
 import { Avatar } from "@/components/ui/controls";
 import { uploadFile, type UploadProgress } from "@/lib/storage";
 import {
-  pullReelComments, addReelComment, recordReelView,
-  type MappedReel, type ReelComment, type ReelSource,
+  pullReelComments, addReelComment, recordReelView, pullMyReelStats, pushPeerNotification,
+  type MappedReel, type ReelComment, type ReelSource, type ReelStat,
 } from "@/lib/cloud";
 
 import { EASE } from "@/lib/motion";
-import { REACTIONS } from "@/components/lumen/ReactionBar";
 import ReelIdentity from "@/components/lumen/reels/ReelIdentity";
 import ReelNoor from "@/components/lumen/reels/ReelNoor";
 import ReelRelated from "@/components/lumen/reels/ReelRelated";
@@ -46,13 +45,18 @@ const CATEGORIES: { key: string; label: string }[] = [
   { key: "reminder", label: "Reminder" },
 ];
 
-export default function ReelsScreen() {
-  const { user, reactions, setReaction, saved, toggleSave, toast, back, go, reels, likeReelServer } = useIBAL();
+export default function ReelsScreen({ startId }: { startId?: string }) {
+  const { user, saved, cloudSaved, toggleSave, toast, back, go, reels, likeReelServer, refreshReels } = useIBAL();
   const [active, setActive] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [progress, setProgress] = useState(0);
   const [commentsFor, setCommentsFor] = useState<number | null>(null);
   const [composing, setComposing] = useState(false);
+  const [browsing, setBrowsing] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
+  /* the wall's own lens — a category, a phrase, or the whole wall */
+  const [filterCat, setFilterCat] = useState<string>("all");
+  const [filterQuery, setFilterQuery] = useState("");
   const [burst, setBurst] = useState(0);
   /* the wall's voice — muted by law (autoplay), one tap for the voice */
   const [voiceOn, setVoiceOn] = useState(false);
@@ -63,8 +67,38 @@ export default function ReelsScreen() {
   const watchedFrom = useRef<{ id: string; at: number } | null>(null);
 
   /* the wall is the server's own truth — the local alias keeps the
-     screen's own naming; a reel that holds real bytes plays them */
-  const REEL_LIST: MappedReel[] = reels;
+     screen's own naming; a reel that holds real bytes plays them.
+     The lens is honest: a category or a phrase narrows the current
+     to the shorts that truly match; nothing is invented by search */
+  const ALL_REELS: MappedReel[] = reels;
+  const REEL_LIST: MappedReel[] = (filterCat === "all" && !filterQuery.trim())
+    ? ALL_REELS
+    : ALL_REELS.filter((r) => {
+        const catOk = filterCat === "all" || r.category === filterCat;
+        const q = filterQuery.trim().toLowerCase();
+        const textOk = !q || r.caption.toLowerCase().includes(q) || (r.tag ?? "").toLowerCase().includes(q) || r.author.toLowerCase().includes(q);
+        return catOk && textOk;
+      });
+
+  /* the wall pulls its own truth on mount — the server's rows, the
+     server's people; a fresh wall never shows yesterday's cache */
+  useEffect(() => {
+    if (ALL_REELS.length === 0) void refreshReels();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one mount pull; the wall re-pulls after captures
+  }, []);
+
+  /* a reel arriving on the link owns the light immediately */
+  const [pendingStart, setPendingStart] = useState(startId);
+  useEffect(() => {
+    const i = ALL_REELS.findIndex((r) => r.id === pendingStart);
+    if (i >= 0) {
+      const el = scrollRef.current;
+      if (el) el.scrollTo({ top: i * el.clientHeight });
+      else setActive(i);
+      setPendingStart(undefined);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- jumps once, when the reel is on the wall
+  }, [ALL_REELS.length, pendingStart]);
 
   /* the seconds a hand actually held a short */
   useEffect(() => {
@@ -87,13 +121,14 @@ export default function ReelsScreen() {
     }
   }, []);
 
-  /* double-tap anywhere on the current — the heart answers */
+  /* double-tap anywhere on the current — the heart answers (a real
+     reel_like row; the old double-write to post_reactions is retired) */
   const tapScene = () => {
     const now = Date.now();
     if (now - lastTap.current < 340) {
       setBurst((b) => b + 1);
       const r = REEL_LIST[active];
-      if (r && !reactions[r.id]) setReaction(r.id, "loved");
+      if (r && !r.liked) void likeReelServer(r.id, true, r.authorId);
       lastTap.current = 0;
     } else lastTap.current = now;
   };
@@ -119,14 +154,21 @@ export default function ReelsScreen() {
 
   useEffect(() => { setProgress(0); }, [active]);
 
-  const share = async () => {
+  const share = async (id?: string) => {
     try {
-      await navigator.clipboard.writeText(`${window.location.origin}/#/social/reels`);
-      toast("Link copied — pass the light on", "ok");
+      const link = id
+        ? `${window.location.origin}/#/social/reel/${id}`
+        : `${window.location.origin}/#/social/reels`;
+      await navigator.clipboard.writeText(link);
+      toast(id ? "This short's own link copied — pass the light on" : "Link copied — pass the light on", "ok");
     } catch {
       toast("Sharing is held back by the browser", "live");
     }
   };
+
+  /* the saved state is the platform's own — the local echo plus the
+     server's row, so a saved short stays saved on any device */
+  const isSaved = (id: string) => !!saved[id] || !!cloudSaved[`reel:${id}`];
 
   /* hard clamp — a resize or momentum scroll must never push
      the index past the last short (render-time crash guard) */
@@ -146,7 +188,10 @@ export default function ReelsScreen() {
             <span className="kicker !text-[0.54rem]">KNOWLEDGE IN 30S</span>
           </div>
 
-          {/* the capture door — a moment captured is a moment kept */}
+          {/* the capture door — a moment captured is a moment kept.
+              Its companions: the wall's lens (browse) and the creator's
+              own count (stats). */}
+          <div className="absolute right-4 z-30 flex flex-col items-end gap-2 max-lg:[top:max(10px,env(safe-area-inset-top))] lg:top-16 lg:right-4">
           <button
             onClick={() => {
               if (!user || user.guest) {
@@ -156,27 +201,65 @@ export default function ReelsScreen() {
               }
               setComposing(true);
             }}
-            className="glass glass--veil absolute right-4 z-30 flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[0.72rem] text-[var(--l-60)] transition-all active:scale-[0.98]"
-            style={{ top: "max(10px, env(safe-area-inset-top))" }}
+            className="glass glass--veil flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[0.72rem] text-[var(--l-60)] transition-all active:scale-[0.98]"
             aria-label="Capture a teaching moment"
           >
             <Video size={14} />
             <span className="mono text-[0.6rem] tracking-[0.14em]">CAPTURE</span>
           </button>
+          <button
+            onClick={() => setBrowsing(true)}
+            className="glass glass--veil flex min-h-[40px] items-center gap-2 rounded-full px-4 text-[0.72rem] text-[var(--l-60)] transition-all active:scale-[0.98]"
+            aria-label="Browse the wall by teaching or phrase"
+          >
+            <Search size={13} />
+            <span className="mono text-[0.6rem] tracking-[0.14em]">BROWSE</span>
+          </button>
+          {user && !user.guest && (
+            <button
+              onClick={() => setStatsOpen(true)}
+              className="glass glass--veil flex min-h-[40px] items-center gap-2 rounded-full px-4 text-[0.72rem] text-[var(--l-60)] transition-all active:scale-[0.98]"
+              aria-label="Your own shorts, counted by the platform"
+            >
+              <BarChart3 size={13} />
+              <span className="mono text-[0.6rem] tracking-[0.14em]">MY SHORTS</span>
+            </button>
+          )}
+          {(filterCat !== "all" || filterQuery.trim()) && (
+            <button
+              onClick={() => { setFilterCat("all"); setFilterQuery(""); }}
+              className="glass glass--veil mono flex min-h-[40px] items-center gap-2 rounded-full px-4 text-[0.6rem] tracking-[0.14em] text-[var(--noor)]"
+              aria-label="Clear the wall's lens"
+            >
+              {(CATEGORIES.find((c) => c.key === filterCat)?.label ?? "SEARCH")} · {REEL_LIST.length} — CLEAR
+            </button>
+          )}
+          </div>
 
           <div
             ref={scrollRef}
             className="h-full snap-y snap-mandatory overflow-y-auto max-lg:h-[100dvh] lg:rounded-[var(--r-lg)]"
             style={{ scrollbarWidth: "none" }}
           >
-          {REEL_LIST.length === 0 && (
+          {ALL_REELS.length === 0 && (
             <div className="flex h-full flex-col items-center justify-center gap-4 px-8 text-center">
               <span className="kicker">THE STAGE IS STILL DARK</span>
               <h2 className="serif text-[1.35rem] text-[var(--l-100)]">No teaching moments captured yet</h2>
               <p className="max-w-[40ch] text-[0.88rem] leading-[1.8] text-[var(--l-60)]">
                 A short is born when a real teaching moment is captured on the platform. Nothing plays here until a real hand records one.
               </p>
-              <button onClick={() => history.back()} className="mono min-h-[44px] rounded-full px-5 text-[0.6rem] tracking-[0.16em] text-[var(--l-60)]">BACK</button>
+              <button onClick={() => void refreshReels()} className="mono min-h-[44px] rounded-full px-5 text-[0.6rem] tracking-[0.16em] text-[var(--l-60)]">ASK THE WALL AGAIN</button>
+              <button onClick={() => back()} className="mono min-h-[44px] rounded-full px-5 text-[0.6rem] tracking-[0.16em] text-[var(--l-60)]">BACK</button>
+            </div>
+          )}
+          {ALL_REELS.length > 0 && REEL_LIST.length === 0 && (
+            <div className="flex h-full flex-col items-center justify-center gap-4 px-8 text-center">
+              <span className="kicker">THE LENS HOLDS ITS SILENCE</span>
+              <h2 className="serif text-[1.2rem] text-[var(--l-100)]">No short on the wall answers to that</h2>
+              <p className="max-w-[40ch] text-[0.88rem] leading-[1.8] text-[var(--l-60)]">
+                The lens shows only what is really there — clear it, and the whole wall returns.
+              </p>
+              <button onClick={() => { setFilterCat("all"); setFilterQuery(""); }} className="mono min-h-[44px] rounded-full px-5 text-[0.6rem] tracking-[0.16em] text-[var(--l-60)]">SEE THE WHOLE WALL</button>
             </div>
           )}
           {REEL_LIST.map((r, i) => {
@@ -252,26 +335,21 @@ export default function ReelsScreen() {
                   )}
                 </AnimatePresence>
 
-                {/* the word rail — your word and the door to replies, one
-                    hand's reach; words, never counts. On a phone it lives
-                    at the thumb, on a desk at mid-height */}
+                {/* the word rail — the heart is a real reel_like row, the
+                    door to replies, one hand's reach; words, never counts.
+                    On a phone it lives at the thumb, on a desk at mid-height */}
                 <div className="absolute right-3.5 z-10 flex flex-col items-center gap-4 max-lg:bottom-24 lg:top-[38%] lg:-translate-y-1/2">
                   <button
-                    onClick={() => {
-                      setReaction(r.id, reactions[r.id] ? null : "loved");
-                      if (r.liked !== undefined) void likeReelServer(r.id, !r.liked);
-                    }}
-                    aria-pressed={!!reactions[r.id]}
-                    aria-label={reactions[r.id] ? "Your word is set — tap to release it" : "Say a word"}
-                    className={`flex min-h-[54px] flex-col items-center gap-1.5 transition-transform active:scale-95 ${reactions[r.id] ? "glow-warm" : ""}`}
+                    onClick={() => { if (r.liked !== undefined) void likeReelServer(r.id, !r.liked, r.authorId); }}
+                    aria-pressed={!!r.liked}
+                    aria-label={r.liked ? "Your heart is set — tap to release it" : "Leave a heart"}
+                    className={`flex min-h-[54px] flex-col items-center gap-1.5 transition-transform active:scale-95 ${r.liked ? "glow-warm" : ""}`}
                   >
                     <span className="glass glass--veil flex h-11 w-11 items-center justify-center rounded-full">
-                      <Heart size={16} color={reactions[r.id] ? "var(--noor)" : "var(--l-80)"} fill={reactions[r.id] ? "var(--noor)" : "none"} />
+                      <Heart size={16} color={r.liked ? "var(--noor)" : "var(--l-80)"} fill={r.liked ? "var(--noor)" : "none"} />
                     </span>
-                    {reactions[r.id] && (
-                      <span className="mono text-[0.52rem] tracking-[0.1em] text-[var(--l-40)]">
-                        {(REACTIONS.find((w) => w.key === reactions[r.id])?.label ?? "Loved").toUpperCase()}
-                      </span>
+                    {r.liked && (
+                      <span className="mono text-[0.52rem] tracking-[0.1em] text-[var(--l-40)]">KEPT</span>
                     )}
                   </button>
                   <button
@@ -286,16 +364,16 @@ export default function ReelsScreen() {
                   </button>
                   <button
                     onClick={() => toggleSave(r.id, "your collection", "reel")}
-                    aria-pressed={!!saved[r.id]}
-                    className={`flex min-h-[54px] flex-col items-center gap-1.5 transition-transform active:scale-95 ${saved[r.id] ? "glow-warm" : ""}`}
+                    aria-pressed={isSaved(r.id)}
+                    className={`flex min-h-[54px] flex-col items-center gap-1.5 transition-transform active:scale-95 ${isSaved(r.id) ? "glow-warm" : ""}`}
                     aria-label="Save this short"
                   >
                     <span className="glass glass--veil flex h-11 w-11 items-center justify-center rounded-full">
-                      <Bookmark size={16} color={saved[r.id] ? "var(--noor)" : "var(--l-80)"} fill={saved[r.id] ? "var(--noor)" : "none"} />
+                      <Bookmark size={16} color={isSaved(r.id) ? "var(--noor)" : "var(--l-80)"} fill={isSaved(r.id) ? "var(--noor)" : "none"} />
                     </span>
-                    <span className="mono text-[0.52rem] tracking-[0.1em] text-[var(--l-40)]">{saved[r.id] ? "KEPT" : "KEEP"}</span>
+                    <span className="mono text-[0.52rem] tracking-[0.1em] text-[var(--l-40)]">{isSaved(r.id) ? "KEPT" : "KEEP"}</span>
                   </button>
-                  <button onClick={share} className="flex min-h-[54px] flex-col items-center gap-1.5 transition-transform active:scale-95" aria-label="Share this short">
+                  <button onClick={() => void share(r.id)} className="flex min-h-[54px] flex-col items-center gap-1.5 transition-transform active:scale-95" aria-label="Share this short">
                     <span className="glass glass--veil flex h-11 w-11 items-center justify-center rounded-full">
                       <Share2 size={16} color="var(--l-80)" />
                     </span>
@@ -317,9 +395,11 @@ export default function ReelsScreen() {
                     )}
                   </div>
                   <p className="mt-2.5 text-[0.86rem] leading-[1.6] text-[var(--l-60)]" style={{ textShadow: "0 1px 12px rgba(0,0,0,0.5)" }}>{r.caption}</p>
-                  <div className="mt-3 max-w-[360px] hidden lg:block">
-                    <ReelNoor reelTag={r.tag.split(" · ")[0]} summary={r.summary} compact />
-                  </div>
+                  {r.summary.length > 0 && (
+                    <div className="mt-3 max-w-[360px] hidden lg:block">
+                      <ReelNoor reelTag={r.tag.split(" · ")[0]} summary={r.summary} compact />
+                    </div>
+                  )}
                 </div>
 
                 {/* progress thread — the film's own clock; a word-only
@@ -361,20 +441,20 @@ export default function ReelsScreen() {
               {current && <ReelIdentity authorId={current.authorId} />}
             </div>
             <div className="mt-4">
-              {current && <ReelNoor reelTag={current.tag.split(" · ")[0]} summary={current.summary} />}
+              {current && current.summary.length > 0 && <ReelNoor reelTag={current.tag.split(" · ")[0]} summary={current.summary} />}
             </div>
-            {/* save + share — the honest pair */}
+            {/* save + share — the honest pair; saved is the platform's own row */}
             <div className="mt-4 flex gap-2.5">
               <button
                 onClick={() => { if (current) toggleSave(current.id, "your collection", "reel"); }}
-                aria-pressed={!!current && !!saved[current.id]}
-                className={`glass glass--veil flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full text-[0.72rem] transition-all active:scale-[0.98] ${current && saved[current.id] ? "glow-warm text-[var(--noor)]" : "text-[var(--l-60)]"}`}
+                aria-pressed={!!current && isSaved(current.id)}
+                className={`glass glass--veil flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full text-[0.72rem] transition-all active:scale-[0.98] ${current && isSaved(current.id) ? "glow-warm text-[var(--noor)]" : "text-[var(--l-60)]"}`}
               >
-                <Bookmark size={13} fill={current && saved[current.id] ? "var(--noor)" : "none"} color={current && saved[current.id] ? "var(--noor)" : "currentColor"} />
-                {current && saved[current.id] ? "SAVED" : "SAVE"}
+                <Bookmark size={13} fill={current && isSaved(current.id) ? "var(--noor)" : "none"} color={current && isSaved(current.id) ? "var(--noor)" : "currentColor"} />
+                {current && isSaved(current.id) ? "SAVED" : "SAVE"}
               </button>
               <button
-                onClick={share}
+                onClick={() => void share(current?.id)}
                 className="glass glass--veil flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full text-[0.72rem] text-[var(--l-60)] transition-all active:scale-[0.98]"
               >
                 <Share2 size={13} /> SHARE
@@ -396,6 +476,59 @@ export default function ReelsScreen() {
         reel={commentsFor !== null ? REEL_LIST[commentsFor] : null}
         onClose={() => setCommentsFor(null)}
       />
+
+      {/* the wall's lens — a teaching, a phrase, or the whole wall */}
+      <Sheet open={browsing} onClose={() => setBrowsing(false)} title="Browse the wall">
+        <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-2">
+            <span className="mono text-[0.56rem] tracking-[0.16em] text-[var(--l-40)]">THE TEACHING</span>
+            <div className="flex flex-wrap gap-2">
+              <button
+                onClick={() => setFilterCat("all")}
+                aria-pressed={filterCat === "all"}
+                className={`mono min-h-[40px] rounded-full px-3.5 text-[0.58rem] tracking-[0.12em] transition-all ${filterCat === "all" ? "text-black" : "text-[var(--l-60)]"}`}
+                style={filterCat === "all" ? { background: "var(--l-100)" } : { boxShadow: "inset 0 0 0 1px var(--l-06)" }}
+              >
+                ALL
+              </button>
+              {CATEGORIES.map((c) => (
+                <button
+                  key={c.key}
+                  onClick={() => setFilterCat(c.key)}
+                  aria-pressed={filterCat === c.key}
+                  className={`mono min-h-[40px] rounded-full px-3.5 text-[0.58rem] tracking-[0.12em] transition-all ${filterCat === c.key ? "text-black" : "text-[var(--l-60)]"}`}
+                  style={filterCat === c.key ? { background: "var(--l-100)" } : { boxShadow: "inset 0 0 0 1px var(--l-06)" }}
+                >
+                  {c.label.toUpperCase()}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-col gap-2">
+            <span className="mono text-[0.56rem] tracking-[0.16em] text-[var(--l-40)]">A PHRASE OR A CREATOR</span>
+            <input
+              value={filterQuery}
+              onChange={(e) => setFilterQuery(e.target.value)}
+              placeholder="Search the wall's own words…"
+              aria-label="Search the wall"
+              className="min-h-[48px] rounded-[var(--r-sm)] border border-[var(--l-06)] bg-[var(--s-2)] px-4 py-3 text-[0.92rem] text-[var(--l-100)] outline-none placeholder:text-[var(--l-20)] focus:border-[rgba(239,230,209,0.3)]"
+            />
+          </div>
+          <p className="mono text-[0.54rem] tracking-[0.14em] text-[var(--l-20)]">
+            {REEL_LIST.length} {REEL_LIST.length === 1 ? "SHORT" : "SHORTS"} ON THE WALL — THE LENS SHOWS ONLY WHAT IS REALLY THERE
+          </p>
+          <button
+            onClick={() => { setFilterCat("all"); setFilterQuery(""); setBrowsing(false); }}
+            className="mono min-h-[48px] w-full rounded-full text-[0.72rem] tracking-[0.14em] text-black"
+            style={{ background: "var(--l-100)" }}
+          >
+            SEE THE WHOLE WALL
+          </button>
+        </div>
+      </Sheet>
+
+      {/* the creator's own count — the platform's numbers, nothing invented */}
+      <ReelStats open={statsOpen} onClose={() => setStatsOpen(false)} />
 
       {/* the capture door's composer */}
       <ReelComposer open={composing} onClose={() => setComposing(false)} />
@@ -477,6 +610,77 @@ function ReelFilm({
 }
 
 /* ============================================================
+   MY SHORTS — the creator's own count. Every number is the
+   platform's own (my_reel_stats, 0011): views, hearts, replies,
+   and the views that held past ten seconds. Nothing is projected.
+   ============================================================ */
+
+function ReelStats({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [stats, setStats] = useState<ReelStat[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    setStats(null);
+    setError(null);
+    void (async () => {
+      const r = await pullMyReelStats();
+      if (!alive) return;
+      if (!r.ok) { setError(r.error ?? "the count could not be reached"); return; }
+      setStats(r.stats);
+    })();
+    return () => { alive = false; };
+  }, [open]);
+
+  const totalViews = stats?.reduce((a, s) => a + s.viewCount, 0) ?? 0;
+  const totalFull = stats?.reduce((a, s) => a + s.fullViews, 0) ?? 0;
+
+  return (
+    <Sheet open={open} onClose={onClose} title="Your shorts, counted">
+      <div className="flex flex-col gap-6">
+        {stats === null && !error && <p className="text-center text-[0.86rem] text-[var(--l-40)]">The platform is counting…</p>}
+        {error && <p className="text-center text-[0.86rem] text-[var(--l-40)]">The count could not be reached — the platform did not answer.</p>}
+        {stats && stats.length === 0 && (
+          <p className="text-center text-[0.86rem] leading-[1.8] text-[var(--l-40)]">
+            No short of yours stands on the wall yet — capture one, and the platform will count its own truth here.
+          </p>
+        )}
+        {stats && stats.length > 0 && (
+          <>
+            <div className="glass glass--veil flex items-center justify-around rounded-[var(--r-md)] px-5 py-4">
+              <div className="text-center">
+                <p className="serif text-[1.5rem] text-[var(--noor-deep)]">{stats.length}</p>
+                <p className="mono mt-1 text-[0.52rem] tracking-[0.14em] text-[var(--l-20)]">SHORTS</p>
+              </div>
+              <div className="text-center">
+                <p className="serif text-[1.5rem] text-[var(--noor-deep)]">{totalViews.toLocaleString()}</p>
+                <p className="mono mt-1 text-[0.52rem] tracking-[0.14em] text-[var(--l-20)]">WATCHED</p>
+              </div>
+              <div className="text-center">
+                <p className="serif text-[1.5rem] text-[var(--noor-deep)]">{totalFull.toLocaleString()}</p>
+                <p className="mono mt-1 text-[0.52rem] tracking-[0.14em] text-[var(--l-20)]">HELD PAST 10S</p>
+              </div>
+            </div>
+            <div className="flex flex-col gap-2.5">
+              {stats.map((s) => (
+                <div key={s.id} className="glass glass--veil rounded-[var(--r-md)] px-5 py-4">
+                  <p className="truncate text-[0.88rem] text-[var(--l-80)]">{s.caption}</p>
+                  <p className="mono mt-2 text-[0.54rem] tracking-[0.12em] text-[var(--l-20)]">
+                    {(s.category ?? "—").toUpperCase()} · {s.viewCount} WATCHED · {s.likeCount} HEARTS · {s.commentCount} REPLIES · {s.fullViews} HELD PAST 10S
+                  </p>
+                </div>
+              ))}
+            </div>
+            <p className="mono text-center text-[0.54rem] tracking-[0.14em] text-[var(--l-20)]">THE PLATFORM&apos;S OWN COUNT — NOTHING HERE IS PROJECTED</p>
+          </>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
+/* ============================================================
    REPLIES — a reply stands on the server, where every hand
    reads the same thread. Speaking belongs to accounts; a
    guest is told so, honestly, and shown the door in.
@@ -519,6 +723,10 @@ function ReelComments({ open, reel, onClose }: { open: boolean; reel: MappedReel
         ...rs,
         { id: `mine-${Date.now()}`, authorName: user?.name ?? "You", authorInitials: user?.initials ?? "IB", body, at: Date.now() },
       ]);
+      /* the creator hears the bell — written by the platform, never by us */
+      if (reel.authorId && user && user.id && reel.authorId !== user.id) {
+        void pushPeerNotification({ userId: reel.authorId, kind: "reel-comment", actorName: user.name, ref: "social/reels" });
+      }
       toast("Your reply joined the current", "noor");
     } else {
       toast(`The reply could not stand — ${r.error ?? "the wall held it back"}`, "live");

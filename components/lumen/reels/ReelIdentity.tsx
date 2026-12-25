@@ -10,9 +10,10 @@ import { Avatar } from "@/components/ui/controls";
 
 /* ============================================================
    REEL IDENTITY — a creator is a person, not a username.
-   Scholar halo for the verified, honest title, and a follow
-   that answers in one breath. Works on the stage and in
-   panels alike.
+   The server's own roster speaks first (a real creator on the
+   wall is a real hand with an account); the lab's seed people
+   remain for the /design demo. Scholar halo for the verified,
+   honest title, and a follow that answers in one breath.
    ------------------------------------------------------------
    BORN IN /design (Shorts Laboratory) · PROMOTED TO PRODUCTION
    ============================================================ */
@@ -27,7 +28,12 @@ export default function ReelIdentity({
   const ctx = useIBALSafe();
   /* the Lab has no store — a local echo keeps the demo honest */
   const [demoFollow, setDemoFollow] = useState(false);
-  const p = PEOPLE[authorId];
+  /* the server's roster first — a real creator on the wall is a real
+     hand; the static seed people serve only the design laboratory */
+  const serverPerson = ctx?.people[authorId];
+  const p = serverPerson
+    ? { name: serverPerson.name, initials: serverPerson.initials, handle: serverPerson.handle, verified: false, title: "@" + serverPerson.handle }
+    : PEOPLE[authorId];
   if (!p) return null;
   const following = ctx ? !!ctx.follows[authorId] : demoFollow;
   const follow = () => {

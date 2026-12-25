@@ -141,6 +141,7 @@ function renderScreen(route: string, param: string | undefined) {
   if (route === "seminar") return <SeminarScreen />;
   if (route.startsWith("social/profile")) return <CreatorProfile id={param ?? "mk"} />;
   if (route.startsWith("social/reels")) return <ReelsScreen />;
+  if (route.startsWith("social/reel")) return <ReelsScreen startId={param} />;
   if (route.startsWith("learn/course")) return <CourseDetail id={param ?? "mulk"} />;
   if (route.startsWith("learn/lesson")) return <LessonScreen id={param ?? "mulk"} />;
   if (route.startsWith("learn/quiz")) return <QuizScreen lessonId={param} />;

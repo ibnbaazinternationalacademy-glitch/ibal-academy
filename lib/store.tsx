@@ -257,7 +257,8 @@ type Ctx = {
     category?: string; sourceType?: "quran" | "hadith" | "scholar" | "book" | "none";
     sourceRef?: Record<string, unknown>; transcript?: string;
   }) => Promise<boolean>;
-  likeReelServer: (reelId: string, on: boolean) => Promise<boolean>;
+  likeReelServer: (reelId: string, on: boolean, authorId?: string) => Promise<boolean>;
+  refreshReels: () => Promise<void>;
   createGroupCloud: (d: { name: string; about: string; kind: "interest" | "class" | "institution" }) => Promise<boolean>;
   joinGroupServer: (groupId: string, on: boolean) => Promise<boolean>;
   pullThreadsFor: (groupId: string) => Promise<MappedThread[]>;
@@ -1478,12 +1479,27 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     return true;
   }, [toast]);
 
-  const likeReelServer = useCallback(async (reelId: string, on: boolean): Promise<boolean> => {
+  const likeReelServer = useCallback(async (reelId: string, on: boolean, authorId?: string): Promise<boolean> => {
     const ok = await setReelLike(reelId, on);
     if (ok) {
       setReels((rs) => rs.map((r) => (r.id === reelId ? { ...r, liked: on, likeCount: Math.max(0, r.likeCount + (on ? 1 : -1)) } : r)));
+      /* the creator hears the bell — written by the platform, never by us */
+      const me = userRef.current;
+      if (on && authorId && me && !me.guest && authorId !== me.id) {
+        void pushPeerNotification({ userId: authorId, kind: "reel-like", actorName: me.name, ref: "social/reels" });
+      }
     }
     return ok;
+  }, []);
+
+  /* the wall pulls its own truth — a mount pull, a pull-to-refresh,
+     a fresh feed after a capture: one door, the server's own rows */
+  const refreshReels = useCallback(async (): Promise<void> => {
+    const r = await pullReelsFeed();
+    if (r.ok) {
+      setReels(r.reels);
+      setPeople((p) => ({ ...p, ...r.people }));
+    }
   }, []);
 
   const createGroupCloud = useCallback(async (d: { name: string; about: string; kind: "interest" | "class" | "institution" }): Promise<boolean> => {
@@ -1825,7 +1841,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       courses, library, reels, groups, liveSessions, certificates, studies, studyLoaded,
       cloudSaved, refreshAcademy, createCourseFull, deleteCourseCloud, pullLessonsFor,
       addLessonToCourse, setLessonMediaFor, removeLessonFrom, markCloudLessonDone,
-      publishLibraryItem, removeLibraryItem, setSavedOn, uploadReelCloud, likeReelServer,
+      publishLibraryItem, removeLibraryItem, setSavedOn, uploadReelCloud, likeReelServer, refreshReels,
       createGroupCloud, joinGroupServer, pullThreadsFor, pushThreadIn, pullRepliesFor, pushReplyIn,
       announcements, announce,
       comments, addComment,
@@ -1869,7 +1885,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       courses, library, reels, groups, liveSessions, certificates, studies, studyLoaded,
       cloudSaved, refreshAcademy, createCourseFull, deleteCourseCloud, pullLessonsFor,
       addLessonToCourse, setLessonMediaFor, removeLessonFrom, markCloudLessonDone,
-      publishLibraryItem, removeLibraryItem, setSavedOn, uploadReelCloud, likeReelServer,
+      publishLibraryItem, removeLibraryItem, setSavedOn, uploadReelCloud, likeReelServer, refreshReels,
       createGroupCloud, joinGroupServer, pullThreadsFor, pushThreadIn, pullRepliesFor, pushReplyIn]
   );
 
