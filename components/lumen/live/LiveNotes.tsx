@@ -4,23 +4,27 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Copy, NotebookPen, Send, X } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
+import { pullLiveNotes, addLiveNote } from "@/lib/cloud";
 
 /* ============================================================
    LIVE NOTES — thoughts, kept at their moment.
    Every note is stamped with the minute it arrived, so the
    replay becomes a return, not a search. Tap a stamp to
    travel back to that moment.
+
+   THE LAW (P1-13, fixed): a kept note is written to the platform
+   when the room holds a session row — it survives the evening,
+   the reload, and the replay. Without one (a guest's seat, a room
+   the platform never opened) the note says plainly that it stays
+   on this device — it never claims a shelf it does not have.
    ------------------------------------------------------------
    BORN IN /design (Live Laboratory) · PROMOTED TO PRODUCTION
    ============================================================ */
 
 export type LiveNote = { id: string; t: number; text: string; mine?: boolean; by?: string };
 
-export const NOTES_SEED: LiveNote[] = [
-  { id: "n1", t: 612, by: "Noor", text: "Form V = the reflexive turn — the doer receives the action. فَعَّلَ → تَفَعَّلَ." },
-  { id: "n2", t: 842, by: "Maryam K.", text: "The scale everyone asks about: تَفَاعَلَ — shared, mutual. Example: تَسَاعَدَ (they help one another)." },
-  { id: "n3", t: 1010, mine: true, text: "Weak roots come in week six — don't rush the strong forms first." },
-];
+/* the fabricated seed notes are retired — a room holds only what
+   real hands put in it */
 
 export function fmtStamp(s: number) {
   return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
@@ -33,6 +37,7 @@ export default function LiveNotes({
   height,
   onToast,
   onCount,
+  sessionId,
 }: {
   notes?: LiveNote[];
   elapsed: number;               // current position — stamps new notes
@@ -40,10 +45,30 @@ export default function LiveNotes({
   height?: string;
   onToast?: (text: string, tone?: "ok" | "noor" | "live") => void;
   onCount?: (n: number) => void; // the room's ending tells the truth about how many notes were kept
+  sessionId?: string | null;     // the evening's platform row — notes written to it survive
 }) {
   const say = (t: string, tone: "ok" | "noor" | "live" = "ok") => onToast?.(t, tone);
   const [items, setItems] = useState<LiveNote[]>(seed ?? []);
   const [draft, setDraft] = useState("");
+
+  /* the evening's kept words return when the tab returns — pulled
+     from the platform's own row, never a seed */
+  useEffect(() => {
+    const sid = sessionId ?? null;
+    if (!sid) return;
+    let alive = true;
+    void (async () => {
+      const r = await pullLiveNotes(sid);
+      if (!alive || !r.ok || !r.notes.length) return;
+      setItems((ns) => {
+        const ids = new Set(ns.map((n) => n.id));
+        const back = r.notes.filter((n) => !ids.has(n.id))
+          .map((n) => ({ id: n.id, t: n.atS, text: n.body, mine: true }));
+        return back.length ? [...ns, ...back] : ns;
+      });
+    })();
+    return () => { alive = false; };
+  }, [sessionId]);
 
   /* the count walks home to the parent — the ending never invents it */
   useEffect(() => { onCount?.(items.length); }, [items, onCount]);
@@ -51,9 +76,24 @@ export default function LiveNotes({
   const submit = () => {
     const t = draft.trim();
     if (!t) return;
-    setItems((ns) => [...ns, { id: `n-me-${Date.now()}`, t: elapsed, text: t, mine: true }]);
+    const stamp = elapsed;
     setDraft("");
-    say(`Kept at ${fmtStamp(elapsed)} — it will wait in the replay`, "noor");
+    if (sessionId) {
+      /* the platform's shelf first — a word claims its place only
+         when the platform has actually kept it */
+      void (async () => {
+        const r = await addLiveNote(sessionId, stamp, t);
+        if (r.ok) {
+          setItems((ns) => [...ns, { id: `n-me-${Date.now()}`, t: stamp, text: t, mine: true }]);
+          say(`Kept at ${fmtStamp(stamp)} — written to the platform, it waits in the replay`, "noor");
+        } else {
+          say(`Kept at ${fmtStamp(stamp)} — the platform could not hold it, it stays on this device`, "live");
+        }
+      })();
+    } else {
+      setItems((ns) => [...ns, { id: `n-me-${Date.now()}`, t: stamp, text: t, mine: true }]);
+      say(`Kept at ${fmtStamp(stamp)} — it stays on this device (the room has no platform record)`, "noor");
+    }
   };
 
   const copyAll = async () => {

@@ -1571,3 +1571,154 @@ export async function pullCourseRoster(courseId: string): Promise<{ rows: Roster
 }
 
 export { isCloudConfigured };
+
+/* ============================================================
+   THE VERIFIED KNOWLEDGE LAYER — sources as data, ḥifẓ as truth.
+   Nothing here fabricates: the memorization plan is the account's
+   own rows (an honest empty for a guest), a source row carries
+   its origin explicitly, and live notes persist to the platform
+   instead of dying with the tab.
+   ============================================================ */
+
+/* ---- the account's own ḥifẓ — real rows, real progress ---- */
+
+export type HifzItem = {
+  id: string;
+  surahN: number;
+  verseRange: string | null;
+  state: "new" | "learning" | "mastered";
+  pct: number;
+};
+
+export async function pullHifz(): Promise<{ items: HifzItem[]; ok: boolean }> {
+  const empty = { items: [] as HifzItem[], ok: false };
+  if (!isCloudConfigured()) return empty;
+  const db = await supabase();
+  if (!db) return empty;
+  try {
+    const { data: sess } = await db.auth.getSession();
+    if (!sess.session?.user?.id) return empty; /* a guest has no ḥifẓ rows — honestly */
+    const { data: rows, error } = await db
+      .from("memorization_items")
+      .select("id, surah_n, verse_range, state, pct")
+      .order("created_at", { ascending: true })
+      .limit(60);
+    if (error || !rows) return empty;
+    return {
+      items: rows.map((r) => ({
+        id: r.id,
+        surahN: r.surah_n,
+        verseRange: r.verse_range ?? null,
+        state: r.state === "mastered" || r.state === "learning" ? r.state : "new",
+        pct: Number(r.pct) || 0,
+      })),
+      ok: true,
+    };
+  } catch {
+    return empty;
+  }
+}
+
+export async function putHifz(item: { surahN: number; verseRange?: string; state: HifzItem["state"]; pct: number }): Promise<{ ok: boolean; error?: string }> {
+  const db = await supabase();
+  if (!db) return { ok: false, error: "cloud-not-configured" };
+  const { data: sess } = await db.auth.getSession();
+  const myId = sess.session?.user?.id;
+  if (!myId) return { ok: false, error: "not-signed-in" };
+  const { error } = await db.from("memorization_items").insert({
+    user_id: myId,
+    surah_n: item.surahN,
+    verse_range: item.verseRange ?? null,
+    state: item.state,
+    pct: item.pct,
+  });
+  return error ? { ok: false, error: error.message } : { ok: true };
+}
+
+export async function patchHifz(id: string, patch: { state?: HifzItem["state"]; pct?: number }): Promise<boolean> {
+  const db = await supabase();
+  if (!db) return false;
+  const { error } = await db.from("memorization_items").update(patch).eq("id", id);
+  return !error;
+}
+
+/* ---- knowledge sources — the verified layer, readable by all ---- */
+
+export type KnowledgeSourceRow = {
+  id: string;
+  kind: "quran" | "hadith" | "book" | "scholar" | "institution";
+  title: string;
+  titleAr: string | null;
+  reference: string;
+  arabic: string | null;
+  translation: string | null;
+  grade: string | null;
+  verified: boolean;
+};
+
+export async function pullKnowledgeSources(kind?: string, limit = 40): Promise<{ sources: KnowledgeSourceRow[]; ok: boolean }> {
+  const empty = { sources: [] as KnowledgeSourceRow[], ok: false };
+  if (!isCloudConfigured()) return empty;
+  const db = await supabase();
+  if (!db) return empty;
+  try {
+    let q = db.from("knowledge_sources")
+      .select("id, kind, title, title_ar, reference, arabic, translation, grade, verified")
+      .order("created_at", { ascending: false })
+      .limit(limit);
+    if (kind) q = q.eq("kind", kind);
+    const { data: rows, error } = await q;
+    if (error || !rows) return empty;
+    return {
+      sources: rows.map((r) => ({
+        id: r.id,
+        kind: r.kind,
+        title: r.title,
+        titleAr: r.title_ar ?? null,
+        reference: r.reference,
+        arabic: r.arabic ?? null,
+        translation: r.translation ?? null,
+        grade: r.grade ?? null,
+        verified: !!r.verified,
+      })),
+      ok: true,
+    };
+  } catch {
+    return empty;
+  }
+}
+
+/* ---- live notes — kept words that survive the evening (P1-13) ---- */
+
+export type LiveNoteRow = { id: string; atS: number; body: string; at: number };
+
+export async function pullLiveNotes(sessionId: string): Promise<{ notes: LiveNoteRow[]; ok: boolean }> {
+  const empty = { notes: [] as LiveNoteRow[], ok: false };
+  if (!isCloudConfigured()) return empty;
+  const db = await supabase();
+  if (!db || !isServerId(sessionId)) return empty;
+  try {
+    const { data: rows, error } = await db
+      .from("live_notes")
+      .select("id, at_s, body, created_at")
+      .eq("session_id", sessionId)
+      .order("at_s", { ascending: true })
+      .limit(200);
+    if (error || !rows) return empty;
+    return {
+      notes: rows.map((r) => ({ id: r.id, atS: r.at_s, body: r.body, at: new Date(r.created_at).getTime() })),
+      ok: true,
+    };
+  } catch {
+    return empty;
+  }
+}
+
+export async function addLiveNote(sessionId: string, atS: number, body: string): Promise<{ ok: boolean; error?: string }> {
+  const db = await supabase();
+  if (!db) return { ok: false, error: "cloud-not-configured" };
+  const { data: sess } = await db.auth.getSession();
+  if (!sess.session?.user?.id) return { ok: false, error: "not-signed-in" };
+  const { error } = await db.from("live_notes").insert({ session_id: sessionId, user_id: sess.session.user.id, at_s: Math.max(0, Math.round(atS)), body: body.trim() });
+  return error ? { ok: false, error: error.message } : { ok: true };
+}

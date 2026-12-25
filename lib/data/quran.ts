@@ -154,11 +154,9 @@ export const KURSI: Ayah[] = [
   { n: 255, ar: "ٱللَّهُ لَا إِلَٰهَ إِلَّا هُوَ ٱلْحَىُّ ٱلْقَيُّومُ ۚ لَا تَأْخُذُهُۥ سِنَةٌ وَلَا نَوْمٌ ۚ لَهُۥ مَا فِى ٱلسَّمَٰوَٰتِ وَمَا فِى ٱلْأَرْضِ", en: "Allah — there is no deity except Him, the Ever-Living, the Sustainer. Neither drowsiness overtakes Him nor sleep. To Him belongs whatever is in the heavens and the earth." },
 ];
 
-export const MEMORIZE_PLAN = [
-  { id: "mp1", label: "al-Fātiḥah", ar: "الفاتحة", state: "Mastered", pct: 100 },
-  { id: "mp2", label: "al-Mulk · 1–5", ar: "الملك", state: "3 / 5", pct: 60 },
-  { id: "mp3", label: "Ayat al-Kursī", ar: "آية الكرسي", state: "Queued", pct: 0 },
-];
+/* the fabricated ḥifẓ plan is retired — the memorization plan is the
+   account's own rows (memorization_items), pulled by QuranScreen */
+
 
 /* ---- noor ---------------------------------------------------- */
 

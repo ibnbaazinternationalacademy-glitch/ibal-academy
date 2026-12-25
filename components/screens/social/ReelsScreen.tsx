@@ -285,7 +285,7 @@ export default function ReelsScreen() {
                     <span className="mono text-[0.52rem] tracking-[0.1em] text-[var(--l-40)]">{r.commentCount > 0 ? String(r.commentCount) : "REPLIES"}</span>
                   </button>
                   <button
-                    onClick={() => toggleSave(r.id, "your collection")}
+                    onClick={() => toggleSave(r.id, "your collection", "reel")}
                     aria-pressed={!!saved[r.id]}
                     className={`flex min-h-[54px] flex-col items-center gap-1.5 transition-transform active:scale-95 ${saved[r.id] ? "glow-warm" : ""}`}
                     aria-label="Save this short"
@@ -366,7 +366,7 @@ export default function ReelsScreen() {
             {/* save + share — the honest pair */}
             <div className="mt-4 flex gap-2.5">
               <button
-                onClick={() => { if (current) toggleSave(current.id, "your collection"); }}
+                onClick={() => { if (current) toggleSave(current.id, "your collection", "reel"); }}
                 aria-pressed={!!current && !!saved[current.id]}
                 className={`glass glass--veil flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full text-[0.72rem] transition-all active:scale-[0.98] ${current && saved[current.id] ? "glow-warm text-[var(--noor)]" : "text-[var(--l-60)]"}`}
               >

@@ -24,7 +24,7 @@ import {
   pullMySaved, setSavedServer, pullReelsFeed, pushReel, setReelLike,
   pullGroups, pushGroup, joinGroup, pullGroupThreads, pushGroupThread,
   pullThreadReplies, pushGroupThreadReply,
-  pushPeerNotification, pullNotifications, pullLiveSessions,
+  pushPeerNotification, pullNotifications, markNotificationsRead, pullLiveSessions,
   type MappedCourse, type MappedLesson, type MappedLibItem, type MappedReel,
   type MappedGroup, type MappedThread, type MappedReply, type MappedLiveSession,
   type CertificateRow, type StudyState, type SavedKind,
@@ -215,7 +215,7 @@ type Ctx = {
   setNoorOpen: (v: boolean) => void;
   /* data ops */
   saved: Record<string, boolean>;
-  toggleSave: (id: string, label?: string) => void;
+  toggleSave: (id: string, label?: string, kind?: "post" | "library_item" | "surah" | "lesson" | "course" | "replay" | "reel") => void;
   likes: Record<string, boolean>;
   toggleLike: (id: string, n?: number) => void;
   /* reactions — words, not numbers; one chosen word per post */
@@ -813,10 +813,13 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
 
   const markNotifRead = useCallback((id: string) => {
     setNotifItems((ns) => ns.map((n) => (n.id === id ? { ...n, read: true } : n)));
+    /* the platform's row is marked too — a read bell never returns */
+    if (isServerId(id)) void markNotificationsRead([id]);
   }, []);
 
   const markNotifsRead = useCallback(() => {
     setNotifItems((ns) => ns.map((n) => ({ ...n, read: true })));
+    void markNotificationsRead();
   }, []);
 
   const pushNotif = useCallback((n: Omit<NotifItem, "id" | "ts" | "read"> & { id?: string }) => {
@@ -958,7 +961,12 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
         setNotifItems((local) => {
           const byId = new Map<string, NotifItem>();
           for (const l of local) byId.set(l.id, l);
-          for (const c of cloud) byId.set(c.id, c);
+          /* a bell rung read on this device stays read — the cloud's
+             unread copy may simply not have heard it yet */
+          for (const c of cloud) {
+            const prev = byId.get(c.id);
+            byId.set(c.id, prev ? { ...c, read: c.read || prev.read } : c);
+          }
           return [...byId.values()].sort((a, b) => b.ts - a.ts);
         });
       }
@@ -1195,12 +1203,30 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const toggleSave = useCallback(
-    (id: string, label?: string) => {
+    (id: string, label?: string, kind: SavedKind = "library_item") => {
       const next = !saved[id];
       setSaved((s) => ({ ...s, [id]: next }));
-      if (next) toast(label ? `Saved — ${label}` : "Saved to your library", "noor");
+      if (!next) { toast("Removed from your library", "ok"); return; }
+      /* a server-known thing is written to the platform's shelf — the
+         toast claims a shelf only when the platform has it */
+      if (isServerId(id) && !user?.guest) {
+        void setSavedServer(kind, id, true).then((ok) => {
+          toast(
+            ok
+              ? (label ? `Saved — ${label}` : "Saved to your library")
+              : "The platform could not hold it — the save stays on this device",
+            ok ? "noor" : "live",
+          );
+        });
+        return;
+      }
+      if (user?.guest) {
+        toast("Saved on this device — a guest's shelf travels only with the browser", "ok");
+        return;
+      }
+      toast(label ? `Saved — ${label}` : "Saved to your library", "noor");
     },
-    [saved, toast]
+    [saved, toast, user?.guest]
   );
 
   const toggleLike = useCallback((id: string) => {

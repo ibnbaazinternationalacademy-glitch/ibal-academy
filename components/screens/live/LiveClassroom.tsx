@@ -89,6 +89,9 @@ export default function LiveClassroom({ id }: { id?: string }) {
   const [busQA, setBusQA] = useState<BusQA[]>([]);
   const [busHands, setBusHands] = useState<BusHand[]>([]);
   const recRef = useRef<RecSession | null>(null);
+  /* the evening's platform row — opened at GO LIVE, it is the shelf
+     the room's kept words are written to */
+  const [liveSessionId, setLiveSessionId] = useState<string | null>(null);
   /* the poll's tally lives in the rendered poll state; the mirror
      lets the heartbeat's re-announce refresh an OPEN door without
      ever wiping the votes the room has already cast */
@@ -582,6 +585,7 @@ export default function LiveClassroom({ id }: { id?: string }) {
         toast(`The hall is open, but its record could not open — ${sess.error}. The gathering holds on this screen only.`, "ok");
         return;
       }
+      setLiveSessionId(sess.sessionId);
       const auth = await createHostAuthority();
       if (!auth) {
         toast("The hall is open, but this browser cannot mint the room's key — the gathering holds on this screen only.", "ok");
@@ -741,7 +745,7 @@ export default function LiveClassroom({ id }: { id?: string }) {
     <div className="flex min-h-0 flex-1 flex-col">
       {/* the room's own notes — nothing is seeded; every line is written
           by a real hand while the room meets */}
-      <LiveNotes notes={[]} elapsed={elapsed} height="flex-1" onToast={(t, tone) => toast(t, tone)} onCount={onNotesCount} />
+      <LiveNotes notes={[]} elapsed={elapsed} height="flex-1" sessionId={liveSessionId} onToast={(t, tone) => toast(t, tone)} onCount={onNotesCount} />
     </div>
   );
 
