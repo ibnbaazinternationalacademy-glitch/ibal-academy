@@ -1,6 +1,11 @@
 # the deployment carries the app, not the paper trail — the serverless
 # build needs the Next.js source and its config; everything else stays
-# on this machine (28MB of docs/ alone never crosses the wire)
+# on this machine (28MB of docs/ alone never crosses the wire).
+# Build homes (.next/.next-prod) are machine artifacts too — the server
+# builds its own from source; uploading ours once hit the size limit.
+.next
+.next-prod
+.vercel
 docs
 download
 upload
