@@ -1,0 +1,14 @@
+# the deployment carries the app, not the paper trail — the serverless
+# build needs the Next.js source and its config; everything else stays
+# on this machine (28MB of docs/ alone never crosses the wire)
+docs
+download
+upload
+scripts
+tests
+supabase
+test-results
+playwright.config.ts
+vitest.config.ts
+qa-*.png
+tsconfig.tsbuildinfo
