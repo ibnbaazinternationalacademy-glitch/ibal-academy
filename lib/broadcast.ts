@@ -53,13 +53,17 @@ export function setIceServers(servers: RTCIceServer[]): void {
 
    A viewer on a phone network sits behind a symmetric NAT; STUN
    alone cannot open a pair there, and the seminar must reach
-   every phone. The relay's coordinates live in the platform's
-   own flag table (key='turn'), readable by anonymous hands under
-   a policy scoped to that single row, so a guest's browser can
-   merge the relay without signing in. The credentials in that
-   row are public to the room's visitors by design — rotate the
-   key after the gathering. No row, no JSON, no urls → the call
-   returns and STUN keeps carrying, stated, not hidden.
+   every phone. The relay's coordinates are minted per visit by
+   the platform's own door — GET /api/turn answers short-lived
+   username/credential pairs (the coturn REST scheme) so no
+   static secret is ever world-readable; guests merge the relay
+   exactly as students do. The legacy feature_flags row (key=
+   'turn') remains as a dev/local fallback: migration 0010
+   deletes it in production, and when the row is gone the API
+   leg is the only one that can answer.
+
+   No answer, no urls, misshapen JSON → the call returns and
+   STUN keeps carrying, stated, not hidden.
 
    Fire-and-forget: the first paint never waits on it, and a
    host that goes live minutes after the page loaded gives the
@@ -67,6 +71,37 @@ export function setIceServers(servers: RTCIceServer[]): void {
 export async function loadTurnConfig(): Promise<void> {
   try {
     if (typeof window === "undefined") return;
+    await mergeTurnFromApi();
+    await mergeTurnFromLegacyRow();
+  } catch {
+    /* no relay tonight — STUN carries what it can, honestly */
+  }
+}
+
+/* the platform's own mint: same-origin, cache-free, one ask */
+async function mergeTurnFromApi(): Promise<void> {
+  try {
+    const res = await fetch("/api/turn", { cache: "no-store" });
+    if (!res.ok) return; /* 503 = honestly unconfigured; anything else retries next room */
+    const cfg = (await res.json()) as {
+      urls?: string[] | string;
+      username?: string;
+      credential?: string;
+    };
+    const urls = Array.isArray(cfg.urls) ? cfg.urls : cfg.urls ? [cfg.urls] : [];
+    if (!urls.length || !cfg.username || !cfg.credential) return;
+    setIceServers([
+      ...ICE_SERVERS,
+      { urls, username: cfg.username, credential: cfg.credential },
+    ]);
+  } catch {
+    /* the door is unreachable from this network — the row leg below may still answer */
+  }
+}
+
+/* the dev/local fallback: the pre-0010 flag row */
+async function mergeTurnFromLegacyRow(): Promise<void> {
+  try {
     const { supabase } = await import("@/lib/supabase");
     const sb = await supabase();
     if (!sb) return;
