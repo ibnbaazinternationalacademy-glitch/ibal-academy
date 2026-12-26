@@ -33,11 +33,17 @@ export default defineConfig({
     { name: "e2e", testMatch: "e2e/**/*.spec.ts" },
   ],
   /* the gate runs against the real production artifact — the build
-     must succeed for the browser to even open */
+     must succeed for the browser to even open. reuseExistingServer
+     stays FALSE: a stale `next start` from an earlier run would let
+     the gate test yesterday's build without anyone noticing (found
+     live in the production rehearsal — the orphan served deleted
+     chunks and every test timed out). If the port is busy the gate
+     fails loudly instead; kill-stale-server.mjs runs first and now
+     PROVES the port is free before playwright starts. */
   webServer: {
     command: "npx next start -p 3100",
     port: 3100,
-    reuseExistingServer: true,
+    reuseExistingServer: false,
     timeout: 60_000,
   },
 });
