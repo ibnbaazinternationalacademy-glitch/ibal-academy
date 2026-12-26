@@ -48,6 +48,12 @@ export type RoomState = {
   streaming: boolean;   // the host is publishing camera/mic — a real stream exists
   pinned: { who: string; text: string } | null;
   poll: { q: string; options: string[]; open: boolean } | null;
+  /* THE STAGE — the hands the host seated, carried in the room's
+     own state so every device holds the same truth: who stands,
+     who holds the one light, who keeps the door with the host.
+     No seat claims an audio path — this room's stage is a place in
+     the room's record, not a second microphone. */
+  stage?: { id: string; n: string; spotlight?: boolean; cohost?: boolean }[];
 };
 
 /* THE STREAM ID — the mint. Unambiguous letters and figures only
@@ -104,6 +110,9 @@ export type BusHand = {
   name: string;
   note: string;
   state: "raised" | "admitted" | "lowered";
+  /* the raiser's own bus id — the host's answer (admit, lower) can
+     then reach the hand that raised it, on the device that raised it */
+  who?: string;
 };
 
 export type BusReaction = { id: string; room: string; key: string };
@@ -155,7 +164,9 @@ export type SignalEvent =
 
 export type LiveHandle = {
   id: string;
-  send: (text: string) => void;
+  /* speak — the room's own law: a muted hand's word is not carried,
+     and the sender is told so by the return (never a silent drop) */
+  send: (text: string) => boolean;
   react: (key: string) => void;
   caption: (text: string, lang: string, ar?: string) => void;
   ask: (text: string) => void;
@@ -829,9 +840,11 @@ export function joinLive(
   const handle: LiveHandle = {
     id,
     send: (text) => {
+      if ((mutedUntil.get(id) ?? 0) > Date.now()) return false; /* the host rested this voice — the room does not carry it */
       const msg: BusChat = { id: uid(), room, who: id, name: me.name, text, at: Date.now() };
       chatLog.set(msg.id, msg);
       post({ t: "chat", msg } satisfies BusEvent);
+      return true;
     },
     react: (key) => post({ t: "reaction", r: { id: uid(), room, key } } satisfies BusEvent),
     caption: (text, lang, ar) => {
@@ -858,7 +871,7 @@ export function joinLive(
       emitQA();
     },
     raiseHand: (note) => {
-      const hand: BusHand = { id: uid(), room, name: me.name, note, state: "raised" };
+      const hand: BusHand = { id: uid(), room, name: me.name, note, state: "raised", who: id };
       handLog.set(hand.id, hand);
       post({ t: "hand", h: hand } satisfies BusEvent);
       emitHands();

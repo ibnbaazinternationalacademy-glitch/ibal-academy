@@ -32,7 +32,7 @@ import { useLinkQuality } from "@/components/lumen/live/ConnectionDot";
 import FloatingComments from "@/components/lumen/live/FloatingComments";
 import { ExperimentalBanner, StreamIdChip, LiveSignupPrompt, signupPromptDismissed } from "@/components/lumen/live/StreamBadge";
 import { PiPControl, FloatingMiniVideo, useStagePiP } from "@/components/lumen/live/VideoMiniPlayer";
-import { filterComments } from "@/lib/chatFilter";
+import { filterComments, filterComment, filterRefusal } from "@/lib/chatFilter";
 import HostTools, { type HostHand, type HostPoll, type StageSeat } from "@/components/lumen/live/HostTools";
 
 /* ============================================================
@@ -51,15 +51,14 @@ import HostTools, { type HostHand, type HostPoll, type StageSeat } from "@/compo
 
 type PanelKey = "chat" | "qa" | "notes" | "noor" | "people";
 
-type ChatMsg = { id: string; who: string | null; text: string; t: string; removed?: boolean };
+type ChatMsg = { id: string; who: string | null; text: string; t: string; removed?: boolean; busId?: string | null };
 
 /* THE HONESTY LAW OF THIS ROOM: no seeded chat, no seeded stage,
-   no seeded hands, no seeded polls, no invented audience counts.
-   A room holds only what real hands put in it — the bus carries
-   every word, every heartbeat, every vote. An empty room says it
-   is empty. */
-
-const AMBIENT_WORDS: ReactionKey[] = ["amin", "loved", "beneficial", "beautiful"];
+   no seeded hands, no seeded polls, no invented audience counts,
+   no decorative network meters. A room holds only what real hands
+   put in it — the bus carries every word, every heartbeat, every
+   vote, and the line's quality is measured, never guessed. An
+   empty room says it is empty. */
 
 export default function LiveClassroom({ id }: { id?: string }) {
   const { go, user, toast, setNoorOpen, setNoorSeed } = useIBAL();
@@ -206,6 +205,14 @@ export default function LiveClassroom({ id }: { id?: string }) {
         onReaction: (r) => setPulse({ id: ++pulseId.current, k: r.key as ReactionKey }),
         onQA: (qs) => setBusQA(qs),
         onHand: (hs) => setBusHands(hs),
+        onMute: ({ target, until }) => {
+          /* the host's real word reaches the hand it was spoken to —
+             their voice rests, the room keeps watching */
+          if (target === (busRef.current?.id ?? "__none__")) {
+            setSelfMutedUntil(until);
+            toast("The host rested your voice for ten minutes — watching continues", "ok");
+          }
+        },
         onPollVote: (idx) => {
           /* a hand from another device — the bus has deduped it per
              voter; the rendered tally is the one that moves */
@@ -223,7 +230,7 @@ export default function LiveClassroom({ id }: { id?: string }) {
           }
           if (ev.t === "sig-offer") subRef.current?.offer(ev.from, ev.sdp);
         },
-        onRTT: () => { /* the ConnectionDot keeps its own quality curve */ },
+        onRTT: (ms) => link.report(ms),
       },
     );
     busRef.current = handle;
@@ -320,10 +327,19 @@ export default function LiveClassroom({ id }: { id?: string }) {
 
   /* the host's side of the room — quiet authority, one drawer */
   const [hostOpen, setHostOpen] = useState(false);
-  const [seats, setSeats] = useState<StageSeat[]>([]);
   const [hands, setHands] = useState<HostHand[]>([]);
   const [slowMode, setSlowMode] = useState(false);
   const [poll, setPoll] = useState<HostPoll>({ q: "", options: [], votes: [0, 0, 0], open: false });
+  /* THE STAGE RIDES THE ROOM'S OWN STATE — the seats every device
+     sees are the seats the host's hand put there (patchState, signed
+     when the ledger opened the room). No seat lives on one device. */
+  const seats: StageSeat[] = roomState?.stage ?? [];
+  /* the host's word that rested this voice — the composer answers it,
+     the words return when the clock says so */
+  const [selfMutedUntil, setSelfMutedUntil] = useState(0);
+  /* the replay reached its shelf this evening — the teacher's table
+     can then honestly offer it */
+  const [replayShelved, setReplayShelved] = useState(false);
   /* presence is counted from real heartbeats when the room is open —
      never a random walk. A closed room shows only the truth:
      it holds whoever is actually inside — one hand, arriving. */
@@ -352,7 +368,9 @@ export default function LiveClassroom({ id }: { id?: string }) {
   const [chatDraft, setChatDraft] = useState("");
   const chatRef = useRef<HTMLDivElement>(null);
 
-  /* the room's whole conversation — kept history plus the living words */
+  /* the room's whole conversation — kept history plus the living words;
+     every live word carries its author's bus id so the host's moderation
+     reaches the real hand, never a display name */
   const allChat = useMemo<ChatMsg[]>(() => {
     const live = busChat.map((c) => ({
       id: c.id,
@@ -360,6 +378,7 @@ export default function LiveClassroom({ id }: { id?: string }) {
       text: c.deleted ? "(removed by the host)" : c.text,
       t: new Date(c.at).toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", hour12: false }),
       removed: c.deleted,
+      busId: c.who === busRef.current?.id ? null : (c.who || null),
     }));
     return [...chat, ...live];
   }, [chat, busChat]);
@@ -383,17 +402,36 @@ export default function LiveClassroom({ id }: { id?: string }) {
   /* the prompt's dismissal keeps the layout honest */
   const [promptGone, setPromptGone] = useState(() => signupPromptDismissed());
 
-  /* the room speaks on its own only in the kept-history gathering —
-     a live room carries real hands, not scripted pulses */
+  /* (the room no longer speaks to itself — the scripted ambient pulses
+     that played over a quiet stage are retired: a word rises only when
+     a real hand sends it) */
+
+  /* THE LINE'S OWN PULSE — while the room is open, its bus is asked
+     every few seconds and the pong's real round trip feeds the link
+     dot. A media line that admits trouble says so immediately. */
   useEffect(() => {
-    if (roomOpen) return;
-    const iv = setInterval(() => {
-      if (document.hidden) return;
-      const k = AMBIENT_WORDS[Math.floor(Math.random() * AMBIENT_WORDS.length)];
-      setPulse({ id: ++pulseId.current, k });
-    }, 8200);
+    if (!roomOpen) return;
+    const iv = setInterval(() => busRef.current?.ping(), 4000);
     return () => clearInterval(iv);
   }, [roomOpen]);
+  useEffect(() => {
+    if (pcState === "failed" || pcState === "disconnected") link.report(null);
+  }, [pcState, link]);
+
+  /* a raised hand hears the host's answer — the hand carries its own
+     bus id, so the device that raised it sees admit and lower */
+  useEffect(() => {
+    const mine = busHands.find((h) => h.who && h.who === busRef.current?.id);
+    if (!mine) return;
+    if (mine.state === "admitted" && hand) {
+      setHand(false);
+      toast("The host seated you on the stage — the room sees your name in light", "noor");
+    } else if (mine.state === "lowered" && hand) {
+      setHand(false);
+      toast("Your hand was lowered with thanks", "ok");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [busHands]);
 
   /* the clock — the room's real age, told in seconds */
   useEffect(() => {
@@ -491,14 +529,28 @@ export default function LiveClassroom({ id }: { id?: string }) {
   const sendChat = () => {
     const t = chatDraft.trim();
     if (!t) return;
+    /* THE NOISE GATE HOLDS THE SENDER TOO — a refused word explains
+       itself; the room never takes what the gate would later drop */
+    const v = filterComment(t, busRef.current?.id ?? "");
+    if (!v.ok) { toast(filterRefusal(v.reason), "ok"); return; }
+    /* the host's resting word is real — a rested voice does not
+       pretend to speak */
+    if (Date.now() < selfMutedUntil) {
+      toast("The host rested your voice — it returns shortly", "ok");
+      return;
+    }
     /* slow mode is real: the host's switch throttles this very hand */
     if (roomState?.slowMode && Date.now() - lastSendRef.current < 10000) {
       toast("Slow mode — the room speaks one word at a time. A few breaths, then yours.", "ok");
       return;
     }
     lastSendRef.current = Date.now();
-    busRef.current?.send(t);
-    setChat((c) => [...c, { id: `me-${c.length}-${Date.now()}`, who: "you", text: t, t: mmss }]);
+    const carried = busRef.current?.send(v.text);
+    if (carried === false) {
+      toast("The host rested your voice — it returns shortly", "ok");
+      return;
+    }
+    setChat((c) => [...c, { id: `me-${c.length}-${Date.now()}`, who: "you", text: v.text, t: mmss }]);
     setChatDraft("");
   };
 
@@ -702,6 +754,7 @@ export default function LiveClassroom({ id }: { id?: string }) {
       return false;
     }
     const saved = await saveReplayPath(sid, up.path);
+    if (saved) setReplayShelved(true);
     if (announce) toast(saved ? "The replay reached its shelf — it outlives tonight" : "The replay reached the vault, but its shelf could not be written", saved ? "noor" : "live");
     return saved;
   };
@@ -767,6 +820,11 @@ export default function LiveClassroom({ id }: { id?: string }) {
           </p>
         )}
       </div>
+      {Date.now() < selfMutedUntil ? (
+        <p className="mono mt-3 border-t border-[var(--l-06)] pt-3 text-center text-[0.54rem] leading-[1.9] tracking-[0.14em] text-[var(--warn)]" aria-live="polite">
+          THE HOST RESTED YOUR VOICE · RETURNS {new Date(selfMutedUntil).toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", hour12: false })}
+        </p>
+      ) : (
       <div className="mt-3 flex items-center gap-2.5 border-t border-[var(--l-06)] pt-3">
         <input
           value={chatDraft}
@@ -786,6 +844,7 @@ export default function LiveClassroom({ id }: { id?: string }) {
           <Send size={14} color={chatDraft.trim() ? "var(--s-2)" : "var(--l-20)"} />
         </button>
       </div>
+      )}
     </div>
   );
 
@@ -839,7 +898,12 @@ export default function LiveClassroom({ id }: { id?: string }) {
         isHost={isHost}
         onAsk={(text) => busRef.current?.ask(text)}
         onVote={(qid) => busRef.current?.voteQA(qid)}
-        onAnswer={(qid) => busRef.current?.answerQA(qid, "Answered in the room — the replay keeps the full reply.")}
+        onAnswer={(qid, answer) => {
+          /* the host's own words settle the question — the room keeps
+             what was really said, never a canned record */
+          busRef.current?.answerQA(qid, answer.trim() || "Settled in the room — no written record kept.");
+          toast(answer.trim() ? "Your answer settled it — the room keeps your words" : "Settled — no written record was kept", "noor");
+        }}
         onToast={(t, tone) => toast(t, tone)}
       />
     </div>
@@ -865,42 +929,64 @@ export default function LiveClassroom({ id }: { id?: string }) {
     </div>
   );
 
-  /* the people of the room — seats, your seat, the quiet listeners */
-  const peopleBody = (compact: boolean) => (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className={`flex min-h-0 flex-1 flex-col ${compact ? "gap-2" : "gap-2.5"} overflow-y-auto`} style={{ scrollbarWidth: "none" }}>
-        {seats.map((p) => (
-          <div key={p.id} className="flex items-center gap-3.5 rounded-[var(--r-md)] px-4 py-3" style={p.spotlight
-            ? { background: "rgba(239,230,209,0.07)", boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.24)" }
-            : { background: "rgba(255,255,255,0.05)" }}>
-            <Avatar initials={p.id.toUpperCase()} size={36} tone={p.spotlight ? "noor" : "default"} />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[0.85rem] text-[var(--l-100)]">{p.n}</p>
-              <p className="mono text-[0.48rem] tracking-[0.14em] text-[var(--l-20)]">
-                {p.spotlight ? "SPOTLIT" : "SEATED"}{p.cohost ? " · CO-HOST" : ""}
-              </p>
+  /* the people of the room — the stage the room's state carries, the
+     hands the bus actually counts, your seat. Every name here is a
+     live presence; a quiet room lists the hands it truly holds */
+  const peopleBody = (compact: boolean) => {
+    const seatIds = new Set(seats.map((s) => s.id));
+    const others = roomOpen ? peers.filter((p) => !seatIds.has(p.id)) : [];
+    return (
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className={`flex min-h-0 flex-1 flex-col ${compact ? "gap-2" : "gap-2.5"} overflow-y-auto`} style={{ scrollbarWidth: "none" }}>
+          {/* the stage — the room's own record, the same on every device */}
+          {seats.map((p) => (
+            <div key={p.id} className="flex items-center gap-3.5 rounded-[var(--r-md)] px-4 py-3" style={p.spotlight
+              ? { background: "rgba(239,230,209,0.07)", boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.24)" }
+              : { background: "rgba(255,255,255,0.05)" }}>
+              <Avatar initials={p.n.slice(0, 2).toUpperCase()} size={36} tone={p.spotlight ? "noor" : "default"} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[0.85rem] text-[var(--l-100)]">{p.n}</p>
+                <p className="mono text-[0.48rem] tracking-[0.14em] text-[var(--l-20)]">
+                  {p.spotlight ? "SPOTLIT" : "ON STAGE"}{p.cohost ? " · CO-HOST" : ""}
+                </p>
+              </div>
+              {isHost && <Shield size={13} color="var(--noor)" aria-label="Seated by the host" />}
             </div>
-            {p.mic ? <Mic size={13} color="var(--ok)" aria-label="Mic on" /> : <MicOff size={13} color="var(--l-20)" aria-label="Muted" />}
+          ))}
+          {/* the room — every name a heartbeat the bus really counted */}
+          {others.map((p) => (
+            <div key={p.id} className="flex items-center gap-3.5 rounded-[var(--r-md)] px-4 py-3" style={{ background: "rgba(255,255,255,0.05)" }}>
+              <Avatar initials={p.name.slice(0, 2).toUpperCase()} size={36} tone="default" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[0.85rem] text-[var(--l-100)]">{p.name}</p>
+                <p className="mono text-[0.48rem] tracking-[0.14em] text-[var(--l-20)]">{p.role === "host" ? "HOLDS THE DESK" : "SEATED"}</p>
+              </div>
+              {p.role === "host" ? <Radio size={13} color="var(--live)" aria-label="The host" /> : null}
+            </div>
+          ))}
+          {/* your seat — honest light */}
+          <div className="flex items-center gap-3.5 rounded-[var(--r-md)] px-4 py-3" style={cam
+            ? { background: "rgba(239,230,209,0.06)", boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.2)" }
+            : { background: "rgba(255,255,255,0.05)" }}>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full">
+              {cam ? <Avatar initials={user?.initials ?? "—"} size={36} tone="noor" /> : <VideoOff size={14} color="var(--l-20)" />}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[0.85rem] text-[var(--l-100)]">{user?.name ?? "You"}<span className="mono ml-2 text-[0.5rem] tracking-[0.14em] text-[var(--noor-deep)]">YOU</span></p>
+              <p className="mono text-[0.48rem] tracking-[0.14em] text-[var(--l-20)]">{mic ? "MIC ON" : "MUTED"} · {cam ? "CAMERA ON" : "CAMERA OFF"}</p>
+            </div>
+            {hand && <Hand size={13} color="var(--noor)" aria-label="Your hand is raised" />}
+            {!mic && <MicOff size={13} color="var(--l-20)" aria-label="You are muted" />}
           </div>
-        ))}
-        {/* your seat — honest light */}
-        <div className="flex items-center gap-3.5 rounded-[var(--r-md)] px-4 py-3" style={cam
-          ? { background: "rgba(239,230,209,0.06)", boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.2)" }
-          : { background: "rgba(255,255,255,0.05)" }}>
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full">
-            {cam ? <Avatar initials={user?.initials ?? "—"} size={36} tone="noor" /> : <VideoOff size={14} color="var(--l-20)" />}
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[0.85rem] text-[var(--l-100)]">{user?.name ?? "You"}<span className="mono ml-2 text-[0.5rem] tracking-[0.14em] text-[var(--noor-deep)]">YOU</span></p>
-            <p className="mono text-[0.48rem] tracking-[0.14em] text-[var(--l-20)]">{mic ? "MIC ON" : "MUTED"} · {cam ? "CAMERA ON" : "CAMERA OFF"}</p>
-          </div>
-          {hand && <Hand size={13} color="var(--noor)" aria-label="Your hand is raised" />}
-          {!mic && <MicOff size={13} color="var(--l-20)" aria-label="You are muted" />}
+          {!roomOpen && (
+            <p className="mono py-3 text-center text-[0.5rem] leading-[1.9] tracking-[0.16em] text-[var(--l-20)]">
+              THE ROOM IS QUIET — IT HOLDS ONLY YOU UNTIL ITS HOST OPENS IT
+            </p>
+          )}
         </div>
-        <p className="mono py-2 text-center text-[0.5rem] tracking-[0.16em] text-[var(--l-20)]">+{Math.max(0, audience - seats.length - 1)} QUIET LISTENERS</p>
       </div>
-    </div>
-  );
+    );
+  };
 
   const sheetBody = (k: PanelKey) => {
     if (k === "chat") return chatBody;
@@ -1217,7 +1303,7 @@ export default function LiveClassroom({ id }: { id?: string }) {
           </span>
         )}
         <span className="mono flex items-center gap-1.5 rounded-full px-3 py-2.5 text-[0.5rem] tracking-[0.14em] text-[var(--l-40)]" style={{ background: "rgba(0,0,0,0.4)", backdropFilter: "blur(10px)" }}>
-          <span className="h-1.5 w-1.5 rounded-full" style={{ background: link === "steady" ? "var(--ok)" : "var(--warn)" }} aria-hidden /> {audience} GATHERED
+          <span className="h-1.5 w-1.5 rounded-full" style={{ background: link.quality === "steady" ? "var(--ok)" : link.quality === "recovering" ? "var(--warn)" : "var(--l-20)" }} aria-hidden /> {audience} GATHERED
         </span>
         {roomOpen && <StreamIdChip streamId={roomState?.streamId} onToast={toast} />}
         {/* the word palette — opens downward from the top edge */}
@@ -1268,8 +1354,15 @@ export default function LiveClassroom({ id }: { id?: string }) {
             const next = !hand;
             setHand(next);
             playSound(next ? "live.hand" : "live.mic.off");
-            if (next) busRef.current?.raiseHand("A question for the teacher");
-            toast(next ? "Your hand is raised — the teacher sees" : "Hand lowered", "noor");
+            if (next) {
+              busRef.current?.raiseHand("A question for the teacher");
+              toast("Your hand is raised — the teacher sees", "noor");
+            } else {
+              /* lowering is real too — the room's list lets the hand go */
+              const mine = busHands.find((h) => h.who === busRef.current?.id && h.state === "raised");
+              if (mine) busRef.current?.setHandState(mine.id, "lowered");
+              toast("Hand lowered", "noor");
+            }
             poke();
           }} />
           <PillButton label="Your notes" icon={FileText} active={panel === "notes"} onClick={() => openPanel("notes")} />
@@ -1403,26 +1496,51 @@ export default function LiveClassroom({ id }: { id?: string }) {
         )}
       </AnimatePresence>
 
-      {/* resources — the teacher's table, on request */}
+      {/* resources — the room's own table: only what the evening really
+          holds. The materials are the room's real artifacts — its kept
+          words, Noor's keypoints from those same words, and the replay
+          when one has actually reached its shelf. Nothing here is a
+          promise the room has not kept. */}
       <AnimatePresence>
         {resources && !presenting && (
           <ImmersiveSheet open onClose={() => setResources(false)} label="The teacher's table" side="right">
             <div className="flex max-h-full min-h-0 flex-col">
               <div className="flex shrink-0 items-center justify-between px-5 pb-3 pt-4" style={{ borderBottom: "1px solid var(--l-06)" }}>
-                <span className="kicker !text-[0.56rem]">TEACHER&apos;S TABLE · TONIGHT&apos;S MATERIALS</span>
+                <span className="kicker !text-[0.56rem]">TEACHER&apos;S TABLE · THE EVENING&apos;S OWN MATERIALS</span>
                 <button onClick={() => setResources(false)} aria-label="Close resources" className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--l-40)] hover:bg-[rgba(255,255,255,0.06)]"><X size={13} /></button>
               </div>
               <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-5 py-4">
                 {[
-                  { t: "Scales Reference Deck — Forms V & VI", k: "PDF · 8 pages" },
-                  { t: "Tonight's whiteboard (kept live)", k: "BOARD · updating" },
-                  { t: "Session 14 — Noor's running summary", k: "NOTES · auto-generated" },
+                  {
+                    key: "notes",
+                    open: () => { setResources(false); if (window.innerWidth < 1024) openPanel("notes"); else openDesk("notes"); },
+                    t: notesLines.length > 0 ? `The room's kept words — ${notesLines.length} lines` : "The room's kept words — none written yet",
+                    k: notesLines.length > 0 ? `NOTES · ${Math.floor(elapsed / 60)} MIN KEPT` : "NOTES · OPEN THE PANEL TO WRITE",
+                    live: notesLines.length > 0,
+                  },
+                  {
+                    key: "noor",
+                    open: () => { setResources(false); if (window.innerWidth < 1024) openPanel("noor"); else openDesk("noor"); },
+                    t: notesLines.length > 0 ? `Noor's keypoints — from the room's own words` : "Noor's keypoints — waiting for the room's first words",
+                    k: notesLines.length > 0 ? "NOOR · LISTENING" : "NOOR · NOTHING TO KEEP YET",
+                    live: notesLines.length > 0,
+                  },
+                  {
+                    key: "replay",
+                    open: () => { if (replayShelved) { setResources(false); go("live/replay"); } },
+                    t: replayShelved ? "The replay — kept on the shelf" : recording ? "The replay — recording now, shelved when it rests" : "The replay — nothing is being kept",
+                    k: replayShelved ? "REPLAY · ON THE SHELF" : recording ? "REPLAY · THE RECORDER IS RUNNING" : "REPLAY · NONE KEPT",
+                    live: replayShelved,
+                  },
                 ].map((r) => (
-                  <button key={r.t} onClick={() => toast("Opened beside the class — nothing interrupted", "noor")} className="rounded-[var(--r-sm)] px-4 py-3.5 text-left transition-colors hover:bg-[rgba(255,255,255,0.05)]" style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}>
-                    <p className="text-[0.82rem] leading-[1.5] text-[var(--l-80)]">{r.t}</p>
-                    <p className="mono mt-1.5 text-[0.5rem] tracking-[0.16em] text-[var(--noor-deep)]">{r.k.toUpperCase()}</p>
+                  <button key={r.key} onClick={r.open} className="rounded-[var(--r-sm)] px-4 py-3.5 text-left transition-colors hover:bg-[rgba(255,255,255,0.05)]" style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}>
+                    <p className="text-[0.82rem] leading-[1.5]" style={{ color: r.live ? "var(--l-80)" : "var(--l-40)" }}>{r.t}</p>
+                    <p className="mono mt-1.5 text-[0.5rem] tracking-[0.16em]" style={{ color: r.live ? "var(--noor-deep)" : "var(--l-20)" }}>{r.k}</p>
                   </button>
                 ))}
+                <p className="mono px-1 pt-2 text-[0.5rem] leading-[1.9] tracking-[0.12em] text-[var(--l-20)]">
+                  THE TABLE HOLDS ONLY WHAT THIS EVENING REALLY KEPT — NO DECK, NO BOARD, NO SUMMARY THE ROOM DID NOT WRITE
+                </p>
               </div>
             </div>
           </ImmersiveSheet>
@@ -1445,7 +1563,21 @@ export default function LiveClassroom({ id }: { id?: string }) {
           <DeskButton label={cam ? "Camera rests" : "Camera on"} active={cam} onClick={() => { void toggleCam(); poke(); }}>
             {cam ? <Camera size={16} strokeWidth={1.7} /> : <VideoOff size={16} strokeWidth={1.7} />}
           </DeskButton>
-          <DeskButton label="Raise your hand" active={hand} onClick={() => { const next = !hand; setHand(next); playSound(next ? "live.hand" : "live.mic.off"); toast(next ? "Your hand is raised — the teacher sees" : "Hand lowered", "noor"); poke(); }}>
+          <DeskButton label="Raise your hand" active={hand} onClick={() => {
+            const next = !hand;
+            setHand(next);
+            playSound(next ? "live.hand" : "live.mic.off");
+            if (next) {
+              busRef.current?.raiseHand("A question for the teacher");
+              toast("Your hand is raised — the teacher sees", "noor");
+            } else {
+              /* lowering is real too — the room's list lets the hand go */
+              const mine = busHands.find((h) => h.who === busRef.current?.id && h.state === "raised");
+              if (mine) busRef.current?.setHandState(mine.id, "lowered");
+              toast("Hand lowered", "noor");
+            }
+            poke();
+          }}>
             <Hand size={16} strokeWidth={1.7} />
           </DeskButton>
           <DeskButton label={share ? "Stop sharing your screen" : "Share your screen"} active={share} onClick={() => { void toggleShare(); poke(); }}>
@@ -1548,42 +1680,55 @@ export default function LiveClassroom({ id }: { id?: string }) {
           onShelveReplay={shelveReplay}
           hands={[...hands, ...busHands.filter((h) => h.state === "raised").map((h) => ({ id: h.id, n: h.name, note: h.note, min: Math.round(elapsed / 60) }))]}
           stage={seats}
-          chat={allChat.map((c) => ({ id: c.id, who: c.who, text: c.text }))}
+          chat={allChat.map((c) => ({ id: c.id, who: c.who, text: c.text, busId: c.busId ?? null }))}
           slowMode={slowMode}
           poll={poll}
           onToast={(t, tone) => toast(t, tone)}
           onAdmitHand={(id) => {
-            const h = hands.find((x) => x.id === id);
-            setHands((hs) => hs.filter((x) => x.id !== id));
-            if (h && !seats.some((x) => x.id === id)) setSeats((ss) => [...ss, { id: h.id, n: h.n, mic: false }]);
+            /* the hand is answered on the bus (its own device is told)
+               and the seat is written into the room's own state — every
+               device in the room sees the same stage */
+            const raised = [...busHands.map((h) => ({ id: h.id, n: h.name })), ...hands].find((x) => x.id === id);
             busRef.current?.setHandState(id, "admitted");
-            toast(`${h?.n ?? "They"} stepped onto the stage — mic held closed until you open it`, "noor");
+            setHands((hs) => hs.filter((x) => x.id !== id));
+            if (raised && !seats.some((s) => s.id === id)) {
+              busRef.current?.patchState({ stage: [...seats, { id: raised.id, n: raised.n }] });
+            }
+            toast(`${raised?.n ?? "They"} stepped onto the stage — the room's record carries them now`, "noor");
           }}
           onLowerHand={(id) => {
             setHands((hs) => hs.filter((x) => x.id !== id));
             busRef.current?.setHandState(id, "lowered");
           }}
           onSpotlight={(id) => {
-            setSeats((ss) => ss.map((x) => ({ ...x, spotlight: x.id === id ? !x.spotlight : false })));
+            busRef.current?.patchState({ stage: seats.map((s) => ({ ...s, spotlight: s.id === id ? !s.spotlight : false })) });
             toast("The stage holds one light high", "noor");
           }}
           onPromote={(id) => {
-            setSeats((ss) => ss.map((x) => (x.id === id ? { ...x, cohost: !x.cohost } : x)));
+            busRef.current?.patchState({ stage: seats.map((s) => (s.id === id ? { ...s, cohost: !s.cohost } : s)) });
             toast("They keep the door with you now", "noor");
           }}
           onMuteStage={(id) => {
-            setSeats((ss) => ss.map((x) => (x.id === id ? { ...x, mic: !x.mic } : x)));
-            toast("Their mic answered you", "noor");
+            /* the real room mute — their words rest ten minutes, on
+               every device, signed by the host when the ledger is open */
+            busRef.current?.mute(id, 10);
+            const who = seats.find((s) => s.id === id)?.n ?? "Their";
+            toast(`${who} words rest ten minutes — the room hears them after`, "noor");
           }}
           onRemoveStage={(id) => {
-            setSeats((ss) => ss.filter((x) => x.id !== id));
+            busRef.current?.patchState({ stage: seats.filter((s) => s.id !== id) });
             toast("Brought back to the seats — with salaam", "noor");
           }}
           onDeleteMsg={(id) => {
             setChat((cs) => cs.filter((c) => c.id !== id));
             busRef.current?.deleteChat(id); // removed in every room at once
           }}
-          onMuteAuthor={(who) => toast(`${who.toUpperCase()} may listen again in ten minutes`, "noor")}
+          onMuteAuthor={(busId) => {
+            /* the real moderation: the author's own bus id, the room's
+               real mute — their words rest ten minutes everywhere */
+            busRef.current?.mute(busId, 10);
+            toast("Their words rest ten minutes — the room hears them after", "noor");
+          }}
           onSlowMode={(v) => {
             setSlowMode(v);
             busRef.current?.patchState({ slowMode: v }); // the room's switch, not a toast
@@ -1659,11 +1804,15 @@ function RoomQA({
   isHost: boolean;
   onAsk: (text: string) => void;
   onVote: (id: string) => void;
-  onAnswer: (id: string) => void;
+  onAnswer: (id: string, answer: string) => void;
   onToast?: (text: string, tone?: "ok" | "noor" | "live") => void;
 }) {
   const [draft, setDraft] = useState("");
   const [focus, setFocus] = useState(false);
+  /* the question the host is answering, and the answer they are
+     writing — the record keeps the real words, never a canned line */
+  const [answering, setAnswering] = useState<string | null>(null);
+  const [answerDraft, setAnswerDraft] = useState("");
 
   const open = useMemo(
     () => questions.filter((q) => !q.answer).sort((a, b) => b.votes.length - a.votes.length),
@@ -1677,6 +1826,12 @@ function RoomQA({
     onAsk(t);
     setDraft("");
     onToast?.("Your question joined the queue", "noor");
+  };
+
+  const settle = (qid: string) => {
+    onAnswer(qid, answerDraft);
+    setAnswering(null);
+    setAnswerDraft("");
   };
 
   return (
@@ -1743,12 +1898,34 @@ function RoomQA({
                   <p className="mono text-[0.52rem] tracking-[0.14em] text-[var(--l-20)]">{q.name.toUpperCase()}</p>
                   <p className="mt-1.5 text-[0.86rem] leading-[1.65] text-[var(--l-80)]">{q.text}</p>
                   {isHost && (
-                    <button
-                      onClick={() => onAnswer(q.id)}
-                      className="mono mt-2.5 flex min-h-[30px] items-center gap-1.5 text-[0.54rem] tracking-[0.16em] text-[var(--ok)] transition-opacity hover:opacity-80"
-                    >
-                      <CheckCircle2 size={12} /> MARK ANSWERED
-                    </button>
+                    answering === q.id ? (
+                      <div className="mt-2.5 flex flex-col gap-2 rounded-[var(--r-sm)] p-3" style={{ boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.22)" }}>
+                        <input
+                          autoFocus
+                          value={answerDraft}
+                          onChange={(e) => setAnswerDraft(e.target.value)}
+                          onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) settle(q.id); }}
+                          placeholder="Write the answer the room will keep…"
+                          aria-label={`Your answer to ${q.name}'s question`}
+                          className="w-full bg-transparent text-[0.86rem] text-[var(--l-100)] outline-none placeholder:text-[var(--l-20)]"
+                        />
+                        <div className="flex items-center justify-end gap-2">
+                          <button onClick={() => { setAnswering(null); setAnswerDraft(""); }} className="mono min-h-[32px] rounded-full px-3 text-[0.52rem] tracking-[0.14em] text-[var(--l-40)] hover:text-[var(--l-80)]">
+                            KEEP IT OPEN
+                          </button>
+                          <button onClick={() => settle(q.id)} className="mono flex min-h-[32px] items-center gap-1.5 rounded-full px-3.5 text-[0.54rem] tracking-[0.14em] text-[var(--ok)]" style={{ boxShadow: "inset 0 0 0 1px rgba(157,184,162,0.35)" }}>
+                            <CheckCircle2 size={12} /> SETTLE IT
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => setAnswering(q.id)}
+                        className="mono mt-2.5 flex min-h-[30px] items-center gap-1.5 text-[0.54rem] tracking-[0.16em] text-[var(--ok)] transition-opacity hover:opacity-80"
+                      >
+                        <CheckCircle2 size={12} /> ANSWER &amp; SETTLE
+                      </button>
+                    )
                   )}
                 </div>
               </motion.div>

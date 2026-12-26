@@ -10,7 +10,7 @@ import { can } from "@/lib/roles";
 import { LIVE, PEOPLE } from "@/lib/data";
 import { Avatar } from "@/components/ui/controls";
 import { BackButton, Toggle } from "@/components/app/kit";
-import ConnectionDot, { useLinkQuality } from "@/components/lumen/live/ConnectionDot";
+import ConnectionDot, { useBrowserLinkQuality } from "@/components/lumen/live/ConnectionDot";
 
 /* ============================================================
    WAITING ROOM — arrival as a form of politeness.
@@ -40,7 +40,10 @@ export default function WaitingRoom({ id }: { id?: string }) {
   const teacher = PEOPLE[session?.teacher ?? ""] ?? (session?.hostName
     ? { initials: session.hostName.slice(0, 2).toUpperCase(), name: session.hostName, title: "Today's hosts", ar: "", id: "host", verified: false }
     : { initials: "IB", name: "The gathering's host", title: "Host", ar: "", id: "host", verified: false });
-  const link = useLinkQuality();
+  /* the line, measured by the browser itself — the Network
+     Information API's own account, sampled live; where the engine
+     keeps no counsel, the row says so honestly */
+  const link = useBrowserLinkQuality();
   const [mic, setMic] = useState(true);
   const [cam, setCam] = useState(false);
   const isHost = can(user?.role, "host.live");
@@ -103,7 +106,17 @@ export default function WaitingRoom({ id }: { id?: string }) {
   const checks = useMemo(() => [
     { icon: mic ? Mic : MicOff, label: "Microphone", state: DEVICE_STATES[micState].line, on: micState === "granted", intent: mic, set: setMic, intentLabel: mic ? "Your voice will arrive" : "You will arrive muted — raise your hand to speak" },
     { icon: cam ? Video : VideoOff, label: "Camera", state: DEVICE_STATES[camState].line, on: camState === "granted", intent: cam, set: setCam, intentLabel: cam ? "Others will see you" : "Your presence is still known" },
-    { icon: Wifi, label: "Connection", state: link === "steady" ? "Steady — held gently between you and the room" : "Recovering — the stream is finding its way back", on: link === "steady", intent: true, set: null, intentLabel: "" },
+    {
+      icon: Wifi,
+      label: "Connection",
+      state: link === "unsampled"
+        ? "Not yet measured — the room measures it when the door opens"
+        : link === "steady" ? "Steady — measured by the browser's own account" : "Recovering — the browser's own account says so",
+      on: link === "steady",
+      intent: true,
+      set: null,
+      intentLabel: "",
+    },
   ], [mic, cam, link, micState, camState]);
 
   return (
@@ -145,7 +158,7 @@ export default function WaitingRoom({ id }: { id?: string }) {
           <div className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
             <ConnectionDot quality={link} />
             <span className="mono text-[0.54rem] tracking-[0.16em] text-[var(--l-20)]">THE ROOM SEATS WHEN THE DOOR OPENS</span>
-            <span className="mono text-[0.54rem] tracking-[0.16em] text-[var(--l-20)]">RECORDING KEPT FOR THE COHORT</span>
+            <span className="mono text-[0.54rem] tracking-[0.16em] text-[var(--l-20)]">A RECORD IS KEPT ONLY IF THE HOST KEEPS ONE</span>
           </div>
         </div>
       </motion.section>

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  BarChart3, Crown, Eye, Hand, MessageSquareX, Mic, MicOff,
+  BarChart3, Crown, Eye, Hand, MessageSquareX, MicOff,
   Radio, Shield, Star, Users, X,
 } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
@@ -22,7 +22,12 @@ import { ShareDoorChip } from "@/components/lumen/live/BroadcastDesk";
    ============================================================ */
 
 export type HostHand = { id: string; n: string; note: string; min: number };
-export type StageSeat = { id: string; n: string; mic: boolean; spotlight?: boolean; cohost?: boolean };
+/* a seat on the stage — a place in the room's own record. There is
+   no per-seat audio path in this room, so no seat carries a mic
+   claim; what the host can truly do is hold the light (spotlight),
+   share the door (co-host), rest their words (the room's real
+   mute), or bring them back to the seats. */
+export type StageSeat = { id: string; n: string; spotlight?: boolean; cohost?: boolean };
 export type HostPoll = { q: string; options: string[]; votes: number[]; open: boolean } | null;
 
 type Tab = "house" | "stage" | "moderation" | "polls";
@@ -36,7 +41,9 @@ export type HostToolsProps = {
   waiting?: number;
   hands: HostHand[];
   stage: StageSeat[];
-  chat: { id: string; who: string | null; text: string }[];
+  /* the room's words — each carries its author's own bus id when the
+     author is a live hand, so moderation can reach the real person */
+  chat: { id: string; who: string | null; text: string; busId?: string | null }[];
   slowMode: boolean;
   poll: HostPoll;
   recording?: boolean;
@@ -45,10 +52,12 @@ export type HostToolsProps = {
   onLowerHand: (id: string) => void;
   onSpotlight: (id: string) => void;
   onPromote: (id: string) => void;
+  /* rest a seated hand's words in the room (the real bus mute) */
   onMuteStage: (id: string) => void;
   onRemoveStage: (id: string) => void;
   onDeleteMsg: (id: string) => void;
-  onMuteAuthor: (who: string) => void;
+  /* mute the author of a message — receives the author's real bus id */
+  onMuteAuthor: (busId: string) => void;
   onSlowMode: (v: boolean) => void;
   onLaunchPoll: (p: { q: string; options: string[] }) => void;
   onClosePoll: () => void;
@@ -148,15 +157,18 @@ export default function HostTools(p: HostToolsProps) {
           {tab === "stage" && (
             <motion.div key="stage" {...tabAnim} className="flex flex-col gap-2.5">
               <p className="mono text-[0.54rem] leading-[1.8] tracking-[0.14em] text-[var(--l-20)]">
-                WHO THE ROOM SEES AND HEARS. SPOTLIGHT HOLDS ONE LIGHT HIGH; CO-HOSTS KEEP THE DOOR WITH YOU.
+                THE HANDS THE ROOM HONOURS. THE STAGE IS THE ROOM&apos;S OWN RECORD — EVERY DEVICE SEES THE SAME SEATS; SPOTLIGHT HOLDS ONE LIGHT HIGH; A RESTED VOICE IS THE ROOM&apos;S REAL MUTE, TEN QUIET MINUTES.
               </p>
+              {p.stage.length === 0 && (
+                <p className="mono px-1 py-3 text-[0.56rem] tracking-[0.12em] text-[var(--l-20)]">NO ONE IS ON STAGE — ADMIT A RAISED HAND FROM THE MODERATION TAB</p>
+              )}
               {p.stage.map((s) => (
                 <div key={s.id} className="rounded-[var(--r-md)] px-4.5 py-3.5" style={{ boxShadow: "inset 0 0 0 1px var(--l-10)", background: s.spotlight ? "linear-gradient(180deg, rgba(239,230,209,0.06), transparent)" : "rgba(255,255,255,0.015)" }}>
                   <div className="flex items-center gap-3">
                     {s.cohost ? <Crown size={13} color="var(--noor-deep)" /> : <Eye size={13} color="var(--l-40)" />}
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[0.9rem] text-[var(--l-100)]">{s.n}{s.spotlight && <span className="mono ml-2 text-[0.5rem] tracking-[0.14em] text-[var(--noor-deep)]">SPOTLIT</span>}</span>
-                      <span className="mono mt-0.5 block text-[0.52rem] tracking-[0.12em] text-[var(--l-20)]">{s.cohost ? "CO-HOST" : "ON STAGE"} · {s.mic ? "MIC OPEN" : "MUTED"}</span>
+                      <span className="mono mt-0.5 block text-[0.52rem] tracking-[0.12em] text-[var(--l-20)]">{s.cohost ? "CO-HOST · KEEPS THE DOOR WITH YOU" : "ON STAGE · THE ROOM'S RECORD"}</span>
                     </span>
                     <span className="flex shrink-0 items-center gap-1">
                       <ActBtn label={s.spotlight ? "Unspotlight" : "Spotlight"} onClick={() => p.onSpotlight(s.id)}>
@@ -165,8 +177,8 @@ export default function HostTools(p: HostToolsProps) {
                       <ActBtn label={s.cohost ? "Remove co-host" : "Promote to co-host"} onClick={() => p.onPromote(s.id)}>
                         <Crown size={12} color={s.cohost ? "var(--noor)" : "var(--l-40)"} />
                       </ActBtn>
-                      <ActBtn label={s.mic ? "Mute their mic" : "Open their mic"} onClick={() => p.onMuteStage(s.id)}>
-                        {s.mic ? <Mic size={12} color="var(--l-40)" /> : <MicOff size={12} color="var(--live)" />}
+                      <ActBtn label="Rest their words — ten quiet minutes" onClick={() => p.onMuteStage(s.id)}>
+                        <MicOff size={12} color="var(--l-40)" />
                       </ActBtn>
                       <ActBtn label="Bring off the stage" onClick={() => p.onRemoveStage(s.id)}>
                         <X size={12} color="var(--l-40)" />
@@ -222,9 +234,15 @@ export default function HostTools(p: HostToolsProps) {
                       <ActBtn label="Remove this message" onClick={() => { p.onDeleteMsg(c.id); say("The words were lifted — gently", "ok"); }}>
                         <MessageSquareX size={12} color="var(--l-40)" />
                       </ActBtn>
-                      <ActBtn label="Mute this author" onClick={() => { p.onMuteAuthor(c.who ?? ""); say("They may listen again in ten minutes", "ok"); }}>
-                        <MicOff size={12} color="var(--l-40)" />
-                      </ActBtn>
+                      {c.busId ? (
+                        <ActBtn label="Rest their words — ten quiet minutes" onClick={() => p.onMuteAuthor(c.busId as string)}>
+                          <MicOff size={12} color="var(--l-40)" />
+                        </ActBtn>
+                      ) : (
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center" title="This voice is not a live hand in the room" aria-label="This voice is not a live hand in the room">
+                          <MicOff size={12} color="var(--l-06)" />
+                        </span>
+                      )}
                     </div>
                   ))}
                 </div>

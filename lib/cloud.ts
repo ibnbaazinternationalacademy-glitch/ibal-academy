@@ -1599,8 +1599,30 @@ export async function openLiveSession(title: string, room: string): Promise<{ ok
   const { data, error } = await db.from("live_sessions").insert({
     title, room, status: "live", starts_at: new Date().toISOString(), host_id: myId,
   }).select("id").single();
-  if (error || !data) return { ok: false, error: error?.message ?? "the session could not be opened" };
-  return { ok: true, sessionId: data.id };
+  if (!error && data) return { ok: true, sessionId: data.id };
+  /* THE SECOND EVENING IN ONE ROOM — the schema (0001) held the room
+     name unique forever, so a hall that met twice could never open
+     its platform row again. 0014 makes the law "one LIVE evening per
+     room"; until it lands, this hand re-opens its own row for the
+     room: the evening is recorded, the hall does not silently lose
+     its attendance, its kept words and its replay shelf. */
+  const conflict = /duplicate key|unique|23505/i.test(error?.message ?? "");
+  if (!conflict) return { ok: false, error: error?.message ?? "the session could not be opened" };
+  const { data: prior, error: selErr } = await db.from("live_sessions")
+    .select("id, status, host_id")
+    .eq("room", room)
+    .eq("host_id", myId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (selErr || !prior || prior.host_id !== myId) {
+    return { ok: false, error: "this room's name is already held by another hand" };
+  }
+  const { error: updErr } = await db.from("live_sessions")
+    .update({ title, status: "live", starts_at: new Date().toISOString(), ended_at: null })
+    .eq("id", prior.id);
+  if (updErr) return { ok: false, error: updErr.message };
+  return { ok: true, sessionId: prior.id };
 }
 
 export async function endLiveSession(sessionId: string): Promise<boolean> {

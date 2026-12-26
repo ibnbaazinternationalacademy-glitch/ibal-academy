@@ -25,6 +25,10 @@ export type QAItem = {
   time: string;
 };
 
+/* THE LAB'S SPECIMEN QUEUE — four questions that demonstrate the
+   component's rhythm in the design gallery. The product never
+   mounts this seed: a real room's queue is born empty and carries
+   only the words real hands raised (LiveClassroom's RoomQA). */
 export const QA_SEED: QAItem[] = [
   { id: "q1", who: "Sara O.", text: "Could you show form VI with a doubled middle radical again? The ض barely changed.", votes: 12, answered: null, time: "8 MIN AGO" },
   { id: "q2", who: "Zayd M.", text: "Is there a difference in meaning between تَفَاعَلَ and تَفَاعُل as nouns?", votes: 7, answered: null, time: "5 MIN AGO" },
@@ -54,6 +58,10 @@ export default function LiveQA({
   const [draft, setDraft] = useState("");
   const [anon, setAnon] = useState(false);
   const [focus, setFocus] = useState(false);
+  /* the host's answer is written, never canned — the record keeps
+     the words that were really said */
+  const [answering, setAnswering] = useState<string | null>(null);
+  const [answerDraft, setAnswerDraft] = useState("");
 
   const open = useMemo(
     () => items.filter((q) => !q.answered).sort((a, b) => (b.votes + (b.mine ? 1 : 0)) - (a.votes + (a.mine ? 1 : 0))),
@@ -77,11 +85,12 @@ export default function LiveQA({
     say("Your question joined the queue", "noor");
   };
 
-  const answer = (id: string) => {
-    setItems((qs) =>
-      qs.map((q) => (q.id === id ? { ...q, answered: { by: name, text: "Answered in the room — see the replay chapter for the full reply." } } : q))
-    );
-    say("Marked answered");
+  const settle = (id: string) => {
+    const text = answerDraft.trim() || "Settled in the room — no written record kept.";
+    setItems((qs) => qs.map((q) => (q.id === id ? { ...q, answered: { by: name, text } } : q)));
+    setAnswering(null);
+    setAnswerDraft("");
+    say(answerDraft.trim() ? "Your answer settled it" : "Settled — no written record was kept");
   };
 
   return (
@@ -164,12 +173,34 @@ export default function LiveQA({
                   </p>
                   <p className="mt-1.5 text-[0.86rem] leading-[1.65] text-[var(--l-80)]">{q.text}</p>
                   {isTeacher && !q.answered && (
-                    <button
-                      onClick={() => answer(q.id)}
-                      className="mono mt-2.5 flex min-h-[30px] items-center gap-1.5 text-[0.54rem] tracking-[0.16em] text-[var(--ok)] transition-opacity hover:opacity-80"
-                    >
-                      <CheckCircle2 size={12} /> MARK ANSWERED
-                    </button>
+                    answering === q.id ? (
+                      <div className="mt-2.5 flex flex-col gap-2 rounded-[var(--r-sm)] p-3" style={{ boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.22)" }}>
+                        <input
+                          autoFocus
+                          value={answerDraft}
+                          onChange={(e) => setAnswerDraft(e.target.value)}
+                          onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) settle(q.id); }}
+                          placeholder="Write the answer the room will keep…"
+                          aria-label={`Your answer to ${q.who}'s question`}
+                          className="w-full bg-transparent text-[0.86rem] text-[var(--l-100)] outline-none placeholder:text-[var(--l-20)]"
+                        />
+                        <div className="flex items-center justify-end gap-2">
+                          <button onClick={() => { setAnswering(null); setAnswerDraft(""); }} className="mono min-h-[32px] rounded-full px-3 text-[0.52rem] tracking-[0.14em] text-[var(--l-40)] hover:text-[var(--l-80)]">
+                            KEEP IT OPEN
+                          </button>
+                          <button onClick={() => settle(q.id)} className="mono flex min-h-[32px] items-center gap-1.5 rounded-full px-3.5 text-[0.54rem] tracking-[0.14em] text-[var(--ok)]" style={{ boxShadow: "inset 0 0 0 1px rgba(157,184,162,0.35)" }}>
+                            <CheckCircle2 size={12} /> SETTLE IT
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => setAnswering(q.id)}
+                        className="mono mt-2.5 flex min-h-[30px] items-center gap-1.5 text-[0.54rem] tracking-[0.16em] text-[var(--ok)] transition-opacity hover:opacity-80"
+                      >
+                        <CheckCircle2 size={12} /> ANSWER &amp; SETTLE
+                      </button>
+                    )
                   )}
                 </div>
               </motion.div>

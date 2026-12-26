@@ -12,7 +12,7 @@ import LiveNoor from "@/components/lumen/live/LiveNoor";
 import LiveEnding from "@/components/lumen/live/LiveEnding";
 import { LiveReactButton, ReactionLayer } from "@/components/lumen/live/LiveReactions";
 import PinnedMessage from "@/components/lumen/live/PinnedMessage";
-import ConnectionDot, { useLinkQuality } from "@/components/lumen/live/ConnectionDot";
+import ConnectionDot from "@/components/lumen/live/ConnectionDot";
 import ImmersiveLiveMobile from "@/components/lumen/immersive/ImmersiveLiveMobile";
 import ImmersiveLiveDesktop from "@/components/lumen/immersive/ImmersiveLiveDesktop";
 import BroadcastDesk from "@/components/lumen/live/BroadcastDesk";
@@ -56,7 +56,10 @@ export default function LiveLab() {
     toastTimer.current = setTimeout(() => setLabToast(null), 2800);
   };
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
-  const link = useLinkQuality();
+  /* the lab shows the component's calm state — the product feeds it
+     the room's own measured round trip; a gallery display makes no
+     measurement claim */
+  const link = "steady" as const;
 
   /* 01 — the countdown, restartable */
   const [remaining, setRemaining] = useState(45);
@@ -352,12 +355,14 @@ export default function LiveLab() {
 
 /* ---- the host's drawer, alive in the lab --------------------------
    Local state stands in for the room; the drawer is the real
-   component production will mount. */
+   component production will mount. Every action below moves the
+   specimen's own state and says so — none pretends a real room
+   answered. */
 
 const DEMO_SEATS: StageSeat[] = [
-  { id: "mk", n: "Maryam Khalil", mic: true, spotlight: true },
-  { id: "ya", n: "Yusuf Adeyemi", mic: false },
-  { id: "lt", n: "Lina Tahiri", mic: true },
+  { id: "mk", n: "Maryam Khalil", spotlight: true },
+  { id: "ya", n: "Yusuf Adeyemi" },
+  { id: "lt", n: "Lina Tahiri" },
 ];
 
 const DEMO_CHAT = [
@@ -376,7 +381,7 @@ function HostToolsDemo({ onToast }: { onToast: (t: string) => void }) {
     { id: "so", n: "Sara Ouahbi", note: "Question on the salam exchange", min: 1 },
   ]);
   const [seats, setSeats] = useState<StageSeat[]>(DEMO_SEATS);
-  const [chat, setChat] = useState(DEMO_CHAT);
+  const [chat, setChat] = useState(DEMO_CHAT.map((c) => ({ ...c, busId: c.who })));
   const [slow, setSlow] = useState(false);
   const [poll, setPoll] = useState<HostPoll>({
     q: "Which register of the water verse lands with you?",
@@ -421,28 +426,27 @@ function HostToolsDemo({ onToast }: { onToast: (t: string) => void }) {
         onAdmitHand={(id) => {
           const h = hands.find((x) => x.id === id);
           setHands((hs) => hs.filter((x) => x.id !== id));
-          setSeats((ss) => (h && !ss.some((s) => s.id === id) ? [...ss, { id: h.id, n: h.n, mic: false }] : ss));
-          onToast(`${h?.n ?? "They"} stepped onto the stage — mic held closed until you open it`);
+          setSeats((ss) => (h && !ss.some((s) => s.id === id) ? [...ss, { id: h.id, n: h.n }] : ss));
+          onToast("The lab's specimen seat — in the room, every device would see them on stage");
         }}
         onLowerHand={(id) => setHands((hs) => hs.filter((x) => x.id !== id))}
         onSpotlight={(id) => {
           setSeats((ss) => ss.map((s) => ({ ...s, spotlight: s.id === id ? !s.spotlight : false })));
-          onToast("The stage holds one light high");
+          onToast("The lab's specimen light — in the room, the state carries it to every hand");
         }}
         onPromote={(id) => {
           setSeats((ss) => ss.map((s) => (s.id === id ? { ...s, cohost: !s.cohost } : s)));
-          onToast("They keep the door with you now");
+          onToast("A specimen crown — the room's own state would carry it");
         }}
-        onMuteStage={(id) => {
-          setSeats((ss) => ss.map((s) => (s.id === id ? { ...s, mic: !s.mic } : s)));
-          onToast("Their mic answered you");
+        onMuteStage={() => {
+          onToast("In the room this rests their words ten minutes — the lab holds a specimen");
         }}
         onRemoveStage={(id) => {
           setSeats((ss) => ss.filter((s) => s.id !== id));
-          onToast("Brought back to the seats — with salaam");
+          onToast("Back to the seats — the specimen room's own state");
         }}
         onDeleteMsg={(id) => setChat((cs) => cs.filter((c) => c.id !== id))}
-        onMuteAuthor={(who) => onToast(`${who.toUpperCase()} may listen again in ten minutes`)}
+        onMuteAuthor={() => onToast("In the room this rests their words ten minutes — the lab holds a specimen")}
         onSlowMode={(v) => { setSlow(v); onToast(v ? "The room speaks one word at a time" : "The room speaks freely again"); }}
         onLaunchPoll={(np) => {
           setPoll({ ...np, votes: np.options.map(() => 0), open: true });
