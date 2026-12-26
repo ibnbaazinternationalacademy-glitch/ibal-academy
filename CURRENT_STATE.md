@@ -1,6 +1,55 @@
-# CURRENT_STATE.md — IBAL full survey (production stabilization sprint)
+# CURRENT_STATE.md — IBAL full survey
 
-**Written:** 24 December 2026 (UTC) · **Repo HEAD:** `881d255` (main, pushed to origin) · **Survey method:** code read + live Supabase (management API SQL), live Vercel chunk forensics, local production build, real ICE relay allocation.
+**Written:** 24 December 2026 (UTC), superseded in sections below by the 26 December session ledger · **Survey method:** code read + live Supabase, live Vercel chunk forensics, local production build, real ICE relay allocation, two-participant classroom probes.
+
+---
+
+# THE 26 DECEMBER SESSION LEDGER — `transformation/v2` @ `e9e83a5`
+
+**Branch state:** `transformation/v2`, linear from `main` @ `613ff08`, this HEAD `e9e83a5`; working tree clean; **not pushed, not deployed** (owner's explicit instruction).
+
+## A. Completed and verified this session (evidence inline)
+
+1. **THE INVITATION IS A ROW** (`fe4c6fc`) — the invite screen's invented code and dead `ibal.app` link are gone: the hand's own stable code, the platform's real door, a row minted only when a letter is really sent, the trail counted from the platform's own rows, acceptance written by `consume_invite` (0013) the moment the account exists, share cards earned only by real certificates/streaks, the community's size told by `platform_counts` or honestly unsaid.
+2. **BATCH F — LIVE HONESTY** (`a7fa509`) — the classroom's last decorative layer retired: the ConnectionDot's random quality meter replaced by real ping-pong round trips (grey before measurement, green after — watched live); mute carries the author's real bus id and the muted hand's composer becomes the RESTED banner (send refused on their own device); the stage rides the room's signed state (the seat appeared on the viewer's own people panel cross-device); MARK ANSWERED writes the host's own words; the teacher's table holds only what the evening really kept; the scripted ambient reactions deleted; `+N QUIET LISTENERS` arithmetic gone; **`0014` fixes the second-evening 409** (a hall that met twice could never open its platform row — found live today, client recovery shipped, schema law written). **Probes: `classroom_stream_probe` 18/18 · `classroom_moderation_probe` 31/31 (new, two real participants).**
+3. **THE SETTINGS STOP PRETENDING** (`942b3ff`) — the four theater toggles now perform real operations: prayer quiet computes the five hours from the sun (the Tools city, itself persisted); rest hours quiet the bell 21:00→fajr; Noor's voice speaks her completed answers (one shared door with READ ALOUD); Arabic numerals render both hands on every full-date surface. **Probe: 5/5 (flip → reload → persisted).**
+4. **Security, this session's code:** `consume_invite` reviewed (security definer, open-rows only, no self-accept, code space 31⁶ — enumeration infeasible); `openLiveSession` recovery stays inside the host's own rows; **the owner's real password was committed as a probe default in earlier commits — stripped to env-only with fail-fast guards, rotation ordered in the runbook**; the anon key is public-by-design and never paired with a service key anywhere in the tree.
+
+## B. Completed but awaiting the production migration (the launch blocker)
+
+**Confirmed live with the public anon key:** the production cloud (`tzzwxykmmqprdqqwzlub`) holds **only `0001`–`0009`** — `platform_counts` 404, `reels.comment_count` absent, `live_room_open`/`live_room_info` 404. Until `0010`–`0014` are applied (the exact 15-minute owner procedure, with per-file verification SQL, is `RELEASE_RUNBOOK.md` §2): the reels feed answers empty (client degrades honestly), the invite screen's live counts say "—", the live rooms run on their same-device/local-bus posture without the signed ledger, and both classroom probes carry a documented five-endpoint console tolerance that MUST be removed and re-run after the migration. **This branch's build must not deploy before the migrations land.**
+
+## C. Awaiting real hardware testing
+
+- A real phone joining the live room over mobile data (MTN/Glo/Airtel symmetric NAT) through the TURN relay — the server side is proven (real relay candidates, UDP + TCP); the human dress rehearsal remains.
+- Noor's auto-speak on a device with actual system voices (headless Chromium has none); the READ ALOUD door is long-proven, the new auto-speak path is code-verified.
+
+## D. Awaiting external credentials or services
+
+- Vercel token (or Git integration) to deploy this branch after the migrations.
+- Supabase owner access to apply `0010`–`0014` and rotate the broadcaster password (history exposure).
+- TURN rotation from owner-owned cron (`scripts/turn_refresh.py` daily).
+- SMTP provider for branded auth email; custom domain + SSL; uptime monitoring — unchanged from the 25 Dec audit.
+
+## E. Still incomplete
+
+- First real teacher-authored quiz content (schema + attempts proven; a content task, not code).
+- Seminar schedule remains a code constant (P2, unchanged).
+- No CI runner (the gates are re-runnable harnesses; `npm test` now covers unit + build + e2e).
+- Repo bloat (~170 committed PNGs) and `lib/store.tsx` size — P3 debt, unchanged.
+- Mobile floating-chrome overlap on a few card corners (quran/library/tools lists) — standard FAB pattern, cosmetic, noted by the 58-check route audit; no dead controls.
+
+## The release gate at this HEAD (all run 26 Dec)
+
+- `npx tsc --noEmit` — clean. `npm run lint` — 0/0. `npx vitest run` — **15/15** (envelope 7 · link law 4 · numerals law 4).
+- `npm run test:e2e` — **7/7** (knowledge layer, live room ×2, reels ×3) against the env-less production build.
+- `scripts/e2e_academy_probe.mjs` — **ALL PASS (46 checks)** against the live cloud: RLS denials, ordinals, bytes + signed doors, roster, 50→100, the certificate serial mint + refusal, bells, shelf, circles, reels count trigger, the live session lifecycle, residue swept.
+- `scripts/classroom_stream_probe.py` — **18/18**; `scripts/classroom_moderation_probe.py` — **31/31**; settings probe **5/5** (local, cloud-configured build).
+- Route audit — 29 routes × 2 viewports: zero overflow, zero stuck states, zero page errors; console noise = this session's own probe pressure (Supabase 429s) plus the documented missing-migration endpoints.
+
+---
+
+## The prior survey (24 December, `main` @ `881d255` — still true where not superseded above)
 
 RULE ZERO honored: the running application and the live database are the only sources of truth. Every claim below is checked, not remembered. This revision supersedes the `5952128` survey: three commits landed since (`1b3d813`, `50e68c6`, `881d255`) and every verification below was re-run against them.
 
