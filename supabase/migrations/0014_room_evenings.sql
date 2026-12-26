@@ -48,6 +48,15 @@ begin
   end loop;
 end $$;
 
+/* the live cloud was reconciled by an earlier direct hotfix that
+   created the same one-live-per-room law under a different name
+   (live_sessions_room_live_key, found by the 27 Dec rehearsal
+   preflight — the production schema never carried the full unique
+   constraint the original 0001 text implies). The law this
+   migration owns has ONE name: retire the twin, keep the index
+   below as the single authority. */
+drop index if exists live_sessions_room_live_key;
+
 create unique index if not exists live_sessions_one_live_per_room
   on public.live_sessions (room)
   where (status = 'live');
