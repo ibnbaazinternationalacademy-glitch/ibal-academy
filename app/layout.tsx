@@ -48,6 +48,15 @@ export const metadata: Metadata = {
     "The AI-native global ecosystem for Islamic learning, community and knowledge. Noor is always with you.",
   manifest: "/manifest.webmanifest",
   applicationName: "IBAL",
+  /* THE FRESHNESS MARKER (P0-2): the commit this build was made from,
+     spoken by the build itself. VERCEL_GIT_COMMIT_SHA is set for every
+     Vercel deployment (CLI deploys carry the local HEAD, git-connected
+     deploys carry the pushed commit); a local build says so honestly.
+     verify_prod_matches_head.mjs reads exactly this tag — a build whose
+     marker is missing or wrong is drift by definition. */
+  other: {
+    "ibal:build-commit": process.env.VERCEL_GIT_COMMIT_SHA ?? "local-build",
+  },
   keywords: ["IBAL", "Islamic learning", "Arabic", "Quran", "Noor AI", "halaqah", "learning community"],
   appleWebApp: {
     capable: true,

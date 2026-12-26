@@ -26,6 +26,7 @@ for (const route of ["/", "/seminar"]) {
   const h = await (await fetch(ORIGIN + route + "?_=" + Date.now(), { cache: "no-store" })).text();
   htmls.push([route, h]);
 }
+const rootHtml = htmls.find(([route]) => route === "/")?.[1] ?? "";
 const seen = new Set();
 const queue = [];
 for (const [, h] of htmls) for (const m of h.matchAll(/\/_next\/static\/[^"'\\]+?\.(?:js|css)/g)) queue.push(m[0]);
@@ -46,6 +47,10 @@ while (queue.length) {
 console.log("PROD_CHUNKS_FETCHED", seen.size);
 
 // 3. Compare: production chunk content hash vs local file content hash.
+//    Honest note: chunks that bake NEXT_PUBLIC_* env values get different
+//    content hashes in an env-configured production build than in the
+//    env-less local gate build — those land in NOT_IN_LOCAL_BUILD and are
+//    EXPECTED; exact-name differences (DIFFER) are the drift signal.
 let match = 0, differ = 0, missingLocally = 0;
 const diffList = [], missingList = [];
 for (const [c, t] of bodies) {
@@ -55,7 +60,7 @@ for (const [c, t] of bodies) {
   else if (local === h) match++;
   else { differ++; diffList.push(c); }
 }
-console.log("MATCH", match, "| DIFFER", differ, "| NOT_IN_LOCAL_BUILD", missingLocally);
+console.log("MATCH", match, "| DIFFER", differ, "| NOT_IN_LOCAL_BUILD", missingLocally, "(env-baked chunks are expected here)");
 if (diffList.length) console.log("DIFFERING:", diffList.slice(0, 20));
 if (missingList.length) console.log("NOT_IN_LOCAL:", missingList.slice(0, 20));
 
@@ -72,11 +77,12 @@ const markers = {
   "reels v2": "TAP FOR VOICE",
   "hifz honesty": "THE PLAN IS A BLANK PAGE",
   "notes persist": "written to the platform, it waits in the replay",
+  "relay door (27 Dec)": "/api/turn",
 };
 /* 5. the build's own name for itself — the meta marker must name the
    commit the repo shipped, or production is serving yesterday's build */
 {
-  const m = /<meta name="ibal:build-commit" content="([^"]+)"/.exec(htmls.get("/") ?? "");
+  const m = /<meta name="ibal:build-commit" content="([^"]+)"/.exec(rootHtml);
   console.log("BUILD_COMMIT", m ? m[1] : "NOT FOUND — the build predates the marker (deploy drift)");
 }
 
