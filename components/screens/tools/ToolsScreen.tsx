@@ -334,7 +334,15 @@ function Stopwatch() {
 type Weather = { temp: number; wind: number; humidity: number; code: number; kind: string; hi: number; lo: number; source: "live" | "estimate" };
 
 function PrayerPanel() {
-  const [cityIdx, setCityIdx] = useState(0);
+  /* the city is the reader's own choice, kept on this device — the
+     platform's prayer-quiet hours follow the same sun */
+  const [cityIdx, setCityIdx] = useState(() => {
+    try {
+      const raw = localStorage.getItem("ibal.tools.city.v1");
+      const n = Number(raw);
+      return Number.isFinite(n) && n >= 0 && n < CITIES.length ? n : 0;
+    } catch { return 0; }
+  });
   const [now, setNow] = useState(new Date());
   const [weather, setWeather] = useState<Weather | null>(null);
   const [wLoading, setWLoading] = useState(false);
@@ -342,6 +350,10 @@ function PrayerPanel() {
   const { toast } = useIBAL();
 
   const city = CITIES[cityIdx];
+
+  useEffect(() => {
+    try { localStorage.setItem("ibal.tools.city.v1", String(cityIdx)); } catch { /* private mode */ }
+  }, [cityIdx]);
 
   useEffect(() => {
     const iv = setInterval(() => setNow(new Date()), 30000);

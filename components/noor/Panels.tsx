@@ -333,7 +333,7 @@ function NotesPanel() {
 
 function SettingsPanel() {
   const { store, updateSettings, clearAllData, exportAllData } = useNoor();
-  const { toast } = useIBAL();
+  const { toast, soundPrefs, setSoundPref } = useIBAL();
   const s = store.settings;
   const [confirmClear, setConfirmClear] = useState(false);
   const [showKey, setShowKey] = useState(false);
@@ -413,6 +413,13 @@ function SettingsPanel() {
             <p className="mono mt-0.5 text-[0.5rem] tracking-[0.12em] text-[var(--l-20)]">QUIET BY DEFAULT — THE CONVERSATION, NOT THE CLOCK</p>
           </div>
           <Toggle on={s.showTimestamps} onToggle={() => updateSettings({ showTimestamps: !s.showTimestamps })} label="Toggle timestamps" />
+        </div>
+        <div className="flex items-center justify-between rounded-[var(--r-md)] border border-[var(--l-06)] px-4 py-3">
+          <div>
+            <p className="text-[0.82rem] text-[var(--l-80)]">Noor&apos;s voice</p>
+            <p className="mono mt-0.5 text-[0.5rem] tracking-[0.12em] text-[var(--l-20)]">HER COMPLETED ANSWERS, SPOKEN AS THEY ARRIVE — THE BROWSER&apos;S OWN VOICE</p>
+          </div>
+          <Toggle on={soundPrefs.voice} onToggle={() => setSoundPref("voice", !soundPrefs.voice)} label="Toggle Noor's voice" />
         </div>
         <div className="flex items-center justify-between rounded-[var(--r-md)] border border-[var(--l-06)] px-4 py-3">
           <div>

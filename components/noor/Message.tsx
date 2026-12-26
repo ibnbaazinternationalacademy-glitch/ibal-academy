@@ -18,17 +18,8 @@ import {
 import { EASE } from "@/lib/motion";
 import { NoorDot } from "@/components/noor/NoorOrb";
 import { Markdown } from "@/components/noor/Markdown";
+import { speakable, voiceAvailable } from "@/lib/noor/voice";
 import type { NoorAttachment, NoorMessage } from "@/lib/noor/types";
-
-/* markdown stripped for the browser's voice */
-function speakable(text: string): string {
-  return text
-    .replace(/```[\s\S]*?```/g, " (code block) ")
-    .replace(/\|/g, " ")
-    .replace(/[#*_>`~]/g, "")
-    .replace(/\[(.*?)\]\(.*?\)/g, "$1")
-    .slice(0, 900);
-}
 
 function timeOf(at: number): string {
   return new Date(at).toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", hour12: false });
@@ -244,7 +235,7 @@ export function Message({
       {/* the action row — appears with the reader's attention */}
       <div className="flex flex-wrap items-center gap-1 opacity-60 transition-opacity group-hover:opacity-100">
         <button onClick={copy} className={actionBtn} aria-label="Copy this answer">{copied ? <Check size={11} color="var(--noor)" /> : <Copy size={11} strokeWidth={1.7} />}{copied ? "COPIED" : "COPY"}</button>
-        {"speechSynthesis" in window ? (
+        {voiceAvailable() ? (
           <button onClick={toggleSpeak} className={actionBtn} aria-label={speaking ? "Stop reading aloud" : "Read this answer aloud"}>
             {speaking ? <VolumeX size={11} strokeWidth={1.7} color="var(--noor)" /> : <Volume2 size={11} strokeWidth={1.7} />}{speaking ? "STOP" : "READ ALOUD"}
           </button>

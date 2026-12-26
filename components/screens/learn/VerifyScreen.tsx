@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import { Award, BadgeCheck, Search, X } from "lucide-react";
 import { DUR, EASE } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
+import { fmtDate } from "@/lib/numerals";
 import { verifyCertificateSerial, type VerifiedCert } from "@/lib/cloud";
 import { NoorOrb } from "@/components/chrome/Wordmark";
 
@@ -18,7 +19,7 @@ import { NoorOrb } from "@/components/chrome/Wordmark";
    ============================================================ */
 
 export default function VerifyScreen({ serial }: { serial?: string }) {
-  const { go } = useIBAL();
+  const { go, arabicNumerals } = useIBAL();
   const [draft, setDraft] = useState(serial ?? "");
   const [asking, setAsking] = useState(false);
   const [answer, setAnswer] = useState<VerifiedCert | null>(null);
@@ -100,7 +101,7 @@ export default function VerifyScreen({ serial }: { serial?: string }) {
                     <span>SERIAL · {answer.serial}</span>
                     <span>GRADE · {answer.grade ?? "COMPLETE"}</span>
                     <span>TEACHER · {answer.teacher ?? "—"}</span>
-                    <span>ISSUED · {answer.issuedAt ? new Date(answer.issuedAt).toLocaleDateString() : "—"}</span>
+                    <span>ISSUED · {answer.issuedAt ? fmtDate(answer.issuedAt, arabicNumerals) : "—"}</span>
                   </div>
                   <div className="mt-3 flex items-center gap-2" aria-hidden>
                     <span className="hairline w-12" />

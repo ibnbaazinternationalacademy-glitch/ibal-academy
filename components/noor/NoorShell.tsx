@@ -24,6 +24,7 @@ import { Library } from "@/components/noor/Library";
 import { PanelHost, type PanelKind } from "@/components/noor/Panels";
 import { useIBAL } from "@/lib/store";
 import { useNoor } from "@/lib/noor/store";
+import { speak, hush } from "@/lib/noor/voice";
 import { modeForRole } from "@/lib/noor/providers/local";
 import { suggestionsFor } from "@/lib/noor/prompts";
 import { toolsFor } from "@/lib/noor/tools";
@@ -170,6 +171,32 @@ export default function NoorShell() {
     : activeMemories > 0
       ? `REMEMBERING ${activeMemories} ${activeMemories === 1 ? "LINE" : "LINES"} — ALL YOURS TO SEE OR SILENCE`
       : "REMEMBERING NOTHING — THE PANEL HOLDS THE SWITCH";
+
+  /* NOOR'S SPOKEN ANSWERS — when the platform's voice preference
+     asks, her completed answer is read aloud once, by the browser's
+     own voice. The spoken word is the answer itself (markdown
+     stripped), never a summary; a new ask, a stop or a departure
+     hushes it. (The preference is the platform's own — one truth
+     between the profile's row and Noor's panel.) */
+  const { soundPrefs } = useIBAL();
+  const noorVoice = soundPrefs.voice;
+  const lastNoor = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].who === "noor") return messages[i];
+    }
+    return null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages.length, currentId, isStreaming]);
+  const lastNoorId = lastNoor?.id ?? null;
+  const spokenRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (isStreaming || !lastNoor || !noorVoice) return;
+    if (!lastNoorId || spokenRef.current === lastNoorId) return;
+    spokenRef.current = lastNoorId;
+    speak(lastNoor.text);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isStreaming, lastNoorId, noorVoice]);
+  useEffect(() => () => hush(), []);
 
   /* milestone — every real multiple of five lessons */
   const milestone = ctx.lessonsDone > 0 && ctx.lessonsDone % 5 === 0

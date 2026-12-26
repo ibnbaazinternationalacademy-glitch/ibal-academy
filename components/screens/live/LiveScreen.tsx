@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import { Bell, BellOff, Play, Radio } from "lucide-react";
 import { DUR, EASE } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
+import { fmtDate } from "@/lib/numerals";
 import { LIVE, PEOPLE } from "@/lib/data";
 import { can } from "@/lib/roles";
 
@@ -20,7 +21,7 @@ import BroadcastDesk from "@/components/lumen/live/BroadcastDesk";
    ============================================================ */
 
 export default function LiveScreen() {
-  const { go, toast, user } = useIBAL();
+  const { go, toast, user, arabicNumerals } = useIBAL();
   /* one capability decides the desk — no role lists to drift out of date */
   const isHost = can(user?.role, "host.live");
   const [reminders, setReminders] = useState<Record<string, boolean>>({});
@@ -38,7 +39,7 @@ export default function LiveScreen() {
         title: s.title,
         teacher: s.hostId,
         hostName: s.hostName,
-        when: s.status === "live" ? "LIVE NOW" : new Date(s.startsAt).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }),
+        when: s.status === "live" ? "LIVE NOW" : fmtDate(s.startsAt, arabicNumerals),
         status: "soon" as const,
         room: s.room === "live:seminar" ? "Main Hall" : s.room,
         note: `Held by ${s.hostName} — the hall opens when the lamp turns red`,
@@ -137,7 +138,7 @@ export default function LiveScreen() {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[0.9rem] font-medium text-[var(--l-100)]">{s.title}</span>
                   <span className="mono mt-1 block truncate text-[0.56rem] tracking-[0.14em] text-[var(--l-40)]">
-                    ENDED · HELD BY {String(s.hostName).toUpperCase()} · {new Date(s.startsAt).toLocaleDateString([], { month: "short", day: "numeric" })}
+                    ENDED · HELD BY {String(s.hostName).toUpperCase()} · {fmtDate(s.startsAt, arabicNumerals)}
                   </span>
                 </span>
                 <span className="mono shrink-0 text-[0.58rem] tracking-[0.14em] text-[var(--noor)]">WATCH</span>

@@ -37,10 +37,10 @@ const CATEGORY_KEYS_BY_ROLE: Record<Role, NotifCategory[]> = {
 };
 
 export default function SettingsScreen() {
-  const { user, toast, go, signOut, reduceMotion, setReduceMotion, ambientOn, setAmbientOn, textLarge, setTextLarge, theme, setTheme, notifs, setNotifs, celebrateSound, setCelebrateSound, soundPrefs, setSoundPref, applications, submitApplication } = useIBAL();
-  const [toggles, setToggles] = useState<Record<string, boolean>>({
-    quiet: true, arabicNumerals: true, audioVoice: true,
-  });
+  const { user, toast, go, signOut, reduceMotion, setReduceMotion, ambientOn, setAmbientOn, textLarge, setTextLarge, theme, setTheme, notifs, setNotifs, celebrateSound, setCelebrateSound, soundPrefs, setSoundPref, arabicNumerals, setArabicNumerals, applications, submitApplication } = useIBAL();
+  /* Noor's voice is the platform's own sound law — one truth between
+     this row and Noor's own panel */
+  const noorVoice = soundPrefs.voice;
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [signOutOpen, setSignOutOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -50,10 +50,9 @@ export default function SettingsScreen() {
   const [accError, setAccError] = useState("");
   const [signOutWord, setSignOutWord] = useState("");
 
-  const flip = (k: string, label: string) => {
-    setToggles((t) => ({ ...t, [k]: !t[k] }));
-    toast(`${label} ${toggles[k] ? "off" : "on"}`, "ok");
-  };
+  /* every switch here performs its real operation — the toggles that
+     once lived as local state (prayer quiet, Arabic numerals, Noor's
+     voice) now ride the platform's own persisted laws */
 
   const flipNotif = (k: keyof typeof notifs, label: string) => {
     setNotifs({ ...notifs, [k]: !notifs[k] });
@@ -257,10 +256,40 @@ export default function SettingsScreen() {
       <section id="set-appearance">
         <SectionTitle kicker="HOW LIGHT BEHAVES" title="Appearance & sound" />
         <div className="flex flex-col gap-2.5">
-          <SwitchRow icon={Moon} label="Prayer-time quiet mode" note="The interface stills itself at the five hours" on={toggles.quiet} onFlip={() => flip("quiet", "Quiet mode")} />
+          <SwitchRow
+            icon={Moon}
+            label="Prayer-time quiet mode"
+            note="Every tone rests at the five hours — the sun's own position, for the city the Tools room holds"
+            on={soundPrefs.prayerQuiet}
+            onFlip={() => {
+              const next = !soundPrefs.prayerQuiet;
+              setSoundPref("prayerQuiet", next);
+              toast(next ? "The tones will rest at the five hours" : "The tones keep their voice through the hours", "noor");
+            }}
+          />
           <SwitchRow icon={Palette} label="Ambient intensity" note="How strongly each room holds its hue" on={ambientOn} onFlip={flipAmbient} />
-          <SwitchRow icon={ScrollText} label="Arabic numerals in dates" note="٢٠٢٦ rendered alongside 2026" on={toggles.arabicNumerals} onFlip={() => flip("arabicNumerals", "Arabic numerals")} />
-          <SwitchRow icon={Volume2} label="Noor's voice" note="Spoken answers, not just written ones" on={toggles.audioVoice} onFlip={() => flip("audioVoice", "Noor's voice")} />
+          <SwitchRow
+            icon={ScrollText}
+            label="Arabic numerals in dates"
+            note="٢٠٢٦ rendered alongside 2026 — every dated surface speaks both hands"
+            on={arabicNumerals}
+            onFlip={() => {
+              const next = !arabicNumerals;
+              setArabicNumerals(next);
+              toast(next ? "Dates speak both hands — 26 Dec 2026 · ٢٦ ديسمبر ٢٠٢٦" : "Dates keep the western hand", "noor");
+            }}
+          />
+          <SwitchRow
+            icon={Volume2}
+            label="Noor's voice"
+            note="Her completed answers are spoken aloud as they arrive — the browser's own voice"
+            on={noorVoice}
+            onFlip={() => {
+              const next = !noorVoice;
+              setSoundPref("voice", next);
+              toast(next ? "Noor will speak her answers as they arrive" : "Noor keeps her answers written", "noor");
+            }}
+          />
           <SwitchRow
             icon={Sparkles}
             label="Celebration sound"
@@ -334,7 +363,17 @@ export default function SettingsScreen() {
               onFlip={() => flipNotif(k, CATEGORY_META[k].label)}
             />
           ))}
-          <SwitchRow icon={Moon} label="Rest hours" note="21:00 → fajr · nobody disturbs study" on={toggles.quiet} onFlip={() => flip("quiet", "Rest hours")} />
+          <SwitchRow
+            icon={Moon}
+            label="Rest hours"
+            note="21:00 → fajr · the bell's items still land, its sound does not"
+            on={soundPrefs.restHours}
+            onFlip={() => {
+              const next = !soundPrefs.restHours;
+              setSoundPref("restHours", next);
+              toast(next ? "The bell rests from 21:00 until fajr — its items still land" : "The bell speaks through the night", "noor");
+            }}
+          />
         </div>
       </section>
 

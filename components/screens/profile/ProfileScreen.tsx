@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import {Award, BadgeCheck, BookOpen, CalendarCheck, Camera, Flame, GraduationCap, Image as ImageIcon, Mic, Radio, Scroll, Settings, Share2, Sparkles, ScrollText, Users} from "lucide-react";
 import { DUR, EASE } from "@/lib/motion";
 import { useIBAL, type Role } from "@/lib/store";
+import { fmtDate } from "@/lib/numerals";
 import { can } from "@/lib/roles";
 import { ACHIEVEMENTS, COURSES, LIBRARY, MULK_LESSONS, POSTS, QUIZ } from "@/lib/data";
 import { NUR_LEVELS, levelFor, nurFrom } from "@/lib/progress";
@@ -48,7 +49,7 @@ const ACH_ICONS: Record<string, React.ComponentType<{ size?: number; color?: str
 type EarnedCert = { id: string; title: string; issuer: string; note: string; serial?: string };
 
 export default function ProfileScreen() {
-  const { user, go, saved, likes, follows, enrolled, myPosts, feedPosts, toast, streak, activityDays, quizBest, lessonDone, updateUser, certificates: cloudCerts } = useIBAL();
+  const { user, go, saved, likes, follows, enrolled, myPosts, feedPosts, toast, streak, activityDays, quizBest, lessonDone, updateUser, certificates: cloudCerts , arabicNumerals } = useIBAL();
   const [tab, setTab] = useState("Achievements");
   const [certOpen, setCertOpen] = useState<EarnedCert | null>(null);
   const [cardSpec, setCardSpec] = useState<ShareSpec | null>(null);
@@ -228,7 +229,7 @@ export default function ProfileScreen() {
         const min = future ? 0 : activityDays[key(cur)] ?? 0;
         const level = future ? -1 : min === 0 ? 0 : min < 15 ? 1 : min < 30 ? 2 : min < 45 ? 3 : 4;
         week.push({
-          label: future ? "" : `${cur.toLocaleDateString("en", { month: "short", day: "numeric" })} — ${min} min`,
+          label: future ? "" : `${fmtDate(cur, arabicNumerals)} — ${min} min`,
           level: Math.max(0, level),
           color: future ? "transparent" : heatColor(Math.max(0, level), 4),
         });

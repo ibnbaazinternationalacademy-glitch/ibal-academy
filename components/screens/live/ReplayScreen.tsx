@@ -5,6 +5,7 @@ import { Fingerprint, Headphones, Sparkles, UserPlus, Video } from "lucide-react
 import { DUR, EASE } from "@/lib/motion";
 import { motion } from "framer-motion";
 import { useIBAL } from "@/lib/store";
+import { fmtDate } from "@/lib/numerals";
 import { findRecording, type RecMeta } from "@/lib/liveBus";
 import { signedUrl } from "@/lib/storage";
 import { isServerId } from "@/lib/cloud";
@@ -25,7 +26,7 @@ import { BackButton } from "@/components/app/kit";
 const fmt = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 export default function ReplayScreen() {
-  const { toast, saved, toggleSave, playMedia, route, liveSessions, user, go } = useIBAL();
+  const { toast, saved, toggleSave, playMedia, route, liveSessions, user, go, arabicNumerals } = useIBAL();
   /* the route may carry a server session id — the ledger's replay,
      signed for this hand; otherwise the device's own recording */
   const sid = route.startsWith("live/replay/") ? route.slice("live/replay/".length) : "";
@@ -245,7 +246,7 @@ export default function ReplayScreen() {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[0.9rem] text-[var(--l-100)]">{s.title}</span>
                   <span className="mono mt-0.5 block truncate text-[0.5rem] tracking-[0.12em] text-[var(--l-20)]">
-                    {s.hostName.toUpperCase()} · {new Date(s.startsAt).toLocaleDateString("en", { month: "short", day: "numeric" }).toUpperCase()}{s.mine ? " · YOURS" : ""}
+                    {s.hostName.toUpperCase()} · {fmtDate(s.startsAt, arabicNumerals).toUpperCase()}{s.mine ? " · YOURS" : ""}
                   </span>
                 </span>
                 {streamIdForSession(s.id) && (

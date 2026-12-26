@@ -33,7 +33,7 @@ import {
   type CertificateRow, type StudyState, type SavedKind, type InviteRow,
 } from "@/lib/cloud";
 import {
-  play as playSound, bindFirstGesture, setSoundPrefs as pushSoundPrefs,
+  play as playSound, bindFirstGesture, setSoundPrefs as pushSoundPrefs, warmPrayerWindow, restHoursActive,
   DEFAULT_SOUND_PREFS, type SoundPrefs,
 } from "@/lib/audio";
 
@@ -330,6 +330,9 @@ type Ctx = {
   /* the IBAL sound — a designed identity, one voice, every moment governed */
   soundPrefs: SoundPrefs;
   setSoundPref: (k: keyof SoundPrefs, v: boolean) => void;
+  /* dates may carry the Arabic-Indic form alongside the western one */
+  arabicNumerals: boolean;
+  setArabicNumerals: (v: boolean) => void;
   /* media — the companion that keeps speaking as you walk */
   nowPlaying: NowPlaying | null;
   playMedia: (t: { id: string; title: string; sub: string; initials: string; kind: NowPlaying["kind"]; pos?: number; dur: number; queue?: MediaTrack[] }) => void;
@@ -517,6 +520,9 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
   const [notifs, setNotifs] = useState<NotifPrefs>({ learning: true, live: true, community: true, teaching: true, institution: true, moderation: true, system: true });
   const [celebrateSound, setCelebrateSound] = useState(false);
   const [soundPrefs, setSoundPrefsState] = useState<SoundPrefs>(DEFAULT_SOUND_PREFS);
+  /* dates may carry the Arabic-Indic form alongside the western one —
+     a real preference, read by the shared fmtDate helper */
+  const [arabicNumerals, setArabicNumerals] = useState(false);
   const [theme, setThemeState] = useState<ThemeId>(DEFAULT_THEME);
   const [nowPlaying, setNowPlaying] = useState<NowPlaying | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -595,8 +601,12 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
             learning: sp.learning !== false,
             live: sp.live !== false,
             notify: sp.notify !== false,
+            prayerQuiet: sp.prayerQuiet !== false,
+            restHours: sp.restHours === true,
+            voice: sp.voice === true,
           });
         }
+        if (typeof s?.arabicNumerals === "boolean") setArabicNumerals(s.arabicNumerals);
         if (isThemeId(s?.theme)) setThemeState(s.theme);
         const nt = s?.notifs;
         if (nt && typeof nt === "object" && !Array.isArray(nt)) {
@@ -730,12 +740,12 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       announcements: announcements.slice(0, 60),
       comments: comments.slice(0, 300),
       reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound,
-      soundPrefs,
+      soundPrefs, arabicNumerals,
       theme,
       nowPlaying: npSafe, notifItems, auditLog, flags,
       applications, streak, activityDays, lessonDone, quizBest, chatDrafts, chatExtra,
     };
-  }, [user, enrolled, saved, follows, myPosts, teacherCourses, announcements, comments, reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound, soundPrefs, theme, notifItems, auditLog, flags, applications, streak, activityDays, lessonDone, quizBest, chatDrafts, chatExtra]);
+  }, [user, enrolled, saved, follows, myPosts, teacherCourses, announcements, comments, reactions, reduceMotion, ambientOn, textLarge, notifs, celebrateSound, soundPrefs, arabicNumerals, theme, notifItems, auditLog, flags, applications, streak, activityDays, lessonDone, quizBest, chatDrafts, chatExtra]);
   const payloadRef = useRef(buildPayload);
   payloadRef.current = buildPayload;
 
@@ -854,8 +864,11 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       ts: Date.now(),
       read: false,
     }, ...ns].slice(0, 120));
-    playSound("notif"); // the bell — quiet, and always under the hand's control
-  }, []);
+    /* the bell — quiet, and always under the hand's control; during
+       the night's rest hours (21:00 → fajr) the item lands, the
+       sound does not */
+    if (!(soundPrefs.restHours && restHoursActive())) playSound("notif");
+  }, [soundPrefs.restHours]);
 
   /* ---- the audit trail: every serious act, written down.
      Actor, act, target — the record answers "who did what, when". */
@@ -878,6 +891,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
      listener binds once so the browser's autoplay law is honored. */
   useEffect(() => {
     pushSoundPrefs(soundPrefs);
+    warmPrayerWindow(); /* the sun's window is computed before the first tone */
   }, [soundPrefs]);
   useEffect(() => {
     bindFirstGesture();
@@ -1890,6 +1904,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       notifs, setNotifs,
       celebrateSound, setCelebrateSound,
       soundPrefs, setSoundPref,
+      arabicNumerals, setArabicNumerals,
       nowPlaying, playMedia, toggleMedia, seekMedia, tickMedia, playQueueIndex, closeMedia,
       updateUser,
       arrivePublic,
@@ -1915,7 +1930,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       streak, activityDays, lessonDone, quizBest, recordQuizScore, markLessonDone,
       fetchServerQuiz, submitServerQuiz, pourQuizQuestion, pullQuizBank, removeQuizQuestion,
       chatDrafts, setChatDraft, chatExtra, pushChatMsg,
-      toasts, toast, dismissToast, setSoundPref,
+      toasts, toast, dismissToast, setSoundPref, arabicNumerals,
       courses, library, reels, groups, liveSessions, certificates, studies, studyLoaded,
       invites, platformCounts, mintInviteFor,
       cloudSaved, refreshAcademy, createCourseFull, deleteCourseCloud, pullLessonsFor,

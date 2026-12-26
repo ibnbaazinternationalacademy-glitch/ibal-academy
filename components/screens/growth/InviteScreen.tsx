@@ -7,6 +7,7 @@ import { DUR, EASE } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
 import { INVITE_AUDIENCES } from "@/lib/data";
 import { myShareCode, buildShareLink } from "@/lib/streamId";
+import { fmtDate } from "@/lib/numerals";
 
 import { Avatar } from "@/components/ui/controls";
 import { CoverArt, SectionTitle, StatNum } from "@/components/app/kit";
@@ -24,7 +25,7 @@ const AUDIENCE_ICONS: Record<string, React.ComponentType<{ size?: number; stroke
 };
 
 export default function InviteScreen() {
-  const { user, toast, invites, platformCounts, certificates, streak, mintInviteFor } = useIBAL();
+  const { user, toast, invites, platformCounts, certificates, streak, mintInviteFor, arabicNumerals } = useIBAL();
   const [audienceId, setAudienceId] = useState(INVITE_AUDIENCES[0].id);
   const [copied, setCopied] = useState<"link" | "message" | null>(null);
 
@@ -82,7 +83,7 @@ export default function InviteScreen() {
       out.push({
         id: `cert-${c.id}`,
         title: `Certificate earned — ${c.title}`,
-        when: new Date(c.issuedAt).toLocaleDateString("en", { day: "numeric", month: "short" }),
+        when: fmtDate(c.issuedAt, arabicNumerals),
         claim: `Serial ${c.serial}, issued to ${user?.name ?? "you"} by the academy's own record.`,
       });
     }
@@ -96,7 +97,7 @@ export default function InviteScreen() {
       });
     }
     return out;
-  }, [certificates, streak, user?.name]);
+  }, [certificates, streak, user?.name, arabicNumerals]);
 
   return (
     <div className="flex flex-col gap-10 pt-1">
