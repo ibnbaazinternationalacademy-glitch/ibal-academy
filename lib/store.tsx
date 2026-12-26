@@ -105,6 +105,7 @@ export type User = {
   institution: string | null;
   intention: string;
   avatarKey?: string | null;  // the hand's photograph, kept in the vault
+  country?: string | null;    // where they gather from — said by the hand, ISO alpha-2 or nothing
 };
 
 /* ---- applications — the door teaching and institutions pass through ------
@@ -138,6 +139,7 @@ const APPLICATION_GRANT: Record<ApplicationKind, Role> = {
 const SAFE_USER_KEYS = new Set<keyof User>([
   "name", "initials", "ar", "interests", "arabicLevel", "goalMinutes", "institution", "intention",
   "avatarKey", // the hand's own photograph — a vault key, a Storage path later
+  "country",   // where they gather from — their own two letters, or nothing
 ]);
 
 /* the honest streak — earned by showing up, reset by absence */
@@ -560,6 +562,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
             institution: typeof u.institution === "string" && u.institution.trim() ? u.institution : null,
             intention: typeof u.intention === "string" && u.intention.trim() ? u.intention : "understand",
             avatarKey: typeof u.avatarKey === "string" && u.avatarKey ? u.avatarKey : null,
+            country: typeof u.country === "string" && /^[A-Za-z]{2}$/.test(u.country.trim()) ? u.country.trim().toUpperCase() : null,
           });
         }
         const rec = (v: unknown) =>
@@ -930,7 +933,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     if (!u || u.guest) return;
     setCloudSyncing(true);
     try {
-      syncProfile({ name: u.name, interests: u.interests, arabicLevel: u.arabicLevel, goalMinutes: u.goalMinutes, intention: u.intention });
+      syncProfile({ name: u.name, interests: u.interests, arabicLevel: u.arabicLevel, goalMinutes: u.goalMinutes, intention: u.intention, country: u.country ?? null });
       /* the server's own record of this hand — name and role are the
          platform's truth, never the device's claim */
       pullOwnProfile().then((prof) => {
@@ -944,6 +947,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
             name: prof.name || cur.name,
             initials: prof.initials || cur.initials,
             role: roleOk,
+            country: prof.country ?? cur.country ?? null,
           };
         });
       });
@@ -1205,7 +1209,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
         if (alive && prof?.role) {
           setUser((u) =>
             u && u.id === id.id
-              ? { ...u, role: prof.role as User["role"], name: prof.name ?? u.name, initials: prof.initials ?? u.initials }
+              ? { ...u, role: prof.role as User["role"], name: prof.name ?? u.name, initials: prof.initials ?? u.initials, country: prof.country ?? u.country ?? null }
               : u,
           );
         }

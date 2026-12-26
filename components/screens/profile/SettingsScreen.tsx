@@ -5,6 +5,7 @@ import { useIBAL } from "@/lib/store";
 import { ROLE_DEFS, CATEGORY_META, type NotifCategory } from "@/lib/roles";
 import type { Role, Application } from "@/lib/store";
 import { BackButton, Row, SectionTitle, Sheet, Toggle } from "@/components/app/kit";
+import { COUNTRIES, countryFlag, countryName, normalizeCountry } from "@/lib/countries";
 import { THEMES, resolveTheme, type ThemeId } from "@/lib/themes";
 import { signUp, signInWithGoogle } from "@/lib/auth";
 import { play as playSound } from "@/lib/audio";
@@ -37,7 +38,7 @@ const CATEGORY_KEYS_BY_ROLE: Record<Role, NotifCategory[]> = {
 };
 
 export default function SettingsScreen() {
-  const { user, toast, go, signOut, reduceMotion, setReduceMotion, ambientOn, setAmbientOn, textLarge, setTextLarge, theme, setTheme, notifs, setNotifs, celebrateSound, setCelebrateSound, soundPrefs, setSoundPref, arabicNumerals, setArabicNumerals, applications, submitApplication } = useIBAL();
+  const { user, toast, go, signOut, updateUser, reduceMotion, setReduceMotion, ambientOn, setAmbientOn, textLarge, setTextLarge, theme, setTheme, notifs, setNotifs, celebrateSound, setCelebrateSound, soundPrefs, setSoundPref, arabicNumerals, setArabicNumerals, applications, submitApplication } = useIBAL();
   /* Noor's voice is the platform's own sound law — one truth between
      this row and Noor's own panel */
   const noorVoice = soundPrefs.voice;
@@ -49,6 +50,9 @@ export default function SettingsScreen() {
   const [accBusy, setAccBusy] = useState(false);
   const [accError, setAccError] = useState("");
   const [signOutWord, setSignOutWord] = useState("");
+  /* the hand's own two letters — seeded from the account, kept honest
+     on change (normalizeCountry refuses anything but a real code) */
+  const [countrySel, setCountrySel] = useState<string | null>(() => normalizeCountry(user?.country) ?? null);
 
   /* every switch here performs its real operation — the toggles that
      once lived as local state (prayer quiet, Arabic numerals, Noor's
@@ -172,6 +176,38 @@ export default function SettingsScreen() {
             <p className="mono mt-3 text-[0.54rem] leading-[1.8] tracking-[0.12em] text-[var(--l-20)]">
               ROLES ARE GRANTED BY THE PLATFORM, NEVER CHOSEN — PROTECTED ROLES ARE PROVISIONED, NOT PUBLISHED
             </p>
+          </div>
+
+          {/* WHERE YOU GATHER FROM — said by your own hand, never
+              inferred; worn as your flag in the rooms you join, or
+              left unsaid entirely */}
+          <div className="glass glass--veil rounded-[var(--r-md)] px-5.5 py-4.5">
+            <p className="mono mb-1 text-[0.6rem] tracking-[0.16em] text-[var(--l-40)]">WHERE YOU GATHER FROM</p>
+            <p className="text-[0.84rem] leading-[1.7] text-[var(--l-60)]">
+              Your flag joins the live rooms you enter — said by you, shown beside your name, never guessed. Leave it unsaid and the room simply does not know.
+            </p>
+            <div className="mt-3.5 flex items-center gap-3">
+              <span className="flex h-10 w-10 items-center justify-center rounded-full text-[1.15rem]" style={{ background: "rgba(255,255,255,0.04)", boxShadow: "inset 0 0 0 1px var(--l-06)" }} aria-hidden>
+                {countryFlag(countrySel) || "🌐"}
+              </span>
+              <select
+                value={countrySel ?? ""}
+                onChange={(e) => {
+                  const next = e.target.value ? normalizeCountry(e.target.value) : null;
+                  setCountrySel(next);
+                  updateUser({ country: next });
+                  toast(next ? `Your flag is worn — ${countryName(next)}` : "Your place stays unsaid", "ok");
+                }}
+                aria-label="Your country"
+                className="mono min-h-[44px] w-full appearance-none rounded-full bg-transparent px-4 text-[0.72rem] tracking-[0.08em] text-[var(--l-100)] outline-none"
+                style={{ boxShadow: "inset 0 0 0 1px var(--l-10)" }}
+              >
+                <option value="">UNSAID — THE ROOM DOES NOT KNOW</option>
+                {COUNTRIES.map((c) => (
+                  <option key={c.code} value={c.code} className="bg-[var(--s-2)] text-[var(--l-100)]">{countryFlag(c.code)} {c.code} · {c.name}</option>
+                ))}
+              </select>
+            </div>
           </div>
 
           {/* the door out — typed, honest, reversible by signing back in */}

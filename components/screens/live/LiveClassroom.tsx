@@ -28,8 +28,11 @@ import LiveNoor from "@/components/lumen/live/LiveNoor";
 import { LiveReactButton, ReactionLayer } from "@/components/lumen/live/LiveReactions";
 import PinnedMessage from "@/components/lumen/live/PinnedMessage";
 import LiveEnding from "@/components/lumen/live/LiveEnding";
+import FloatingComments, { dwellMs, type DwellKey, type FloatComment } from "@/components/lumen/live/FloatingComments";
+import LiveAudienceBar from "@/components/lumen/live/LiveAudienceBar";
+import { aggregateCountries, countryFlag, countryName, normalizeCountry } from "@/lib/countries";
+import { liveSim, SIM_EMPTY, type SimSnapshot } from "@/lib/liveSim";
 import { useLinkQuality } from "@/components/lumen/live/ConnectionDot";
-import FloatingComments from "@/components/lumen/live/FloatingComments";
 import { ExperimentalBanner, StreamIdChip, LiveSignupPrompt, signupPromptDismissed } from "@/components/lumen/live/StreamBadge";
 import { PiPControl, FloatingMiniVideo, useStagePiP } from "@/components/lumen/live/VideoMiniPlayer";
 import { filterComments, filterComment, filterRefusal } from "@/lib/chatFilter";
@@ -83,10 +86,19 @@ export default function LiveClassroom({ id }: { id?: string }) {
   const busRef = useRef<LiveHandle | null>(null);
   const [roomOpen, setRoomOpen] = useState(false);
   const [roomState, setRoomState] = useState<RoomState | null>(null);
-  const [peers, setPeers] = useState<{ id: string; name: string; role: "host" | "audience" }[]>([]);
+  const [peers, setPeers] = useState<{ id: string; name: string; role: "host" | "audience"; cc?: string | null; avatar?: string | null }[]>([]);
   const [busChat, setBusChat] = useState<BusChat[]>([]);
   const [busQA, setBusQA] = useState<BusQA[]>([]);
   const [busHands, setBusHands] = useState<BusHand[]>([]);
+  /* THE SIMULATED HALL — this device's own rehearsal crowd, never a
+     real participant, never in the room's counts. Subscribed from the
+     engine; every surface that shows it says SIMULATED. */
+  const [sim, setSim] = useState<SimSnapshot>(SIM_EMPTY);
+  /* the viewer's own floating-words preferences — kept on this device */
+  const [floatOff, setFloatOff] = useState(false);
+  const [dwellKey, setDwellKey] = useState<DwellKey>("standard");
+  /* this hand's own photograph for the words it sends — resolved once */
+  const [ownAvatar, setOwnAvatar] = useState<string | null>(null);
   const recRef = useRef<RecSession | null>(null);
   /* the evening's platform row — opened at GO LIVE, it is the shelf
      the room's kept words are written to */
@@ -154,6 +166,42 @@ export default function LiveClassroom({ id }: { id?: string }) {
 
   useEffect(() => {
     void loadTurnConfig();
+    /* THE VIEWER'S OWN FLOATING-WORDS PREFERENCES — kept on this
+       device, honoured every time the room opens */
+    try {
+      const p = JSON.parse(localStorage.getItem("ibal.live.prefs.v1") || "{}") as { floatOff?: boolean; dwell?: DwellKey };
+      if (typeof p.floatOff === "boolean") setFloatOff(p.floatOff);
+      if (p.dwell === "brief" || p.dwell === "standard" || p.dwell === "patient") setDwellKey(p.dwell);
+    } catch { /* first visit */ }
+    /* THE SIMULATED HALL — one subscription to the engine's truth */
+    const offSim = liveSim?.subscribe(setSim);
+    return () => offSim?.();
+  }, []);
+
+  /* the hand's own photograph — resolved from the vault once, then
+     worn on the bus's presence and on this hand's own words */
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      const key = user?.avatarKey;
+      if (!key) { setOwnAvatar(null); return; }
+      const vault = await import("@/lib/vault");
+      const u = await vault.vaultURL(key);
+      if (!alive) { if (u) vault.revokeURL(u); return; }
+      setOwnAvatar(u);
+      busRef.current?.updateMe({ avatar: u, name: user?.name ?? "A hand", initials: user?.initials });
+    };
+    void load();
+    return () => { alive = false; };
+  }, [user?.avatarKey, user?.name, user?.initials]);
+
+  /* the country the hand said they gather from — worn on the bus the
+     moment it is said; nothing is ever inferred for a silent hand */
+  useEffect(() => {
+    busRef.current?.updateMe({ cc: user?.country ?? null, name: user?.name ?? "A hand", initials: user?.initials });
+  }, [user?.country, user?.name, user?.initials]);
+
+  useEffect(() => {
     /* the desk's flag — the host arrives to OPEN this room: the camera
        lights first and the room itself opens only when they say GO LIVE
        (the preview is the last honest check before the hall arrives) */
@@ -169,7 +217,7 @@ export default function LiveClassroom({ id }: { id?: string }) {
     const handle = joinLive(
       /* one bus channel per session — two gatherings never share a hall */
       session ? `live:${session.id}` : "live:open-hall",
-      { name: user?.name ?? "A hand", isHost },
+      { name: user?.name ?? "A hand", isHost, cc: user?.country ?? null, avatar: null, initials: user?.initials },
       /* the room opens from the host's own GO LIVE, never on arrival */
       null,
       {
@@ -387,18 +435,68 @@ export default function LiveClassroom({ id }: { id?: string }) {
   const [pulse, setPulse] = useState<{ id: number; k: ReactionKey } | null>(null);
   const pulseId = useRef(0);
 
+  /* this hand's own words sent this sitting — they float for the
+     sender too, the Facebook posture; kept separate from the room's
+     kept history so an old evening never rises uninvited */
+  const [ownFloat, setOwnFloat] = useState<FloatComment[]>([]);
+
   /* THE NOISE GATE — the words that float over the stage have already
-     passed it: junk, floods, links and gibberish never rise */
-  const floatingFeed = useMemo(
-    () => filterComments(busChat, 6).map((c) => ({
+     passed it: junk, floods, links and gibberish never rise. Each word
+     carries its speaker's photograph, flag and role: the host in gold,
+     a seated co-host in violet, the sender's own hand marked YOU. */
+  const floatingFeed = useMemo(() => {
+    const stage = roomState?.stage ?? [];
+    const fromBus: FloatComment[] = filterComments(busChat, 6).map((c) => ({
       id: c.id,
       name: c.name,
       text: c.text,
+      at: c.at,
       mine: c.who === busRef.current?.id,
       deleted: c.deleted,
-    })),
-    [busChat],
+      byHost: c.byHost,
+      mod: stage.some((seat) => seat.id === c.who && seat.cohost),
+      avatar: c.avatar ?? null,
+      initials: c.initials,
+      cc: c.cc ?? null,
+    }));
+    const mine: FloatComment[] = ownFloat.slice(-3).map((c) => ({
+      ...c,
+      byHost: isHost && iAmRoomHost || undefined,
+      avatar: ownAvatar,
+      initials: user?.initials,
+      cc: normalizeCountry(user?.country) ?? null,
+    }));
+    const merged = [...fromBus, ...mine].sort((a, b) => (a.at ?? 0) - (b.at ?? 0)).slice(-6);
+    /* the rehearsal crowd's newest word — labelled, clearly never a
+       real hand; only while the simulation is on */
+    if (sim.running && sim.comment) {
+      merged.push({ id: sim.comment.id, name: sim.comment.name, text: sim.comment.text, at: sim.comment.at, sim: true, cc: sim.comment.cc });
+      return merged.slice(-6);
+    }
+    return merged;
+  }, [busChat, ownFloat, roomState?.stage, ownAvatar, user, isHost, iAmRoomHost, sim.running, sim.comment]);
+
+  /* the room's own geography — only the hands that said where they
+     gather from, this hand included; never a guess for a silent one */
+  const countryTally = useMemo(
+    () => aggregateCountries([{ cc: user?.country ?? null }, ...peers.map((p) => ({ cc: p.cc ?? null }))]),
+    [user?.country, peers],
   );
+
+  /* the simulated crowd's geography — the same honest aggregation,
+     rendered in its own amber section, never beside real numbers */
+  const simTally = useMemo(
+    () => (sim.running ? sim.countries.map((c) => ({ code: c.cc, name: countryName(c.cc) ?? c.cc, flag: countryFlag(c.cc), n: c.n })) : []),
+    [sim.running, sim.countries],
+  );
+  /* the simulated crowd's rising reactions — same layer, same four
+     words, only while the rehearsal crowd is on */
+  useEffect(() => {
+    if (!sim.running || !sim.reaction) return;
+    setPulse({ id: ++pulseId.current, k: sim.reaction as ReactionKey });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sim.tick]);
+
   /* the prompt's dismissal keeps the layout honest */
   const [promptGone, setPromptGone] = useState(() => signupPromptDismissed());
 
@@ -551,6 +649,9 @@ export default function LiveClassroom({ id }: { id?: string }) {
       return;
     }
     setChat((c) => [...c, { id: `me-${c.length}-${Date.now()}`, who: "you", text: v.text, t: mmss }]);
+    /* the sender's own word floats for the sender too — the Facebook
+       posture; kept only for this sitting, never from kept history */
+    setOwnFloat((o) => [...o.slice(-3), { id: `own-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name: user?.name ?? "You", text: v.text, at: Date.now(), mine: true }]);
     setChatDraft("");
   };
 
@@ -778,8 +879,47 @@ export default function LiveClassroom({ id }: { id?: string }) {
 
   /* ---- shared bodies — one truth, two rooms ------------------ */
 
+  /* the floating-words preferences — the viewer's own quiet switch
+     and the breath each word is given; kept on this device */
+  const setFloatPrefs = (patch: { floatOff?: boolean; dwell?: DwellKey }) => {
+    if (patch.floatOff !== undefined) setFloatOff(patch.floatOff);
+    if (patch.dwell !== undefined) setDwellKey(patch.dwell);
+    try {
+      const cur = JSON.parse(localStorage.getItem("ibal.live.prefs.v1") || "{}") as { floatOff?: boolean; dwell?: DwellKey };
+      localStorage.setItem("ibal.live.prefs.v1", JSON.stringify({ ...cur, ...patch }));
+    } catch { /* storage closed */ }
+  };
+
   const chatBody = (
     <div className="flex min-h-0 flex-1 flex-col">
+      {/* FLOATING WORDS — the viewer's own say over the overlay:
+          on or off, and how long each word rides the stage */}
+      <div className="mb-3 flex items-center justify-between gap-2 border-b border-[var(--l-06)] pb-2.5" role="group" aria-label="Floating words over the stage">
+        <span className="mono text-[0.5rem] tracking-[0.14em] text-[var(--l-40)]">FLOATING WORDS</span>
+        <span className="flex items-center gap-1.5">
+          {!floatOff && ([["brief", "BRIEF"], ["standard", "STANDARD"], ["patient", "PATIENT"]] as const).map(([k, label]) => (
+            <button
+              key={k}
+              onClick={() => setFloatPrefs({ dwell: k })}
+              aria-pressed={dwellKey === k}
+              className={`mono rounded-full px-2.5 py-1.5 text-[0.46rem] tracking-[0.12em] transition-colors ${dwellKey === k ? "text-[var(--noor)]" : "text-[var(--l-20)] hover:text-[var(--l-60)]"}`}
+              style={dwellKey === k ? { boxShadow: "inset 0 0 0 1px rgba(239,230,209,0.25)", background: "rgba(239,230,209,0.07)" } : {}}
+            >
+              {label}
+            </button>
+          ))}
+          <button
+            onClick={() => setFloatPrefs({ floatOff: !floatOff })}
+            role="switch"
+            aria-checked={!floatOff}
+            aria-label="Floating words over the live stage"
+            className="mono rounded-full px-2.5 py-1.5 text-[0.46rem] tracking-[0.12em] transition-colors"
+            style={floatOff ? { color: "var(--l-20)", boxShadow: "inset 0 0 0 1px var(--l-06)" } : { color: "var(--ok)", boxShadow: "inset 0 0 0 1px rgba(122,175,131,0.35)" }}
+          >
+            {floatOff ? "RESTING" : "RIDING"}
+          </button>
+        </span>
+      </div>
       <div ref={chatRef} className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pr-1" style={{ scrollbarWidth: "none" }}>
         <AnimatePresence initial={false}>
           {allChat.map((c) => {
@@ -953,13 +1093,18 @@ export default function LiveClassroom({ id }: { id?: string }) {
               {isHost && <Shield size={13} color="var(--noor)" aria-label="Seated by the host" />}
             </div>
           ))}
-          {/* the room — every name a heartbeat the bus really counted */}
+          {/* the room — every name a heartbeat the bus really counted,
+              each with their own photograph and, if they said it, their
+              flag — never a guess for a hand that said nothing */}
           {others.map((p) => (
             <div key={p.id} className="flex items-center gap-3.5 rounded-[var(--r-md)] px-4 py-3" style={{ background: "rgba(255,255,255,0.05)" }}>
-              <Avatar initials={p.name.slice(0, 2).toUpperCase()} size={36} tone="default" />
+              <Avatar initials={p.name.slice(0, 2).toUpperCase()} size={36} tone="default" src={p.avatar ?? null} />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[0.85rem] text-[var(--l-100)]">{p.name}</p>
-                <p className="mono text-[0.48rem] tracking-[0.14em] text-[var(--l-20)]">{p.role === "host" ? "HOLDS THE DESK" : "SEATED"}</p>
+                <p className="mono flex items-center gap-1.5 text-[0.48rem] tracking-[0.14em] text-[var(--l-20)]">
+                  <span>{p.role === "host" ? "HOLDS THE DESK" : "SEATED"}</span>
+                  {p.cc && <span className="flex items-center gap-0.5" title={countryName(p.cc) ?? p.cc}><span aria-label={countryName(p.cc) ?? p.cc}>{countryFlag(p.cc)}</span><span className="opacity-60">{p.cc}</span></span>}
+                </p>
               </div>
               {p.role === "host" ? <Radio size={13} color="var(--live)" aria-label="The host" /> : null}
             </div>
@@ -982,6 +1127,64 @@ export default function LiveClassroom({ id }: { id?: string }) {
             <p className="mono py-3 text-center text-[0.5rem] leading-[1.9] tracking-[0.16em] text-[var(--l-20)]">
               THE ROOM IS QUIET — IT HOLDS ONLY YOU UNTIL ITS HOST OPENS IT
             </p>
+          )}
+
+          {/* WHERE THE ROOM GATHERS FROM — the honest geography: only
+              the hands that said their country, sized by how many said
+              it; a silent hand is never guessed for */}
+          {countryTally.length > 0 && (
+            <div className="mt-1 rounded-[var(--r-md)] px-4 py-3.5" style={{ boxShadow: "inset 0 0 0 1px var(--l-06)" }}>
+              <p className="mono text-[0.48rem] tracking-[0.16em] text-[var(--l-40)]">WHERE THE ROOM GATHERS FROM · SAID BY THE HANDS</p>
+              <div className="mt-2.5 flex flex-col gap-1.5">
+                {countryTally.map((c) => (
+                  <div key={c.code} className="flex items-center gap-2.5">
+                    <span className="w-6 text-center text-[0.9rem]" aria-label={c.name}>{c.flag}</span>
+                    <span className="mono w-7 shrink-0 text-[0.5rem] tracking-[0.1em] text-[var(--l-40)]">{c.code}</span>
+                    <span className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-[rgba(255,255,255,0.05)]" role="img" aria-label={`${c.n} from ${c.name}`}>
+                      <span className="block h-full rounded-full" style={{ width: `${(c.n / audience) * 100}%`, background: "var(--noor)" }} />
+                    </span>
+                    <span className="mono w-4 shrink-0 text-right text-[0.52rem] tabular-nums text-[var(--l-60)]">{c.n}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* THE SIMULATED HALL — the rehearsal crowd's own amber
+              section, shown only while the demo is on; its people are
+              labelled, its geography separate, its number never in the
+              room's count above */}
+          {sim.running && (
+            <div className="mt-1 rounded-[var(--r-md)] px-4 py-3.5" style={{ boxShadow: "inset 0 0 0 1px var(--warn)", background: "linear-gradient(180deg, rgba(217,198,155,0.06), transparent)" }}>
+              <p className="mono flex items-center gap-2 text-[0.48rem] tracking-[0.16em]" style={{ color: "var(--warn)" }}>
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full" style={{ background: "var(--warn)" }} aria-hidden />
+                SIMULATED AUDIENCE · {sim.total} · INTERNAL DEMO — NOT REAL PARTICIPANTS
+              </p>
+              <div className="mt-2.5 flex flex-col gap-1.5">
+                {simTally.slice(0, 10).map((c) => (
+                  <div key={c.code} className="flex items-center gap-2.5">
+                    <span className="w-6 text-center text-[0.9rem]" aria-label={c.name}>{c.flag}</span>
+                    <span className="mono w-7 shrink-0 text-[0.5rem] tracking-[0.1em]" style={{ color: "var(--warn)" }}>{c.code}</span>
+                    <span className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-[rgba(255,255,255,0.05)]" role="img" aria-label={`Simulated: ${c.n} from ${c.name}`}>
+                      <span className="block h-full rounded-full" style={{ width: `${(c.n / Math.max(1, sim.total)) * 100}%`, background: "var(--warn)" }} />
+                    </span>
+                    <span className="mono w-6 shrink-0 text-right text-[0.52rem] tabular-nums text-[var(--l-60)]">{c.n}</span>
+                  </div>
+                ))}
+              </div>
+              <p className="mono mt-2.5 text-[0.44rem] leading-[1.8] tracking-[0.1em] text-[var(--l-20)]">
+                A SAMPLE OF THE REHEARSAL CROWD · THIS DEVICE ONLY · NEVER IN ATTENDANCE, COUNTS OR THE KEPT RECORD
+              </p>
+              <div className="mt-2 flex flex-col gap-1.5">
+                {sim.viewers.slice(0, 8).map((v) => (
+                  <div key={v.id} className="flex items-center gap-3 rounded-[var(--r-sm)] px-3 py-2" style={{ background: "rgba(255,255,255,0.03)" }}>
+                    <Avatar initials={v.name.slice(0, 2).toUpperCase()} size={22} tone="default" />
+                    <span className="min-w-0 flex-1 truncate text-[0.76rem] text-[var(--l-60)]">{v.name}</span>
+                    <span className="mono flex items-center gap-1 text-[0.44rem] tracking-[0.1em]" style={{ color: "var(--warn)" }}>{countryFlag(v.cc)} <span className="opacity-70">{v.cc}</span> SIM</span>
+                  </div>
+                ))}
+              </div>
+            </div>
           )}
         </div>
       </div>
@@ -1106,8 +1309,19 @@ export default function LiveClassroom({ id }: { id?: string }) {
 
       {/* floating comments — the newest words that passed the noise
           gate ride the stage; never a tap stolen, never a control
-          covered */}
-      <FloatingComments comments={floatingFeed} />
+          covered. The host may lift one word off the stage; the
+          viewer's own preferences (on/off, how long words stay) are
+          kept in the chat panel */}
+      <FloatingComments
+        comments={floatingFeed}
+        hidden={floatOff}
+        dwell={dwellMs(dwellKey)}
+        canModerate={isHost && iAmRoomHost}
+        onDelete={(id) => {
+          busRef.current?.deleteChat(id);
+          toast("The word was lifted from the stage — the room's record follows", "ok");
+        }}
+      />
 
       {/* rec — the one permanent lamp, honest to the room's state:
           red only when the room truly breathes; a quiet lamp when
@@ -1148,6 +1362,35 @@ export default function LiveClassroom({ id }: { id?: string }) {
     </motion.div>
   );
 
+  /* THE LIVE AUDIENCE BAR — the room's real count told prominently,
+     beneath the title: every hand a bus-counted presence, the
+     countries only the ones the hands said. When the internal
+     simulation rehearses a crowd, that crowd's number wears its own
+     amber beside the real one — never summed, never swapped. */
+  const audienceBar = (
+    <motion.div
+      {...chromeMotion(chrome)}
+      className={`absolute left-4 top-[96px] z-10 ${deskLeft && !presenting ? "lg:left-[248px]" : "lg:left-5"}`}
+    >
+      <LiveAudienceBar count={audience} countries={countryTally} simTotal={sim.running ? sim.total : null} />
+    </motion.div>
+  );
+
+  /* the simulated hall's banner — while the rehearsal crowd is on,
+     the room says so, plainly and continuously */
+  const simBanner = sim.running ? (
+    <motion.div
+      {...chromeMotion(chrome)}
+      className={`absolute bottom-[186px] left-1/2 z-10 -translate-x-1/2 lg:bottom-[150px] ${deskRight && !presenting ? "lg:left-[calc(50%-162px)]" : ""}`}
+      aria-live="polite"
+    >
+      <span className="mono flex items-center gap-2 rounded-full px-3.5 py-2 text-[0.5rem] tracking-[0.18em]" style={{ background: "rgba(30,26,10,0.72)", color: "var(--warn)", backdropFilter: "blur(10px)", boxShadow: "inset 0 0 0 1px var(--warn)" }}>
+        <span className="h-1.5 w-1.5 animate-pulse rounded-full" style={{ background: "var(--warn)" }} aria-hidden />
+        SIMULATED AUDIENCE · {sim.total} · INTERNAL DEMO — NOT REAL PARTICIPANTS
+      </span>
+    </motion.div>
+  ) : null;
+
   /* the test build's own honesty — it follows the participants panel
      the same way the rec lamp does, so no panel ever buries it */
   const expBanner = (
@@ -1171,6 +1414,8 @@ export default function LiveClassroom({ id }: { id?: string }) {
     >
       {canvas}
       {titleBar}
+      {audienceBar}
+      {simBanner}
       {!preflight && expBanner}
 
       {/* ============ pre-flight — see yourself before the hall does = */}
@@ -1678,6 +1923,10 @@ export default function LiveClassroom({ id }: { id?: string }) {
           audience={audience}
           recording={recording}
           onShelveReplay={shelveReplay}
+          simRunning={sim.running}
+          simSize={sim.total}
+          onSimStart={(n) => liveSim?.start(n)}
+          onSimStop={() => liveSim?.stop()}
           hands={[...hands, ...busHands.filter((h) => h.state === "raised").map((h) => ({ id: h.id, n: h.name, note: h.note, min: Math.round(elapsed / 60) }))]}
           stage={seats}
           chat={allChat.map((c) => ({ id: c.id, who: c.who, text: c.text, busId: c.busId ?? null }))}

@@ -4,6 +4,40 @@
 
 ---
 
+# THE 28 DECEMBER SESSION LEDGER — owner access verified, the Facebook-Live posture, the audience experience, and the 500-hand rehearsal
+
+**Branch state:** `transformation/v2`, fast-forwarded to `c815c3a` (the 27 December production tree), then this session's work on top. **Production at session start:** `85b4e3a` serving (unchanged until this session's gate passed).
+
+## A. The owner's account, verified in production Supabase (nothing changed, everything proven)
+
+- **The account exists and is healthy:** `ibnbaazinternationalacademy@gmail.com` = auth uid `1f31a3b2-88e3-416f-9276-e32976e920bd`, email confirmed 2026-12-24, **last real sign-in 2026-12-26 18:04 UTC**, not banned, not anonymous, provider `email` (email+password — the only provider the project allows).
+- **Owner privileges intact:** `profiles` row holds `role=admin, status=active, verified=true`.
+- **Global access:** network restrictions are `0.0.0.0/0` and `::/0` (no country/IP wall anywhere); `/auth/v1/settings` shows `external.email=true`, `disable_signup=false`, `mailer_autoconfirm=true`; the wrong-password probe returns the standard `invalid_credentials` with **no user enumeration** (same answer for existing and non-existent accounts). Desktop/Android/iPhone are the same Supabase auth endpoint — no device wall exists.
+- **Session persistence / logout / recovery:** sessions are Supabase JWT (the app's own auth flow, unchanged this session); recovery rides Supabase's built-in `/auth/v1/recover` — **the honest limitation stands: default Supabase SMTP allows 2 emails/hour**; a branded SMTP is the known improvement (runbook).
+- 8 real users; demo and probe accounts remain swept (0012 verified live again).
+
+## B. Facebook-Live floating comments (the overlay law)
+
+`FloatingComments.tsx` rebuilt: profile pictures (the speaker's own vault photograph, resolved per speaker and carried on the bus), display names, **role treatment — host in gold with HOST tag, seated co-host in violet with CO-HOST, ordinary hands in plain glass, the sender's own words marked YOU**, the speaker's flag when they said their country, a timestamp per word, smooth GPU-only rise/thin (framer-motion; `prefers-reduced-motion` gets presence without travel), configurable dwell (**BRIEF/STANDARD/PATIENT**), an on/off switch per viewer (persisted `ibal.live.prefs.v1`, proven across reload in e2e), and the host may **lift one word off the stage** (bus `chat-delete` — real moderation, room-wide). A separate full chat panel (the rail and the sheet) remains the place to read the whole conversation, now with the same controls in its header. The sender's own words float on their own screen too (kept for this sitting only, never from history). The overlay never covers the control bars on any viewport.
+
+## C. The live audience experience (real, and labelled-simulated)
+
+- **Prominent real count:** `LiveAudienceBar` under the title — the bus's own count (every hand a counted presence), an animated pulse on change, honest join deltas.
+- **Countries, the honest way:** `profiles.country` (migration **0015**, ISO alpha-2, `CHECK`-walled, nullable, self-declared ONLY — never IP inference) → Settings › Account › **WHERE YOU GATHER FROM** picker (192 countries, UNSAID honoured) → carried on presence (`cc`) and on each chat word → aggregated with `lib/countries.ts` (`aggregateCountries` refuses everything but real codes; silent hands are never guessed for) → the people panel's **WHERE THE ROOM GATHERS FROM** bars, flag chips in the audience bar, flags beside names.
+- **The 500-hand rehearsal** (`lib/liveSim.ts`, `SIM_ALLOWED = 100/250/500`): host-only switches in HostTools (SIM 100/250/500, END SIMULATION), an amber SIM banner across the room, the simulated count in its own amber chip **beside** (never summed with) the real count, a labelled SIMULATED section in the people panel with the crowd's geography and a capped 8-face sample, simulated words and reactions riding the same layers with `sim:true` marks. The engine is component state on the host's screen only — it never touches the bus, a row, a count, attendance, analytics or the kept record. Proven in `tests/e2e/audience.spec.ts` (banner, separation, geography, dispersal) and `tests/unit/sim-audience.test.ts` (15 laws).
+
+## D. Capacity honesty (500 viewers)
+
+`docs/SCALE.md` — the verdict in one line: **the mesh cannot carry 500 viewers** (1.25 Gbps publisher uplink at 720p; honest ceiling ~10–25 hands). The UI/presence/audience layer is built and proven at 500 via the labelled simulation; the transport needs the SFU path — Cloudflare Calls is the prepared seam (`PublisherHandle`/`SubscriberHandle` in `lib/broadcast.ts` swap the transport; authority, moderation, presence and chat already ride the bus, not the media path). The owner's 15-minute enablement is `RELEASE_RUNBOOK.md §SCALE`. **No 500-viewer production claim is made until the SFU lands and is load-tested.** HostTools carries a live MESH CAPACITY meter (real count / ~20).
+
+## The release gate at this HEAD (zero tolerance)
+
+- `npx tsc --noEmit` — clean. `npm run lint` — 0/0. `npx vitest run` — **43/43** (envelope 7 · numerals 4 · links 4 · turn mint 4 · **countries 9** · **sim 15**).
+- `npm run test:e2e` — **13/13** (knowledge layer ×2, live room ×2, reels ×3, relay door ×2, **audience ×4**).
+- One rehearsal catch, fixed before it shipped: the gate first ran with cloud env accidentally baked into the local build — the tests' same-device premise broke and the room fell to the landing page; the env was removed (cloud credentials live ONLY in Vercel's encrypted env), the build re-run, and the gate went green honestly.
+
+---
+
 # THE 27 DECEMBER SESSION LEDGER — `transformation/v2` @ `85b4e3a` — **DEPLOYED TO PRODUCTION**
 
 **Branch state:** `transformation/v2`, linear, pushed to origin, **serving https://ibal-academy.vercel.app** (build-commit marker `85b4e3a574c2307800cf2351960904f3d88e751d` — verified in the served HTML; chunk forensics MATCH 10 / DIFFER 0). The launch blocker — production migrations `0010`–`0014` — is **CLOSED**: applied atomically on 27 Dec with the verified backup of 106 rows / 13 accounts taken first, every checkpoint green, all five migration tolerances deleted and every probe re-run clean.

@@ -3,6 +3,7 @@
 import type { Post, Msg, Course, Lesson, LibItem, Group } from "@/lib/data-core";
 import type { PostComment } from "@/lib/store";
 import { supabase, isCloudConfigured } from "@/lib/supabase";
+import { normalizeCountry } from "@/lib/countries";
 
 /* ============================================================
    THE CLOUD LEDGER — the real backend behind the lamp.
@@ -95,6 +96,7 @@ export async function syncProfile(patch: {
   arabicLevel?: string;
   goalMinutes?: number;
   intention?: string;
+  country?: string | null;
 }): Promise<boolean> {
   if (!isCloudConfigured()) return false;
   const db = await supabase();
@@ -111,6 +113,9 @@ export async function syncProfile(patch: {
   if (patch.arabicLevel) row.arabic_level = patch.arabicLevel;
   if (typeof patch.goalMinutes === "number") row.goal_minutes = Math.max(0, Math.min(600, Math.round(patch.goalMinutes)));
   if (patch.intention) row.intention = patch.intention;
+  /* where the hand gathers from — only the two letters they said,
+     normalized before the write; the column's own CHECK is the wall */
+  if (patch.country !== undefined) row.country = patch.country ? normalizeCountry(patch.country) : null;
   if (!Object.keys(row).length) return true;
   const { error } = await db.from("profiles").update(row).eq("id", uid);
   if (error) return false;
@@ -124,7 +129,7 @@ export async function syncProfile(patch: {
 
 /** the server's own record of the signed-in hand — the identity the
     platform keeps, not the device's version of it */
-export async function pullOwnProfile(): Promise<{ person: Person; name: string | null; initials: string | null; role: string } | null> {
+export async function pullOwnProfile(): Promise<{ person: Person; name: string | null; initials: string | null; role: string; country: string | null } | null> {
   if (!isCloudConfigured()) return null;
   const db = await supabase();
   if (!db) return null;
@@ -133,7 +138,7 @@ export async function pullOwnProfile(): Promise<{ person: Person; name: string |
   if (!uid) return null;
   const { data, error } = await db
     .from("profiles")
-    .select("id, handle, name, initials, role")
+    .select("id, handle, name, initials, role, country")
     .eq("id", uid)
     .maybeSingle();
   if (error || !data) return null;
@@ -142,6 +147,7 @@ export async function pullOwnProfile(): Promise<{ person: Person; name: string |
     name: (data as { name: string | null }).name,
     initials: (data as { initials: string | null }).initials,
     role: (data as { role: string }).role,
+    country: (data as { country: string | null }).country ?? null,
   };
 }
 

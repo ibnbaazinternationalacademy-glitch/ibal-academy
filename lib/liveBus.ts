@@ -92,6 +92,13 @@ export type BusChat = {
   at: number;
   deleted?: boolean;
   byHost?: boolean;
+  /* the speaker's own photograph — the light they chose to wear in
+     this room; carried only with their own words */
+  avatar?: string | null;
+  initials?: string;
+  /* the speaker's own two letters, if they said where they gather
+     from — shown beside their name in the hall, never inferred */
+  cc?: string | null;
 };
 
 export type BusQA = {
@@ -132,7 +139,7 @@ type BusEvent =
   | { t: "state"; state: RoomState; env?: Envelope }
   | { t: "chat"; msg: BusChat }
   | { t: "chat-delete"; room: string; id: string }
-  | { t: "presence"; id: string; name: string; role: "host" | "audience"; at: number }
+  | { t: "presence"; id: string; name: string; role: "host" | "audience"; at: number; cc?: string | null; av?: string | null }
   | { t: "presence-bye"; id: string }
   | { t: "reaction"; r: BusReaction }
   | { t: "qa"; q: BusQA }
@@ -196,12 +203,16 @@ export type LiveHandle = {
   end: () => void;
   ping: () => void;
   leave: () => void;
+  /* the hand's presence facts may change while the room lives — a
+     photograph that resolved late, a name corrected, a country said.
+     The next heartbeat carries the new truth; nothing re-joins. */
+  updateMe: (patch: { name?: string; cc?: string | null; avatar?: string | null; initials?: string }) => void;
 };
 
 export type LiveHandlers = {
   onState?: (s: RoomState | null) => void;
   onChat?: (msg: BusChat, deleted?: { id: string }) => void;
-  onPresence?: (peers: { id: string; name: string; role: "host" | "audience" }[]) => void;
+  onPresence?: (peers: { id: string; name: string; role: "host" | "audience"; cc?: string | null; avatar?: string | null }[]) => void;
   onReaction?: (r: BusReaction) => void;
   onCaption?: (c: BusCaption) => void;
   onQA?: (questions: BusQA[]) => void;
@@ -343,13 +354,18 @@ export function listenRoom(room: string, onState: (s: RoomState | null) => void)
    auth uid that rides every signed envelope. */
 export function joinLive(
   room: string,
-  me: { name: string; isHost: boolean; authUid?: string | null; authority?: HostAuthority | null },
+  meIn: { name: string; isHost: boolean; authUid?: string | null; authority?: HostAuthority | null; cc?: string | null; avatar?: string | null; initials?: string },
   openState: Omit<RoomState, "room" | "startedAt" | "status"> | null,
   h: LiveHandlers,
 ): LiveHandle | null {
   if (!isBrowser()) return null;
   const id = uid();
   const ch = new BroadcastChannel(CH);
+  /* the hand's own presence facts — kept mutable so a photograph that
+     resolves after the join (a signed vault URL) can be worn without
+     re-opening the room; the heartbeat and the words read this truth.
+     The parameter stays untouched; the room speaks the mirror. */
+  const me: { name: string; isHost: boolean; authUid?: string | null; authority?: HostAuthority | null; cc?: string | null; avatar?: string | null; initials?: string } = { ...meIn };
   /* the host's signing authority — installed at join when the screen
      already holds it, or armed later at GO LIVE once the ledger opened
      the room (the only moment the starting sequence becomes known) */
@@ -404,7 +420,7 @@ export function joinLive(
     return verdictAsk;
   };
   let state: RoomState | null = null;
-  const peers = new Map<string, { name: string; role: "host" | "audience"; at: number }>();
+  const peers = new Map<string, { name: string; role: "host" | "audience"; at: number; cc?: string | null; av?: string | null }>();
   const chatLog = new Map<string, BusChat>();
   const qaLog = new Map<string, BusQA>();
   const handLog = new Map<string, BusHand>();
@@ -438,7 +454,7 @@ export function joinLive(
     for (const [pid, p] of peers) {
       if (now - p.at > STALE_MS) peers.delete(pid);
     }
-    h.onPresence?.([...peers.entries()].map(([pid, p]) => ({ id: pid, name: p.name, role: p.role })));
+    h.onPresence?.([...peers.entries()].map(([pid, p]) => ({ id: pid, name: p.name, role: p.role, cc: p.cc ?? null, avatar: p.av ?? null })));
   };
 
   const emitQA = () => h.onQA?.([...qaLog.values()]);
@@ -577,7 +593,7 @@ export function joinLive(
       }
       case "presence":
         if (!ev.id || ev.id === id) return;
-        peers.set(ev.id, { name: ev.name, role: ev.role, at: ev.at });
+        peers.set(ev.id, { name: ev.name, role: ev.role, at: ev.at, cc: ev.cc ?? null, av: ev.av ?? null });
         emitPresence();
         return;
       case "presence-bye":
@@ -801,10 +817,10 @@ export function joinLive(
   /* presence heartbeat — the honest count of real hands */
   heart = setInterval(() => {
     if (document.hidden) return;
-    post({ t: "presence", id, name: me.name, role: me.isHost ? "host" : "audience", at: Date.now() } satisfies BusEvent);
+    post({ t: "presence", id, name: me.name, role: me.isHost ? "host" : "audience", at: Date.now(), cc: me.cc ?? null, av: me.avatar ?? null } satisfies BusEvent);
     emitPresence();
   }, HEARTBEAT_MS);
-  post({ t: "presence", id, name: me.name, role: me.isHost ? "host" : "audience", at: Date.now() } satisfies BusEvent);
+  post({ t: "presence", id, name: me.name, role: me.isHost ? "host" : "audience", at: Date.now(), cc: me.cc ?? null, av: me.avatar ?? null } satisfies BusEvent);
 
   /* the room's state is re-announced on the host's own heartbeat — and
      ONLY the room's own host's (ARCH-1: no other hand — not even one
@@ -845,7 +861,7 @@ export function joinLive(
     id,
     send: (text) => {
       if ((mutedUntil.get(id) ?? 0) > Date.now()) return false; /* the host rested this voice — the room does not carry it */
-      const msg: BusChat = { id: uid(), room, who: id, name: me.name, text, at: Date.now() };
+      const msg: BusChat = { id: uid(), room, who: id, name: me.name, text, at: Date.now(), byHost: me.isHost || undefined, avatar: me.avatar ?? null, initials: me.initials, cc: me.cc ?? null };
       chatLog.set(msg.id, msg);
       post({ t: "chat", msg } satisfies BusEvent);
       return true;
@@ -1026,6 +1042,13 @@ export function joinLive(
       post({ t: "presence-bye", id } satisfies BusEvent);
       cloud?.close();
       ch.close();
+    },
+    updateMe: (patch: { name?: string; cc?: string | null; avatar?: string | null; initials?: string }) => {
+      if (patch.name !== undefined) me.name = patch.name;
+      if (patch.cc !== undefined) me.cc = patch.cc;
+      if (patch.avatar !== undefined) me.avatar = patch.avatar;
+      if (patch.initials !== undefined) me.initials = patch.initials;
+      post({ t: "presence", id, name: me.name, role: me.isHost ? "host" : "audience", at: Date.now(), cc: me.cc ?? null, av: me.avatar ?? null } satisfies BusEvent);
     },
   };
   return handle;

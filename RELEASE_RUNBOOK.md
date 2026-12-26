@@ -43,6 +43,11 @@ The e2e leg builds the production artifact itself and proves the gate's server p
 0014_room_evenings.sql      (live_sessions: one LIVE evening per room — ended evenings keep their
                              rows; fixes the second-evening 409; also reconciles the legacy
                              live_sessions_room_live_key hotfix index into the one law)
+0015_profiles_country.sql   (profiles.country — ISO alpha-2, self-declared by the row owner only,
+                             CHECK-walled, nullable: the audience geography's honest source.
+                             APPLIED 28 DEC 2026 — additive, no data touched; verified live:
+                             the column answers null for existing rows and accepts exactly
+                             two uppercase letters from the owner's own update)
 ```
 
 ### Deployment order — client first, migrations immediately after (zero user-facing breakage)
@@ -125,3 +130,40 @@ Without them `/api/turn` answers the honest `stun-only` body — the platform sa
 ---
 
 **The one-line law this branch obeys:** *nothing in the room, on the wall, or in the Book is invented — every number is measured, every promise is kept by the platform, and every word carries its source.*
+
+---
+
+## SCALE — the 500-viewer path (read docs/SCALE.md first)
+
+**The verdict:** the mesh's honest ceiling is ~10–25 viewers (arithmetic in
+SCALE.md — 500 needs 1.25 Gbps publisher uplink). The interface is already
+500-ready (the labelled simulation rehearses it); the transport is not.
+
+**The prepared path — Cloudflare Calls SFU (the owner's 15 minutes):**
+
+1. Cloudflare Dashboard → Calls → Create an App (WebRTC ingest). Note the
+   App ID and generate an API token with Calls:Write.
+2. Vercel → ibal-academy → Settings → Environment Variables → add
+   `CALLS_APP_ID` and `CALLS_APP_SECRET` (production + preview, encrypted).
+3. Open an issue on the repo; the code change is small and already seamed:
+   `lib/broadcast.ts` exposes `PublisherHandle`/`SubscriberHandle` — the SFU
+   transport implements the same handles (publish once to the SFU, every
+   viewer subscribes to one track) and the room, the signed-authority law,
+   moderation, presence, chat and attendance ride unchanged (they already
+   travel the bus, not the media path).
+4. Load-test honestly before claiming 500: two real devices for
+   audio/latency, then a headless fan (the simulation engine's crowd pattern,
+   `lib/liveSim.ts`, documents the tick cadence) against a staging SFU app.
+   The TURN relay's final proof (runbook §2's one-liner) remains the same
+   door.
+
+**The rehearsal mode (safe, today):** HostTools → HOUSE → AUDIENCE
+SIMULATION → SIM 100 / 250 / 500. Everything it lights says SIMULATED; it
+lives on the host's screen only; the real count is never touched. Use it for
+internal demos and layout verification — never present it as a live crowd.
+
+**Owner account (verified 28 Dec):** `ibnbaazinternationalacademy@gmail.com`
+signs in from anywhere (no IP/country wall exists — 0.0.0.0/0 is the
+platform's own posture), email+password, role admin. Password recovery rides
+Supabase's built-in SMTP (2 emails/hour — the honest limit); a branded SMTP
+remains the known improvement.

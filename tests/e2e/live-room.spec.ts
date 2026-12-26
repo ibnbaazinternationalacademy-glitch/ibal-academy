@@ -72,5 +72,7 @@ test("words travel between hands and the host's ending is the room's ending", as
   await box.click();
   await box.fill("As-salāmu ʿalaykum from the test bench");
   await other.keyboard.press("Enter");
-  await expect(host.getByText("As-salāmu ʿalaykum from the test bench")).toBeVisible({ timeout: 10000 });
+  /* the word arrives twice on the host’s screen now — the floating
+     pill over the stage and the chat rail both carry it */
+  await expect(host.getByText("As-salāmu ʿalaykum from the test bench").first()).toBeVisible({ timeout: 10000 });
 });

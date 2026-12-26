@@ -47,6 +47,14 @@ export type HostToolsProps = {
   slowMode: boolean;
   poll: HostPoll;
   recording?: boolean;
+  /* THE SIMULATED HALL (internal demo) — the owner may rehearse the
+     room at a 500-hand scale. The engine is this device's own; the
+     drawer holds its switches and every surface it lights says
+     SIMULATED. It never touches the room's real counts. */
+  simRunning?: boolean;
+  simSize?: number;
+  onSimStart?: (n: number) => void;
+  onSimStop?: () => void;
   onToast: (t: string, tone?: "ok" | "noor" | "live") => void;
   onAdmitHand: (id: string) => void;
   onLowerHand: (id: string) => void;
@@ -133,6 +141,59 @@ export default function HostTools(p: HostToolsProps) {
                     <span className="mono mt-0.5 block text-[0.52rem] tracking-[0.14em] text-[var(--l-20)]">SEATED QUIETLY, ONE TAP FROM IN</span>
                   </span>
                   <span className="mono text-[1.05rem] text-[var(--noor-deep)]">{p.waiting}</span>
+                </div>
+              )}
+
+              {/* THE MESH'S OWN HONEST CEILING — one publisher, one peer
+                  connection per viewer. The real number this room's own
+                  transport can carry today, told plainly (see docs/SCALE.md);
+                  a bigger hall needs the SFU path the runbook names. */}
+              <div className="rounded-[var(--r-md)] px-5 py-4" style={{ boxShadow: "inset 0 0 0 1px var(--l-10)" }}>
+                <span className="flex items-center justify-between">
+                  <span className="mono text-[0.56rem] tracking-[0.14em] text-[var(--l-60)]">MESH CAPACITY · THIS TRANSPORT</span>
+                  <span className="mono text-[0.7rem]" style={{ color: p.audience > 20 ? "var(--warn)" : "var(--l-40)" }}>{p.audience} / ~20</span>
+                </span>
+                <div className="mt-2.5 h-1 overflow-hidden rounded-full bg-[rgba(255,255,255,0.06)]" role="img" aria-label={`Real mesh capacity: ${p.audience} of about 20 viewers`}>
+                  <div className="h-full rounded-full transition-all duration-700" style={{ width: `${Math.min(100, (p.audience / 20) * 100)}%`, background: p.audience > 20 ? "var(--warn)" : "var(--noor)" }} />
+                </div>
+                <p className="mono mt-2 text-[0.48rem] leading-[1.7] tracking-[0.1em] text-[var(--l-20)]">
+                  THE ROOM&apos;S OWN COUNT IS REAL AND SEPARATE — SIMULATION NEVER FEEDS IT. A HALL BEYOND ~20 NEEDS THE SFU PATH (RUNBOOK §SCALE).
+                </p>
+              </div>
+
+              {/* THE SIMULATED HALL — internal demo, this device only */}
+              {p.onSimStart && (
+                <div className="rounded-[var(--r-md)] px-5 py-4" style={{ boxShadow: "inset 0 0 0 1px rgba(217,198,155,0.35)", background: "linear-gradient(180deg, rgba(217,198,155,0.05), transparent)" }}>
+                  <span className="flex items-center justify-between gap-3">
+                    <span className="flex items-center gap-2">
+                      <Users size={14} color="var(--warn)" />
+                      <span className="mono text-[0.56rem] tracking-[0.14em] text-[var(--l-60)]">AUDIENCE SIMULATION · INTERNAL DEMO</span>
+                    </span>
+                    {p.simRunning && <span className="mono animate-pulse rounded-full px-2 py-0.5 text-[0.48rem] tracking-[0.14em]" style={{ color: "var(--warn)", boxShadow: "inset 0 0 0 1px var(--warn)" }}>SIMULATED · ON</span>}
+                  </span>
+                  <p className="mono mt-2.5 text-[0.48rem] leading-[1.8] tracking-[0.1em] text-[var(--l-20)]">
+                    REHEARSES THE ROOM AT SCALE — A CROWD LABELLED SIMULATED ON THIS SCREEN ONLY. NEVER A REAL PARTICIPANT, NEVER IN COUNTS, ANALYTICS OR THE KEPT RECORD.
+                  </p>
+                  <span className="mt-3 flex flex-wrap items-center gap-2">
+                    {!p.simRunning ? ([100, 250, 500] as const).map((n) => (
+                      <button
+                        key={n}
+                        onClick={() => { p.onSimStart?.(n); say(`Simulated audience of ${n} rehearsing on this screen — labelled, never real`, "ok"); }}
+                        className="mono min-h-[40px] rounded-full px-3.5 text-[0.54rem] tracking-[0.12em] text-[var(--l-80)] transition-colors hover:text-[var(--noor)]"
+                        style={{ boxShadow: "inset 0 0 0 1px var(--l-10)" }}
+                      >
+                        SIM {n}
+                      </button>
+                    )) : (
+                      <button
+                        onClick={() => { p.onSimStop?.(); say("The simulated hall dispersed — the room holds only real hands again", "ok"); }}
+                        className="mono min-h-[40px] rounded-full px-4 text-[0.54rem] tracking-[0.12em] text-[var(--live)]"
+                        style={{ boxShadow: "inset 0 0 0 1px rgba(226,138,118,0.4)" }}
+                      >
+                        END SIMULATION
+                      </button>
+                    )}
+                  </span>
                 </div>
               )}
 
