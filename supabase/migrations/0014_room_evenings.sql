@@ -40,7 +40,7 @@ begin
     from pg_constraint con
     where con.contype = 'u'
       and con.conrelid = 'public.live_sessions'::regclass
-      and (select array_agg(a.attname order by a.attname)
+      and (select array_agg(a.attname::text order by a.attname)
            from unnest(con.conkey) k
            join pg_attribute a on a.attrelid = con.conrelid and a.attnum = k) = array['room']
   loop
