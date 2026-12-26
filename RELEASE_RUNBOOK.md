@@ -1,7 +1,7 @@
 # RELEASE RUNBOOK — transformation/v2
 
 **Branch:** `transformation/v2` (from `main` @ `613ff08`)
-**Law:** nothing touches production until the branch passes the release gate below on a local production build. The gate is `npm test` — unit (the envelope law) + build + e2e (the hall, the wall, the Book). Zero warnings on `npm run lint`, zero errors on `npx tsc --noEmit`.
+**Law:** nothing touches production until the branch passes the release gate below on a local production build. The gate is `npm test` — unit (the envelope law, the numerals, the links, the TURN mint) + build + e2e (the hall, the wall, the Book, the relay door). Zero warnings on `npm run lint`, zero errors on `npx tsc --noEmit`.
 
 ---
 
@@ -12,6 +12,8 @@
 | `P0-1 CLOSED` | The live room's authority: `live_rooms` ledger, ECDSA-signed envelopes, tri-state room verdict, host-only offers, self-heal, ARCH-1 announce ownership. Migrations `0010`/`0011`/`0012` land with it. |
 | `REELS V2` | The wall plays real bytes (signed URLs), replies live in `reel_comments`, views are real seconds (`reel_views`), the capture composer ships. |
 | `THE VERIFIED KNOWLEDGE LAYER` | Ḥifẓ plan = the account's own rows; `knowledge_sources`; live notes persist (`live_notes`); read bells stay read; saves claim only shelves the platform holds. |
+| `THE GATE CAN NEVER TEST YESTERDAY'S BUILD` | e2e harness integrity: `kill-stale-server.mjs` walks `/proc`, kills the orphan, and PROVES the port free; playwright refuses to reuse any pre-existing server. |
+| `THE RELAY DOOR ANSWERS` | `/api/turn` is real (the route migration 0010's design names): server-minted short-lived TURN credentials (coturn REST scheme), per-IP budget, honest `stun-only` answer when unconfigured; the client asks the door first. |
 
 ## 1. The release gate (this machine, before anything ships)
 
@@ -19,14 +21,14 @@
 npm ci
 npx tsc --noEmit      # must print nothing
 npm run lint          # 0 errors, 0 warnings
-npm test              # 7/7 unit (envelope law) + build + 7/7 e2e
+npm test              # 19/19 unit + build + 9/9 e2e
 ```
 
-The e2e leg builds the production artifact itself and kills any stale server on `:3100` first (`scripts/kill-stale-server.mjs`) — the gate can never test yesterday's build.
+The e2e leg builds the production artifact itself and proves the gate's server port is free before playwright starts (`scripts/kill-stale-server.mjs` — exits non-zero if anything still answers on :3100) — the gate can never test yesterday's build.
 
-## 2. Migrations — apply in order, on the Supabase project, before the client deploys
+## 2. Migrations — apply in order, on the Supabase project
 
-**CONFIRMED LIVE (26 Dec 2026, this branch's probes):** the production cloud project (`tzzwxykmmqprdqqwzlub.supabase.co`) has **only `0001`–`0009` applied**. Evidence, all reproducible with the public anon key: `POST /rest/v1/rpc/platform_counts` → **404** (0011 RPC absent), `GET /rest/v1/reels?select=…,comment_count,…` → **400 "column reels.comment_count does not exist"** (0011 column absent), `rpc/live_room_open` / `rpc/live_room_info` → **404** (0010 absent). Production's *current* deployment predates this branch and works against the old schema; **this branch's build must not deploy until the migrations below are applied** — that is the launch blocker.
+**CONFIRMED LIVE (26 Dec 2026, re-confirmed 27 Dec by rehearsal probes):** the production cloud project (`tzzwxykmmqprdqqwzlub.supabase.co`) has **only `0001`–`0009` applied**. Evidence, all reproducible with the public anon key: `POST /rest/v1/rpc/platform_counts` → **404** (0011 RPC absent), `GET /rest/v1/reels?select=…,comment_count,…` → **400 "column reels.comment_count does not exist"** (0011 column absent), `rpc/live_room_open` / `rpc/live_room_info` / `GET /rest/v1/live_rooms` → **404** (0010 absent), `rpc/consume_invite` → **404** (0013 absent). Production's *current* deployment predates this branch and works against the old schema.
 
 ```
 0010_live_authority.sql     (the ledger: live_rooms, authority RPCs, chat/QA guards, TURN row retired)
@@ -39,6 +41,15 @@ The e2e leg builds the production artifact itself and kills any stale server on 
                              rows; fixes the second-evening 409 found live this session)
 ```
 
+### Deployment order — client first, migrations immediately after (zero user-facing breakage)
+
+The two possible orders, rehearsed:
+
+- **A. Migrations first, then deploy:** during the window between the two steps, the CURRENT (old) production client breaks real flows — 0010 drops the `live_registrations` direct-insert policy, 0011 drops the `lesson_completions` insert/update policies, the `certificates` free-insert issuer policy, and the student-readable `quiz_questions` select policy. The old client still does those writes directly. Registering, marking lessons, issuing certificates, and quiz fetching would answer RLS denials for the duration of the window.
+- **B. Deploy this client first, then apply migrations (RECOMMENDED):** this branch's client is built to degrade honestly against the OLD schema — the reels feed answers empty, the invite counts say "—", live rooms run on the same-device/local-bus posture without the signed ledger. No flow errors; the honest quiet is stated in the UI. Apply the migrations immediately after the deploy verifies, and the full product wakes up.
+
+Either way the migrations must land the same hour as the deploy — do not leave the platform half-joined overnight.
+
 ### The exact owner procedure (15 minutes, two checkpoints)
 
 **Step 0 — backup (mandatory):**
@@ -49,7 +60,7 @@ supabase db dump --project-ref tzzwxykmmqprdqqwzlub -f backup-before-0010-0014.s
 ```
 
 **Step 1 — apply, in order, in the Supabase SQL editor (or `psql` with the session pooler):**
-paste each file's full contents from `supabase/migrations/`, one at a time, in the order above. Every file is idempotent (`create or replace` / `if not exists`; `0011`'s policy changes are `drop ... if exists` guarded; `0012` only deletes rows whose identities still exist).
+paste each file's full contents from `supabase/migrations/`, one at a time, in the order above. Every file is idempotent (`create or replace` / `if not exists`; `0011`'s policy changes are `drop ... if exists` guarded; `0012` only deletes rows whose identities still exist). One caveat verified in rehearsal: `0011` creates `uniq_quiz_attempt` on `quiz_attempts (user_id, question_id)` — production holds zero quiz attempts today, so the unique index cannot fail; if attempts were ever written directly, dedupe first.
 
 **Step 2 — verify (paste after each file, expected answers inline):**
 ```sql
@@ -68,7 +79,15 @@ select conname, pg_get_constraintdef(oid) from pg_constraint
  where conrelid='public.live_sessions'::regclass and contype='u';  -- no row may read UNIQUE (room)
 ```
 
-**Step 3 — TURN rotation (mandatory, after 0010):** `0010` deletes the world-readable static TURN row; the committed-then-removed credential stays compromised until the Coturn `static-auth-secret` is rotated. Rotate first, then set the ephemeral minting env vars for `/api/turn`.
+**Step 3 — the relay door's environment (mandatory with 0010):** `0010` deletes the world-readable static TURN row — the committed-then-removed credential stays compromised until the Coturn/Cloudflare `static-auth-secret` is rotated. Rotate the secret first. Then set the minting env vars in Vercel → Settings → Environment Variables so the platform's own door serves short-lived credentials (the client calls it at every room entry; guests included):
+
+```
+TURN_URLS=turn:<host>:3478?transport=udp,turns:<host>:443?transport=tcp
+TURN_SECRET=<the rotated shared secret>
+TURN_TTL=21600        # optional, seconds; clamped 300..86400
+```
+
+Without them `/api/turn` answers the honest `stun-only` body — the platform says so and live rooms keep STUN reach; carrier-NAT phones lose the relay. Verify after deploy: `curl -s https://ibal-academy.vercel.app/api/turn` → `{"urls":[...],"username":"<epoch>",...}`.
 
 **Step 4 — re-run this branch's probes with the migration tolerance REMOVED:** delete the `KNOWN_MISSING_MIGRATION` entries from `scripts/classroom_stream_probe.py` and `scripts/classroom_moderation_probe.py`, rebuild, and re-run both — the console-clean checks must pass with zero tolerated endpoints.
 
@@ -82,19 +101,21 @@ select conname, pg_get_constraintdef(oid) from pg_constraint
 2. Deploy the preview with the same env as production.
 3. `curl -s https://<preview>/ | grep ibal:build-commit` → must name this branch's HEAD commit (the P0-2 guard — a build without the marker is drift by definition).
 4. `node scripts/verify_prod_matches_head.mjs` against the preview origin → every chunk in local HEAD's `.next/static`, `BUILD_COMMIT` naming this HEAD, and the four transformation-era markers found.
-5. Manual smoke, five minutes: the seminar door opens a room; a second device sees the LIVE lamp; a guest's chat is refused with the sign-up word; the reels wall keeps its honest quiet (no cloud rows in a fresh staging DB until a real one is captured); the Qurʾān screen shows the blank-page plan for a fresh account.
+5. Manual smoke, five minutes: the seminar door opens a room; a second device sees the LIVE lamp; a guest's chat is refused with the sign-up word; the reels wall keeps its honest quiet (no cloud rows in a fresh staging DB until a real one is captured); the Qurʾān screen shows the blank-page plan for a fresh account; `/api/turn` answers (credentials when configured, the honest `stun-only` body when not).
 
 ## 4. Production deploy
 
-1. Merge `transformation/v2` → `main` (squash or merge — either; the branch is linear).
-2. Vercel deploys from `main`; confirm `ibal:build-commit` names the merge commit within the deploy.
+1. Merge `transformation/v2` → `main` (squash or merge — either; the branch is linear), or deploy the branch directly from this machine with `scripts/vercel-deploy.sh` (the owner's path during the credential handoff).
+2. Vercel deploys; confirm `ibal:build-commit` names the deployed commit.
 3. Re-run `node scripts/verify_prod_matches_head.mjs` against `https://ibal-academy.vercel.app`.
-4. Watch the room for one evening: the sweep (45s) should never fire on a healthy host; `live_rooms` should hold one open row per live host; `reel_views` should accumulate only real watches.
+4. Apply the Supabase migrations in order (§2) if not already applied — the recommended order is deploy-first, migrations-immediately-after.
+5. Watch the room for one evening: the sweep (45s) should never fire on a healthy host; `live_rooms` should hold one open row per live host; `reel_views` should accumulate only real watches; `/api/turn` should mint real credentials (see §2 Step 3).
 
 ## 5. If anything breaks
 
 - **A room will not open with the platform's vouching:** the GO LIVE toast says which step refused (session row / key mint / ledger open). The room falls back to the host's own screen — by design, never silently.
 - **Viewers see nothing while the host sees the room open:** check the ledger row (`live_room_info`) — the seq the host signs must be ≥ the row's seq; the host's heartbeat re-signs on rise within one beat.
+- **No relay on a phone:** `curl /api/turn` — the honest `stun-only` body means `TURN_URLS`/`TURN_SECRET` are unset on Vercel; credentials with a stale username mean the secret rotated and the env var did not.
 - **Rollback:** the client is backwards-compatible with the old DB (the bus degrades to same-device transport when `live_room_info` is absent), so a Vercel rollback of the client alone is safe. Migrations are additive; reverting them is **not required** for a client rollback.
 
 ---
