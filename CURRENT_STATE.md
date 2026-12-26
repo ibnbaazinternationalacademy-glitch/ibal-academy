@@ -1,6 +1,46 @@
 # CURRENT_STATE.md — IBAL full survey
 
-**Written:** 24 December 2026 (UTC), superseded in sections below by the 26 December session ledger · **Survey method:** code read + live Supabase, live Vercel chunk forensics, local production build, real ICE relay allocation, two-participant classroom probes.
+**Written:** 24 December 2026 (UTC), superseded in sections below by the 26 and 27 December session ledgers · **Survey method:** code read + live Supabase, live Vercel chunk forensics, local production build, real ICE relay allocation, two-participant classroom probes.
+
+---
+
+# THE 27 DECEMBER SESSION LEDGER — `transformation/v2` @ `85b4e3a` — **DEPLOYED TO PRODUCTION**
+
+**Branch state:** `transformation/v2`, linear, pushed to origin, **serving https://ibal-academy.vercel.app** (build-commit marker `85b4e3a574c2307800cf2351960904f3d88e751d` — verified in the served HTML; chunk forensics MATCH 10 / DIFFER 0). The launch blocker — production migrations `0010`–`0014` — is **CLOSED**: applied atomically on 27 Dec with the verified backup of 106 rows / 13 accounts taken first, every checkpoint green, all five migration tolerances deleted and every probe re-run clean.
+
+## A. Completed and verified this session (evidence inline)
+
+1. **THE GATE CAN NEVER TEST YESTERDAY'S BUILD** (`ae3aee9`) — the rehearsal's first finding: the e2e gate failed 7/7 against a fresh HEAD build because an orphaned next-server still held :3100; fuser absent, lsof blind, the kill script silently assumed the port free, and playwright's `reuseExistingServer:true` happily tested the orphan serving deleted chunks. The kill script now walks `/proc` itself (listening inode → holding PIDs, ports as %04X), kills, and PROVES the port free by connecting — exit 1 if anything still answers; playwright refuses to reuse (`false`). Gate re-run: 7/7.
+2. **THE RELAY DOOR ANSWERS** (`6efdc8a`) — the launch-blocking rehearsal find: migration 0010 §6 deletes the world-readable TURN row exactly as designed, but the `/api/turn` route that same migration names was never built and the client still read the deleted row — post-migration every live room would silently fall to STUN-only, killing carrier-NAT phones (the platform's own audience). The door is real now: `lib/turn.ts` (coturn REST mint law: username = unix expiry, credential = base64(HMAC-SHA1(secret, username))), `app/api/turn/route.ts` (env-gated TURN_URLS/TURN_SECRET/TURN_TTL, per-IP budget 12/10min, TTL clamped 300..86400; unconfigured answers 200 + the honest `stun-only` body — a 503 was proven to poison Chromium's loader and hang every networkidle wait), `lib/broadcast.ts` asks the door first with the legacy row as dev fallback. Regression law: 4 unit vectors + 2 e2e. Production mints live: 6 Cloudflare URLs, 6h TTL.
+3. **THE MIGRATIONS LANDED, ATOMICALLY** (`16e965b`, `33d23d4`, `62598d2`, `545616b`) — `prod_backup.py` (full row export, per-table count verification, mode 600 outside the tree) then `prod_migrate.py` (identity preflight, one whole FILE per transactional batch — a division-by-zero rehearsal probe proved the management API rolls back multi-statement batches completely — checkpoint SQL after every file). Three live-run catches, all caught by the tooling itself: production never carried the `unique(room)` constraint the runbook assumed (an earlier direct hotfix had created the one-live-per-room partial index under a different name — 0014 now owns the reconciliation, twin retired); the original 0014 do-block hit a `name[] = text[]` type wall (rolled back cleanly, fixed with a cast); the runner's own "must-be-empty" check misread emptiness as failure (expressed as a count). Post-apply anon-key posture: `platform_counts` answers real numbers, `live_room_info` answers null for unknown rooms, `reels.comment_count` selects 200, anon `consume_invite` refused 401. The demo sweep took 13 accounts to 8 real hands.
+4. **THE BUILD NAMES ITSELF** (`d4458e0`) — the P0-2 freshness guard was paper: the `ibal:build-commit` marker the runbook promises was never emitted by any code, and the verifier crashed on `htmls.get()` — it had never once completed a run. Now `app/layout.tsx` emits the marker from `VERCEL_GIT_COMMIT_SHA` (CLI deploys carry local HEAD; local builds say `local-build` honestly) and the verifier walks both routes, names the build's own commit, separates env-baked chunk differences from true drift, and greps twelve era markers.
+5. **THE ZERO-TOLERANCE EVENING** (`86f4ae9`) — the migration tolerances deleted from both classroom probes and every probe re-run against the MIGRATED cloud: academy probe rewritten into the 0010/0011 dialect (self-attestation, arbitrary peer bells, direct registration asserted DENIED — the new law working — with `complete_lesson`/`notify_peer`/`register_for_session` carrying the real writes): **49 checks ALL PASS** (serial minted IBAL-2026-92BDFF23, second claim refused). Stream probe **18/18 clean** — which caught one real client bug: the ledger heartbeat cleared only after `endRoomOnLedger` resolved, so an in-flight beat could land after the tombstone and 4xx the console; the clock now stops first and `end()` awaits the in-flight beat (server-processed-before-the-end ordering). Moderation probe **31/31 clean**. Settings probe **5/5`. ESLint now ignores `.next-prod/**`/`test-results/**` (the cloud-configured build home was tripping the gate with compiled-output noise).
+6. **PRODUCTION DEPLOYED** (`85b4e3a` live) — env verified first (SUPABASE URL/ANON match the deployed bundle by boolean compare; TURN_URLS/TURN_SECRET/TURN_TTL set encrypted, production+preview), `.vercelignore` keeps build homes and the 28MB of docs out of the upload (found by the size-limited deploy), deploy READY, marker = deployed tree, `/api/turn` minting on the domain, `/seminar` + root 200, **17/17 route smoke with zero console errors** (guest journey, mobile viewport), `/design` fail-closed 404, `/api/translate` honest-unconfigured. QA probe accounts and every row they owned swept — `platform_counts` again tells the truth (8 hands / 6 learners / 1 teacher / 0 courses).
+
+## B. Awaiting real-network verification (the relay's final proof)
+
+- **A TURN allocation from a network that passes UDP/TCP to the relay.** This sandbox cannot prove it — its DNS is filtered (unknown domains sink to 192.0.2.1), UDP egress is blocked, and TLS-443 non-HTTP streams drop after the challenge (two independent STUN implementations + a hand-rolled RFC 5389 client all went silent — an environment verdict, not a credential verdict; the raw REST ledger flow proves the platform side works). The one command, from any UDP-capable box: `TURN_API=https://ibal-academy.vercel.app/api/turn python3 scripts/turn_allocate_probe.py` — PASS means the relay is proven end to end. If it REFUSES, the owner creates a Cloudflare Calls TURN token (dashboard → Calls → TURN) and swaps `TURN_SECRET` in Vercel — a two-minute env change, no code, no deploy risk: the door honestly answers `stun-only` and rooms keep STUN until then.
+
+## C. Awaiting real hardware testing
+
+- A real phone joining the live room over mobile data (MTN/Glo/Airtel symmetric NAT) through the TURN relay — now doubly the relay's proof (see B).
+- Noor's auto-speak on a device with actual system voices (headless Chromium has none); the READ ALOUD door is long-proven, the auto-speak path is code-verified.
+
+## D. Owner actions remaining
+
+1. **Rotate the broadcaster password** (Supabase → Authentication → Users) — the password committed in early history stays compromised until rotated. Still open, still mandatory.
+2. **The relay's final proof** (see B) — one command from any UDP-capable machine, or one real phone.
+3. `layla.journey@ibaltest.dev` and `lokojamove.official@gmail.com` sit in the production user list — synthetic-looking test accounts outside 0012's explicit list; the owner decides (all real accounts, the broadcaster's 28 real evenings, and real students were untouched).
+4. R2 on the Cloudflare account is **not enabled** ("Please enable R2 through the Cloudflare Dashboard") — the app runs on Supabase Storage and needs nothing; listed only because keys were handed over.
+5. Optional, unchanged: SMTP for branded recovery email, custom domain + SSL, uptime monitoring, first real teacher-authored quiz content, seminar schedule as data (P2), CI runner (the gates are re-runnable harnesses), repo bloat / `lib/store.tsx` size / mobile FAB overlap (P3).
+
+## The release gate at this HEAD (all run 27 Dec, ZERO tolerance, against the migrated cloud)
+
+- `npx tsc --noEmit` — clean. `npm run lint` — 0/0. `npx vitest run` — **19/19** (envelope 7 · numerals 4 · links 4 · turn mint 4).
+- `npm run test:e2e` — **9/9** (knowledge layer ×2, live room ×2, reels ×3, relay door ×2).
+- `scripts/e2e_academy_probe.mjs` — **ALL PASS (49 checks)** against the live cloud: RLS denials, ordinals, bytes + signed doors, roster, RPC-attested completions 50→100%, certificate mint + refusal, platform-written bells, RPC registration + chat + attendance, circles, reels trigger, live lifecycle, residue swept.
+- `scripts/classroom_stream_probe.py` — **18/18**; `scripts/classroom_moderation_probe.py` — **31/31**; `scripts/settings_prefs_probe.py` — **5/5** — console-clean with ZERO tolerated endpoints.
+- Production smoke — **17/17 routes, zero console errors**; build marker verified; `verify_prod_matches_head.mjs` MATCH 10 / DIFFER 0.
 
 ---
 

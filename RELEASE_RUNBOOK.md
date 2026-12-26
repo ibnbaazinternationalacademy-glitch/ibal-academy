@@ -1,6 +1,7 @@
 # RELEASE RUNBOOK — transformation/v2
 
-**Branch:** `transformation/v2` (from `main` @ `613ff08`)
+**Branch:** `transformation/v2` (from `main` @ `613ff08`) — **pushed and deployed**: production `https://ibal-academy.vercel.app` serves `85b4e3a574c2307800cf2351960904f3d88e751d` (the served `ibal:build-commit` marker names it; verify any time with `node scripts/verify_prod_matches_head.mjs`). The Supabase migrations `0010`–`0014` were applied 27 December 2026 through `scripts/prod_migrate.py` (atomic per file, checkpoints green, backup first). §2 stays in this runbook as the reproducible procedure and the record of what landed.
+
 **Law:** nothing touches production until the branch passes the release gate below on a local production build. The gate is `npm test` — unit (the envelope law, the numerals, the links, the TURN mint) + build + e2e (the hall, the wall, the Book, the relay door). Zero warnings on `npm run lint`, zero errors on `npx tsc --noEmit`.
 
 ---
@@ -26,9 +27,11 @@ npm test              # 19/19 unit + build + 9/9 e2e
 
 The e2e leg builds the production artifact itself and proves the gate's server port is free before playwright starts (`scripts/kill-stale-server.mjs` — exits non-zero if anything still answers on :3100) — the gate can never test yesterday's build.
 
-## 2. Migrations — apply in order, on the Supabase project
+## 2. Migrations — **APPLIED 27 DEC 2026** (this section is the reproducible record)
 
-**CONFIRMED LIVE (26 Dec 2026, re-confirmed 27 Dec by rehearsal probes):** the production cloud project (`tzzwxykmmqprdqqwzlub.supabase.co`) has **only `0001`–`0009` applied**. Evidence, all reproducible with the public anon key: `POST /rest/v1/rpc/platform_counts` → **404** (0011 RPC absent), `GET /rest/v1/reels?select=…,comment_count,…` → **400 "column reels.comment_count does not exist"** (0011 column absent), `rpc/live_room_open` / `rpc/live_room_info` / `GET /rest/v1/live_rooms` → **404** (0010 absent), `rpc/consume_invite` → **404** (0013 absent). Production's *current* deployment predates this branch and works against the old schema.
+**Status:** `0010`–`0014` are LIVE on `tzzwxykmmqprdqqwzlub`. Applied through `scripts/prod_migrate.py` with the verified backup taken first (`scripts/prod_backup.py`: 56 tables / 106 rows / 13 accounts, counts double-checked, mode 600). Post-apply verification: every RPC answers, `platform_counts` speaks real numbers (8 hands after the demo sweep), `live_room_info` answers null for unknown rooms, `reels.comment_count` selects 200, anon `consume_invite` refused 401. The five migration tolerances were deleted from the classroom probes and every probe re-ran clean (academy 49, stream 18/18, moderation 31/31, settings 5/5).
+
+**Historical evidence (26 Dec, pre-apply):** the production cloud had only `0001`–`0009`: `POST /rest/v1/rpc/platform_counts` → 404, `reels?select=comment_count` → 400 column absent, `rpc/live_room_info` / `live_rooms` → 404, `consume_invite` → 404.
 
 ```
 0010_live_authority.sql     (the ledger: live_rooms, authority RPCs, chat/QA guards, TURN row retired)
@@ -38,7 +41,8 @@ The e2e leg builds the production artifact itself and proves the gate's server p
 0012_demo_purge.sql         (the demo seed is made honest — scoped deletions, review before running)
 0013_invite_consume.sql     (consume_invite: the accepting hand writes the invitation's acceptance)
 0014_room_evenings.sql      (live_sessions: one LIVE evening per room — ended evenings keep their
-                             rows; fixes the second-evening 409 found live this session)
+                             rows; fixes the second-evening 409; also reconciles the legacy
+                             live_sessions_room_live_key hotfix index into the one law)
 ```
 
 ### Deployment order — client first, migrations immediately after (zero user-facing breakage)
