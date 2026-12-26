@@ -62,8 +62,8 @@ CHECKS = {
          "select count(*) as c from pg_indexes where tablename='live_sessions' and indexname='live_sessions_room_live_key'",
          lambda r: r["c"] == 0),
         ("no unique(room) constraint remains",
-         "select conname, pg_get_constraintdef(oid) as def from pg_constraint where conrelid='public.live_sessions'::regclass and contype='u' and pg_get_constraintdef(oid) ilike '%room%'",
-         lambda r: False),
+         "select count(*) as c from pg_constraint where conrelid='public.live_sessions'::regclass and contype='u' and pg_get_constraintdef(oid) ilike '%room%'",
+         lambda r: r["c"] == 0),
     ],
 }
 
@@ -106,13 +106,23 @@ def step(label, passed):
 
 def main():
     only = sys.argv[1] if len(sys.argv) > 1 else None
-
-    print("── preflight ──")
-    for label, q, predicate in PREFLIGHT:
-        rows = sql(q)
-        step(label, bool(rows) and predicate(rows[0]))
-
+    resume = "--resume" in sys.argv
     files = [only] if only else APPLY_ORDER
+
+    if resume:
+        print("── resume: fresh-state preflight skipped (0010+ already applied) ──")
+        state = sql(
+            "select to_regclass('public.live_rooms') is not null as has_0010, "
+            "exists(select 1 from pg_proc where proname='platform_counts') as has_0011, "
+            "exists(select 1 from pg_proc where proname='consume_invite') as has_0013"
+        )[0]
+        print(f"  state: 0010={state['has_0010']} 0011={state['has_0011']} 0013={state['has_0013']}")
+    else:
+        print("── preflight ──")
+        for label, q, predicate in PREFLIGHT:
+            rows = sql(q)
+            step(label, bool(rows) and predicate(rows[0]))
+
     for f in files:
         path = MIGRATIONS / f
         if not path.exists():
