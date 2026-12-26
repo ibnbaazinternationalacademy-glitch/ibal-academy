@@ -34,6 +34,7 @@
 
 - `npx tsc --noEmit` — clean. `npm run lint` — 0/0. `npx vitest run` — **43/43** (envelope 7 · numerals 4 · links 4 · turn mint 4 · **countries 9** · **sim 15**).
 - `npm run test:e2e` — **13/13** (knowledge layer ×2, live room ×2, reels ×3, relay door ×2, **audience ×4**).
+- **DEPLOYED 28 DEC 2026** — `00ff86e` live on https://ibal-academy.vercel.app (build marker verified in the served HTML; chunk forensics MATCH / DIFFER 0; migration **0015 applied to production** through `scripts/prod_migrate_0015.py` — identity preflight, one atomic batch, 5/5 checkpoints: column nullable, CHECK wall `^[A-Z]{2}$`, zero existing rows touched, 17 columns, 8 profiles intact). **Production smoke 18/18** (`scripts/prod_smoke_28dec.mjs`): routes 8/8 (design fail-closed 404), the relay door mints 6 live urls, the served bundle carries the whole new room (dwell law, WATCHING bar, SIMULATED banner, WHERE YOU GATHER FROM, MESH CAPACITY meter), and the guest journey holds zero console errors on desktop and mobile. The owner's login flow verified live against the production auth endpoint one final time (standard refusal, no enumeration, email provider on).
 - One rehearsal catch, fixed before it shipped: the gate first ran with cloud env accidentally baked into the local build — the tests' same-device premise broke and the room fell to the landing page; the env was removed (cloud credentials live ONLY in Vercel's encrypted env), the build re-run, and the gate went green honestly.
 
 ---
