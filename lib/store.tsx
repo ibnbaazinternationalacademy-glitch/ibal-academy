@@ -12,6 +12,7 @@ import {
   currentIdentity, onAuthChange, signOut as cloudSignOut,
   isCloudConfigured, type SessionIdentity,
 } from "@/lib/auth";
+import { captureRefFromURL, consumeStoredInvite } from "@/lib/streamId";
 import {
   syncProfile, pullFeed, pullInbox, pushPost, deletePost, pushComment,
   setServerReaction, setServerFollow, pushMessage, pullMessages,
@@ -26,10 +27,10 @@ import {
   pullThreadReplies, pushGroupThreadReply,
   pushPeerNotification, pullNotifications, markNotificationsRead, pullLiveSessions,
   fetchLessonQuiz, submitLessonQuiz, pushQuizQuestion, deleteQuizQuestion, pullLessonBank,
-  touchActivityCloud,
+  touchActivityCloud, mintInviteRow, pullMyInviteRows, consumeInviteRow, pullPlatformCounts,
   type MappedCourse, type MappedLesson, type MappedLibItem, type MappedReel,
   type MappedGroup, type MappedThread, type MappedReply, type MappedLiveSession,
-  type CertificateRow, type StudyState, type SavedKind,
+  type CertificateRow, type StudyState, type SavedKind, type InviteRow,
 } from "@/lib/cloud";
 import {
   play as playSound, bindFirstGesture, setSoundPrefs as pushSoundPrefs,
@@ -240,6 +241,11 @@ type Ctx = {
   certificates: CertificateRow[];
   studies: StudyState;
   studyLoaded: boolean;
+  /* the invitation ledger — one row per letter this hand really sent;
+     its acceptance is written by the platform, never by the sender */
+  invites: InviteRow[];
+  platformCounts: { learners: number; teachers: number; hands: number; courses: number; circles: number; shorts: number } | null;
+  mintInviteFor: (audience: string, code: string) => Promise<boolean>;
   cloudSaved: Record<string, boolean>;
   refreshAcademy: () => Promise<void>;
   createCourseFull: (d: { title: string; category: string; level: string; lessonMinutes: number; about: string }) => Promise<boolean>;
@@ -495,6 +501,9 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
   const [certificates, setCertificates] = useState<CertificateRow[]>([]);
   const [studies, setStudies] = useState<StudyState>({ enrolled: {}, completions: {}, ok: false });
   const [studyLoaded, setStudyLoaded] = useState(false);
+  /* the invitation ledger + the platform's own real counts */
+  const [invites, setInvites] = useState<InviteRow[]>([]);
+  const [platformCounts, setPlatformCounts] = useState<{ learners: number; teachers: number; hands: number; courses: number; circles: number; shorts: number } | null>(null);
   const [cloudSaved, setCloudSaved] = useState<Record<string, boolean>>({});
   /* the academy pull rides its own ref so the general cloud sync can
      reach it regardless of declaration order */
@@ -683,6 +692,11 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       routeRef.current = h.split("?")[0];
       setRoute(h.split("?")[0]);
     }
+    /* an invitation riding the address (a shared link with ?ref=) is
+       kept on this device the moment the app wakes, whatever door it
+       arrived by — it is greeted by the seminar's screens, consumed the
+       moment an account exists (bindIdentity) */
+    captureRefFromURL();
     setHydrated(true);
   }, []);
 
@@ -1153,6 +1167,10 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
         guest: false,
       };
     });
+    /* an invitation this device arrived by is answered the moment the
+       account exists — the platform writes the acceptance itself */
+    const inv = consumeStoredInvite();
+    if (inv?.ref) void consumeInviteRow(inv.ref);
   }, []);
 
   /* the session speaks first, then keeps speaking — a Google
@@ -1544,10 +1562,13 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
   /* the academy's whole shelf, pulled in one breath — courses,
      library, reels, circles, the live record, my studies and saves */
   const refreshAcademy = useCallback(async () => {
-    const [cat, lib, rel, grp, live, studies, certs, saved] = await Promise.all([
+    const [cat, lib, rel, grp, live, studies, certs, saved, inv, counts] = await Promise.all([
       pullCatalog(), pullLibrary(), pullReelsFeed(), pullGroups(),
       pullLiveSessions(30), pullMyStudies(), pullMyCertificates(), pullMySaved(),
+      pullMyInviteRows(), pullPlatformCounts(),
     ]);
+    if (inv.ok) setInvites(inv.invites);
+    if (counts.ok && counts.counts) setPlatformCounts(counts.counts);
     if (cat.ok) {
       setCourses(cat.courses);
       setPeople((p) => ({ ...p, ...cat.people }));
@@ -1581,6 +1602,18 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
   refreshAcademyRef.current = refreshAcademy;
+
+  /* mint a letter for one audience — the row exists the moment the
+     letter is really sent (copied or shared), never on idle arrival */
+  const mintInviteFor = useCallback(async (audience: string, code: string) => {
+    const r = await mintInviteRow(audience, code);
+    if (r.ok) {
+      const again = await pullMyInviteRows();
+      if (again.ok) setInvites(again.invites);
+      return true;
+    }
+    return false;
+  }, []);
 
 
   /* an announcement — written once, kept, delivered where it was addressed */
@@ -1839,6 +1872,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       feedPosts, people, serverConvs, cloudSyncing, refreshCloud, startDM, subscribeThread,
       teacherCourses, createCourse,
       courses, library, reels, groups, liveSessions, certificates, studies, studyLoaded,
+      invites, platformCounts, mintInviteFor,
       cloudSaved, refreshAcademy, createCourseFull, deleteCourseCloud, pullLessonsFor,
       addLessonToCourse, setLessonMediaFor, removeLessonFrom, markCloudLessonDone,
       publishLibraryItem, removeLibraryItem, setSavedOn, uploadReelCloud, likeReelServer, refreshReels,
@@ -1883,6 +1917,7 @@ export function IBALProvider({ children }: { children: React.ReactNode }) {
       chatDrafts, setChatDraft, chatExtra, pushChatMsg,
       toasts, toast, dismissToast, setSoundPref,
       courses, library, reels, groups, liveSessions, certificates, studies, studyLoaded,
+      invites, platformCounts, mintInviteFor,
       cloudSaved, refreshAcademy, createCourseFull, deleteCourseCloud, pullLessonsFor,
       addLessonToCourse, setLessonMediaFor, removeLessonFrom, markCloudLessonDone,
       publishLibraryItem, removeLibraryItem, setSavedOn, uploadReelCloud, likeReelServer, refreshReels,

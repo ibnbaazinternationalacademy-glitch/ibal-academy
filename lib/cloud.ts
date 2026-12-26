@@ -1440,6 +1440,57 @@ export async function pushPeerNotification(n: {
   return !error;
 }
 
+/* ============================================================
+   THE INVITATION LEDGER — a letter is a row, its acceptance is
+   written by the platform (0013). The inviter mints the row; the
+   invited hand, once an account exists, consumes the code.
+   ============================================================ */
+
+export type InviteRow = { id: string; audience: string; code: string; status: "open" | "accepted" | "expired"; acceptedAt: string | null; createdAt: string };
+
+/* mint a letter for one audience — one row per (inviter, code); a code
+   that already exists is the same letter, not an error */
+export async function mintInviteRow(audience: string, code: string): Promise<{ ok: boolean; code?: string; error?: string }> {
+  const db = await supabase();
+  if (!db) return { ok: false, error: "cloud-not-configured" };
+  const { data: sess } = await db.auth.getSession();
+  if (!sess.session?.user?.id) return { ok: false, error: "not-signed-in" };
+  const { data, error } = await db.from("invites")
+    .upsert({ inviter_id: sess.session.user.id, audience, code }, { onConflict: "code" })
+    .select("code")
+    .single();
+  if (error || !data) return { ok: false, error: error?.message ?? "the letter could not be minted" };
+  return { ok: true, code: (data as { code: string }).code };
+}
+
+export async function pullMyInviteRows(): Promise<{ invites: InviteRow[]; ok: boolean; error?: string }> {
+  const db = await supabase();
+  if (!db) return { invites: [], ok: false, error: "cloud-not-configured" };
+  const { data, error } = await db.from("invites")
+    .select("id, audience, code, status, accepted_at, created_at")
+    .order("created_at", { ascending: false })
+    .limit(200);
+  if (error) return { invites: [], ok: false, error: error.message };
+  return {
+    invites: (data ?? []).map((r: { id: string; audience: string; code: string; status: string; accepted_at: string | null; created_at: string }) => ({
+      id: r.id, audience: r.audience, code: r.code,
+      status: (r.status === "accepted" ? "accepted" : r.status === "expired" ? "expired" : "open") as InviteRow["status"],
+      acceptedAt: r.accepted_at, createdAt: r.created_at,
+    })),
+    ok: true,
+  };
+}
+
+/* the arriving hand answers the letter — the platform writes the
+   acceptance itself (0013); a code that is not an open letter changes
+   nothing and says so */
+export async function consumeInviteRow(code: string): Promise<boolean> {
+  const db = await supabase();
+  if (!db || !code.trim()) return false;
+  const { data, error } = await db.rpc("consume_invite", { p_code: code.trim() });
+  return !error && data === true;
+}
+
 /* the platform's own count of a hand's days — the server keeps the streak,
    the client only echoes what it earned (0011) */
 export type ServerStreak = { current: number; longest: number; lastActive: string | null };
