@@ -68,19 +68,8 @@ BLOCK_REALTIME = """
 
 results = []
 
-# The live cloud project is missing migrations 0010–0014 (owner action,
-# documented in RELEASE_RUNBOOK.md). The endpoints below answer 4xx until
-# the owner applies them; the app answers honestly in each case (empty
-# states, the local-bus room, the row-reopening recovery). These are the
-# ONLY tolerated console errors; anything else fails the gate. When
-# 0010–0014 land, remove this tolerance and re-run clean.
-KNOWN_MISSING_MIGRATION = (
-    "rest/v1/rpc/platform_counts",        # 0011
-    "rest/v1/reels?",                      # 0011 — comment_count/summary columns
-    "rest/v1/rpc/live_room_open",          # 0010 — the room runs on its local bus
-    "rest/v1/rpc/live_room_info",          # 0010
-    "rest/v1/live_sessions?select=id",     # 0014 — insert conflict, recovery re-opens
-)
+# The migrations 0010-0014 are LIVE (applied 27 Dec) — zero tolerated console noise.
+KNOWN_MISSING_MIGRATION = ()
 
 
 def check(name, ok, detail=""):

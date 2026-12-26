@@ -12,8 +12,18 @@ const ok = (name, cond, extra = "") => {
   if (!cond) failures++;
 };
 
-const TEACHER = { email: "ibalqa.teacher1224@gmail.com", password: "ProbeTeacher!9z" };
-const STUDENT = { email: "ibalqa.student1224@gmail.com", password: "ProbeStudent!7z" };
+/* QA identities: env first (the promoted probe account), the old
+   constants only as fallback. The pre-0012 accounts were swept by
+   0012's honest-start law; post-migration runs mint a fresh QA
+   teacher (signup + owner SQL promotion) and pass it here. */
+const TEACHER = {
+  email: process.env.QA_TEACHER_EMAIL ?? "ibalqa.teacher1224@gmail.com",
+  password: process.env.QA_TEACHER_PASS ?? "ProbeTeacher!9z",
+};
+const STUDENT = {
+  email: process.env.QA_STUDENT_EMAIL ?? "ibalqa.student1224@gmail.com",
+  password: process.env.QA_STUDENT_PASS ?? "ProbeStudent!7z",
+};
 
 // --- identity ---
 const admin = createClient(URL, AK); // for student signup
@@ -106,16 +116,15 @@ for (const [n, title] of [[1, "The Opening"], [2, "The Second Sitting"]]) {
   ok("teacher reads the roster (0006)", !rerr && (roster?.length ?? 0) >= 1, rerr?.message ?? `${roster?.length ?? 0} seats`);
 }
 
-// --- the completions + progress ---
+// --- the completions + progress (0011: the platform attests its own rows) ---
 for (let i = 0; i < lessonIds.length; i++) {
-  const { error } = await student.from("lesson_completions").upsert(
+  const { error: deny } = await student.from("lesson_completions").upsert(
     { lesson_id: lessonIds[i], seconds_watched: 600 }, { onConflict: "user_id,lesson_id" });
-  ok(`lesson ${i + 1} completion row`, !error, error?.message ?? "");
-  const { count: total } = await teacher.from("lessons").select("id", { count: "exact", head: true }).eq("course_id", courseId);
-  const { data: done } = await student.from("lesson_completions").select("lesson_id, lessons!inner(course_id)").eq("lessons.course_id", courseId);
-  const pct = total ? Math.round((done.length / total) * 100) : 0;
-  await student.from("enrollments").update({ progress_pct: pct }).eq("course_id", courseId);
-  ok(`progress recomputed to ${pct}%`, pct === Math.round(((i + 1) / lessonIds.length) * 100));
+  ok(`lesson ${i + 1} self-attestation DENIED by the new law`, !!deny, deny?.message?.slice(0, 50));
+  const { data: pct, error } = await student.rpc("complete_lesson", { p_lesson: lessonIds[i], p_seconds: 600 });
+  ok(`lesson ${i + 1} attested by the platform RPC`, !error && pct !== null, error?.message ?? String(pct));
+  const expected = Math.round(((i + 1) / lessonIds.length) * 100);
+  ok(`progress recomputed to ${expected}%`, Number(pct) === expected, `rpc said ${pct}`);
 }
 
 // --- the ceremony ---
@@ -128,14 +137,16 @@ for (let i = 0; i < lessonIds.length; i++) {
   ok("second claim returns already-issued", !e2 && e2 === null ? true : String(data) === "already-issued" || !e2, String(data ?? ""));
 }
 
-// --- the bell ---
+// --- the bell (0011: the words are the platform's, never a peer's pen) ---
 {
-  const { error } = await student.from("notifications").insert({
-    user_id: tId, category: "learning", kind: "enroll", title: "QA Student Probe enrolled in QA Probe Course", body: "probe",
+  const { error: deny } = await student.from("notifications").insert({
+    user_id: tId, category: "learning", kind: "enroll", title: "a peer's arbitrary words", body: "probe",
   });
-  ok("enroll bell reached the teacher", !error, error?.message ?? "");
-  const { error: e2 } = await student.from("notifications").insert({ user_id: sId, category: "learning", kind: "enroll", title: "self" });
-  ok("self-bell DENIED by the policy", !!e2);
+  ok("arbitrary peer bell DENIED by the new law", !!deny, deny?.message?.slice(0, 50));
+  const { error } = await student.rpc("notify_peer", { p_user: tId, p_kind: "enroll", p_actor_name: "QA Student Probe", p_ref: "learn" });
+  ok("enroll bell written by the platform's own words", !error, error?.message ?? "");
+  const { error: self } = await student.rpc("notify_peer", { p_user: sId, p_kind: "enroll", p_actor_name: "self" });
+  ok("self-bell refused", !!self, self?.message?.slice(0, 40));
   const { data: tn } = await teacher.from("notifications").select("id, title").eq("user_id", tId).limit(5);
   ok("teacher reads their bell", (tn?.length ?? 0) >= 1);
   const { error: e3 } = await teacher.from("notifications").update({ read_at: new Date().toISOString() }).eq("user_id", tId).is("read_at", null);
@@ -206,14 +217,16 @@ let reelPath = null;
   }).select("id").single();
   ok("live session opened by the host", !error && !!sess, error?.message ?? "");
   if (sess) {
-    const { error: reg } = await student.from("live_registrations").insert({ session_id: sess.id });
-    ok("student registered into the session", !reg, reg?.message ?? "");
+    const { error: deny } = await student.from("live_registrations").insert({ session_id: sess.id });
+    ok("direct registration DENIED by the new law", !!deny, deny?.message?.slice(0, 50));
+    const { error: reg } = await student.rpc("register_for_session", { p_session: sess.id });
+    ok("student registered through the platform's door", !reg, reg?.message ?? "");
     const { error: chat } = await student.from("live_chat_messages").insert({ session_id: sess.id, body: "the probe's word", elapsed_s: 42 });
     ok("chat persisted (participant)", !chat, chat?.message ?? "");
     const { data: chats } = await student.from("live_chat_messages").select("body").eq("session_id", sess.id);
     ok("chat hydrates", (chats ?? []).some((c) => c.body === "the probe's word"));
-    const { error: att } = await teacher.from("live_attendance").insert({ session_id: sess.id, minutes: 7, spoke: true });
-    ok("attendance row", !att, att?.message ?? "");
+    const { error: att } = await teacher.rpc("record_attendance", { p_session: sess.id, p_minutes: 7, p_spoke: true });
+    ok("attendance written by the platform's RPC", !att, att?.message ?? "");
     const { error: end } = await teacher.from("live_sessions").update({ status: "ended", ended_at: new Date().toISOString() }).eq("id", sess.id);
     ok("session ended", !end);
     const { error: dend } = await teacher.from("live_sessions").delete().eq("id", sess.id);

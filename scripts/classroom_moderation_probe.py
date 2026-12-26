@@ -65,20 +65,8 @@ BLOCK_REALTIME = """
 
 results = []
 
-# The live cloud project is missing migrations 0010–0014 (owner action,
-# documented in RELEASE_RUNBOOK.md). Two of the app's cloud pulls still
-# answer 4xx until the owner applies them — the app answers honestly
-# (empty states, "—" counters), but the browser console still records
-# the failed fetches. These two endpoints are the ONLY tolerated noise;
-# anything else fails the gate. When 0010–0014 land, this tolerance must
-# be removed and the probes re-run clean.
-KNOWN_MISSING_MIGRATION = (
-    "rest/v1/rpc/platform_counts",        # 0011 — the invite screen says “—” instead
-    "rest/v1/reels?",                      # 0011 — comment_count/summary columns
-    "rest/v1/rpc/live_room_open",          # 0010 — the room runs honestly on its local bus
-    "rest/v1/rpc/live_room_info",          # 0010 — the room runs honestly on its local bus
-    "rest/v1/live_sessions?select=id",     # 0014 — the insert conflicts, the recovery re-opens the row
-)
+# The migrations 0010-0014 are LIVE (applied 27 Dec) — zero tolerated console noise.
+KNOWN_MISSING_MIGRATION = ()
 
 
 def check(name, ok, detail=""):

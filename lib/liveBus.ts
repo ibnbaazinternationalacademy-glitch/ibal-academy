@@ -769,10 +769,14 @@ export function joinLive(
     }
   };
   let ledgerBeat: ReturnType<typeof setInterval> | null = null;
+  let beatInFlight: Promise<number | null> | null = null;
   const startLedgerBeat = () => {
     if (ledgerBeat || !authority) return;
     ledgerBeat = setInterval(() => {
-      void beatRoom(room).then((seq) => {
+      if (beatInFlight) return; /* never stack beats — one honest beat at a time */
+      const p = beatRoom(room).finally(() => { if (beatInFlight === p) beatInFlight = null; });
+      beatInFlight = p;
+      void p.then((seq) => {
         if (seq === null || !authority) return;
         if (seq > authority.seq) {
           authority.seq = seq;
@@ -982,14 +986,21 @@ export function joinLive(
       if (!state) return;
       state = { ...state, status: "ended", endedAt: Date.now() };
       h.onState?.(state);
+      /* the clock stops FIRST — a beat racing the tombstone lands after
+         the room ended and answers 4xx into every console (found by the
+         zero-tolerance stream probe against the migrated cloud) */
+      if (ledgerBeat) { clearInterval(ledgerBeat); ledgerBeat = null; }
       if (!authority) { post({ t: "state", state } satisfies BusEvent); return; }
       void (async () => {
+        /* an in-flight beat started before this end; its response came
+           back before this line, so the server processed it first —
+           awaiting it guarantees no beat lands after the tombstone */
+        if (beatInFlight) await beatInFlight.catch(() => null);
         const seq = await endRoomOnLedger(room);
         if (seq !== null && seq > authority.seq) authority.seq = seq;
         state = state ? { ...state, seq: authority.seq } : state;
         lastStateEnv = await signPayload(state);
         post({ t: "state", state, env: lastStateEnv ?? undefined } satisfies BusEvent);
-        if (ledgerBeat) clearInterval(ledgerBeat);
       })();
     },
     armHost: (auth, authUid, startSeq) => {

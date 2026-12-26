@@ -24,11 +24,13 @@ const config = [
   {
     ignores: [
       ".next/**",
+      ".next-prod/**",
       "node_modules/**",
       "scripts/**",
       "docs/**",
       "download/**",
       "upload/**",
+      "test-results/**",
       "next-env.d.ts",
     ],
   },
