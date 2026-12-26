@@ -4,9 +4,9 @@
 
 ---
 
-# THE 26 DECEMBER SESSION LEDGER — `transformation/v2` @ `e9e83a5`
+# THE 26 DECEMBER SESSION LEDGER — `transformation/v2` @ `220e92a`
 
-**Branch state:** `transformation/v2`, linear from `main` @ `613ff08`, this HEAD `e9e83a5`; working tree clean; **not pushed, not deployed** (owner's explicit instruction).
+**Branch state:** `transformation/v2`, linear from `main` @ `613ff08`, this HEAD `220e92a` (content HEAD `4096360`; `220e92a` is mode-only); working tree clean; **not pushed, not deployed** (owner's explicit instruction).
 
 ## A. Completed and verified this session (evidence inline)
 
