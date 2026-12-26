@@ -41,7 +41,12 @@ declare
     'ibalqa.teacher1224@gmail.com',
     'ibalqa.student1224@gmail.com',
     -- the legacy audit's own account (its report says: sweep it)
-    'ibal.qa.legacy.audit@gmail.com'
+    'ibal.qa.legacy.audit@gmail.com',
+    -- synthetic viewer tabs minted by the 26 Dec seminar flow probes —
+    -- example.com is a reserved documentation domain, no real hand can
+    -- receive mail there (found in the 27 Dec rehearsal backup)
+    'viewer-1798133628@example.com',
+    'viewer-1798134611@example.com'
   ];
   r record;
 begin
