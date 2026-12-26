@@ -26,17 +26,55 @@ The e2e leg builds the production artifact itself and kills any stale server on 
 
 ## 2. Migrations — apply in order, on the Supabase project, before the client deploys
 
+**CONFIRMED LIVE (26 Dec 2026, this branch's probes):** the production cloud project (`tzzwxykmmqprdqqwzlub.supabase.co`) has **only `0001`–`0009` applied**. Evidence, all reproducible with the public anon key: `POST /rest/v1/rpc/platform_counts` → **404** (0011 RPC absent), `GET /rest/v1/reels?select=…,comment_count,…` → **400 "column reels.comment_count does not exist"** (0011 column absent), `rpc/live_room_open` / `rpc/live_room_info` → **404** (0010 absent). Production's *current* deployment predates this branch and works against the old schema; **this branch's build must not deploy until the migrations below are applied** — that is the launch blocker.
+
 ```
 0010_live_authority.sql     (the ledger: live_rooms, authority RPCs, chat/QA guards, TURN row retired)
 0011_integrity_product.sql  (attested completions, bound certificates, graded quizzes, derived
                              notifications, reels v2, reel_comments/views, content_reports,
                              knowledge_sources, live_notes, platform_counts, verify_certificate)
-0012_demo_purge.sql         (the demo seed is made honest)
+0012_demo_purge.sql         (the demo seed is made honest — scoped deletions, review before running)
+0013_invite_consume.sql     (consume_invite: the accepting hand writes the invitation's acceptance)
+0014_room_evenings.sql      (live_sessions: one LIVE evening per room — ended evenings keep their
+                             rows; fixes the second-evening 409 found live this session)
 ```
 
-- Apply with the Supabase migration flow you already use (management API or SQL editor — each file is idempotent-safe to re-run **except** `0011`'s policy drops, which are `drop ... if exists` guarded).
-- **TURN rotation is mandatory:** `0010` deletes the world-readable static TURN row; the committed-then-removed credential stays compromised until the Coturn `static-auth-secret` is rotated. Rotate first, then set the ephemeral minting env vars for `/api/turn`.
-- After applying, spot-check: `select * from live_rooms limit 1;` → `relation exists`. `select public.platform_counts();` → honest numbers.
+### The exact owner procedure (15 minutes, two checkpoints)
+
+**Step 0 — backup (mandatory):**
+```bash
+# From the Supabase dashboard: Project Settings → Database → Backups → "Download backup"
+# or with the CLI (owner's service token):
+supabase db dump --project-ref tzzwxykmmqprdqqwzlub -f backup-before-0010-0014.sql
+```
+
+**Step 1 — apply, in order, in the Supabase SQL editor (or `psql` with the session pooler):**
+paste each file's full contents from `supabase/migrations/`, one at a time, in the order above. Every file is idempotent (`create or replace` / `if not exists`; `0011`'s policy changes are `drop ... if exists` guarded; `0012` only deletes rows whose identities still exist).
+
+**Step 2 — verify (paste after each file, expected answers inline):**
+```sql
+-- after 0010:
+select count(*) from public.live_rooms;                       -- 0 (relation exists = pass)
+-- after 0011:
+select public.platform_counts();                              -- honest numbers (learners, teachers, …)
+select column_name from information_schema.columns
+ where table_name='reels' and column_name='comment_count';    -- one row
+-- after 0013:
+select proname from pg_proc where proname='consume_invite';   -- one row
+-- after 0014:
+select indexname from pg_indexes
+ where tablename='live_sessions' and indexname='live_sessions_one_live_per_room';  -- one row
+select conname, pg_get_constraintdef(oid) from pg_constraint
+ where conrelid='public.live_sessions'::regclass and contype='u';  -- no row may read UNIQUE (room)
+```
+
+**Step 3 — TURN rotation (mandatory, after 0010):** `0010` deletes the world-readable static TURN row; the committed-then-removed credential stays compromised until the Coturn `static-auth-secret` is rotated. Rotate first, then set the ephemeral minting env vars for `/api/turn`.
+
+**Step 4 — re-run this branch's probes with the migration tolerance REMOVED:** delete the `KNOWN_MISSING_MIGRATION` entries from `scripts/classroom_stream_probe.py` and `scripts/classroom_moderation_probe.py`, rebuild, and re-run both — the console-clean checks must pass with zero tolerated endpoints.
+
+**Credential hygiene (owner action, found this session):** the host account's password was committed as a probe default in earlier commits (stripped at this HEAD — see `git log -S "IBNBAAZAcademy123"`); **rotate that password** in Supabase → Authentication → Users. Probes read `HOST_EMAIL`/`HOST_PASS` from the environment now and fail fast when empty.
+
+**Rollback:** migrations are additive except `0012` (scoped deletions — the pre-step backup restores them). A client rollback (Vercel) never requires reverting migrations: the bus degrades to same-device transport when `live_room_info` is absent.
 
 ## 3. Staging verification (Vercel preview / local production build)
 

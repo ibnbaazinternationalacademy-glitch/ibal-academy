@@ -25,10 +25,10 @@ from playwright.sync_api import sync_playwright
 
 BASE = os.environ.get("AUDIT_BASE", "http://localhost:3100")
 HOST_EMAIL = os.environ.get("HOST_EMAIL", "Ibnbaazinternationalacademy@gmail.com")
-HOST_PASS = os.environ.get("HOST_PASS", "IBNBAAZAcademy123")
+HOST_PASS = os.environ.get("HOST_PASS", "")  # owner-supplied at run time — never committed
 TS = str(int(time.time()))
 VIEWER_EMAIL = os.environ.get("VIEWER_EMAIL", f"viewer-{TS}@example.com")
-VIEWER_PASS = "ViewerProbe123!"
+VIEWER_PASS = os.environ.get("VIEWER_PASS", f"probe-{TS}!")  # ephemeral probe account — created and swept by this same script
 
 CHROME_FLAGS = [
     "--use-fake-device-for-media-stream",

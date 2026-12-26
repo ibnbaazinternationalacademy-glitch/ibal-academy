@@ -42,7 +42,7 @@ from playwright.sync_api import sync_playwright
 
 BASE = os.environ.get("AUDIT_BASE", "http://localhost:3100")
 HOST_EMAIL = os.environ.get("HOST_EMAIL", "Ibnbaazinternationalacademy@gmail.com")
-HOST_PASS = os.environ.get("HOST_PASS", "IBNBAAZAcademy123")
+HOST_PASS = os.environ.get("HOST_PASS", "")  # owner-supplied at run time — never committed
 
 CHROME_FLAGS = [
     "--use-fake-device-for-media-stream",
@@ -127,6 +127,9 @@ def frame_pixels(page, sel="video"):
 
 
 def main():
+    if not HOST_PASS:
+        print("The probe needs the host account's password: HOST_PASS=... python3 " + __file__)
+        return 2
     console = {"host": [], "viewer": []}
     with sync_playwright() as p:
         browser = p.chromium.launch(args=CHROME_FLAGS, headless=True)

@@ -28,6 +28,26 @@
 alter table public.live_sessions
   drop constraint if exists live_sessions_room_key;
 
+/* belt and braces: whatever the unique constraint on (room) is
+   named (0001 created it inline as `room text not null unique`,
+   which Postgres names live_sessions_room_key on the standard
+   pattern), it goes — found by shape, not by name */
+do $$
+declare c record;
+begin
+  for c in
+    select con.conname
+    from pg_constraint con
+    where con.contype = 'u'
+      and con.conrelid = 'public.live_sessions'::regclass
+      and (select array_agg(a.attname order by a.attname)
+           from unnest(con.conkey) k
+           join pg_attribute a on a.attrelid = con.conrelid and a.attnum = k) = array['room']
+  loop
+    execute format('alter table public.live_sessions drop constraint %I', c.conname);
+  end loop;
+end $$;
+
 create unique index if not exists live_sessions_one_live_per_room
   on public.live_sessions (room)
   where (status = 'live');

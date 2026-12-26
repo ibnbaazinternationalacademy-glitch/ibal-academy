@@ -21,7 +21,7 @@ from playwright.sync_api import sync_playwright
 
 BASE = os.environ.get("AUDIT_BASE", "http://localhost:3100")
 HOST_EMAIL = os.environ.get("HOST_EMAIL", "Ibnbaazinternationalacademy@gmail.com")
-HOST_PASS = os.environ.get("HOST_PASS", "IBNBAAZAcademy123")
+HOST_PASS = os.environ.get("HOST_PASS", "")  # owner-supplied at run time — never committed
 SLOW_MS = int(os.environ.get("CAM_DELAY_MS", "2500"))
 
 CHROME_FLAGS = [
