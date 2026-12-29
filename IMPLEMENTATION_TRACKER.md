@@ -67,6 +67,14 @@ Each batch: implement → connect backend → test (tsc/lint/vitest/e2e) → scr
 
 ## SESSION CHECKPOINT
 
-**Last completed:** Phase 0 (reconciliation, backup, D-1, D-2, D-5, CI file, tracker) — commit: see git log.
-**Next:** Batch 1 — design system + dashboard.
-**Environment facts for the next session:** dev server `npm run dev` (port 3000, detached via `setsid nohup`, log `/tmp/ibal-dev.log`); `.env.local` written (anon key + TURN vars, git-ignored); preview check `node skills/fullstack-dev/scripts/preview-check.mjs --log /tmp/ibal-dev.log`; Supabase management token in `scripts/vault_turn.env` (`SB`); broadcaster credentials in `scripts/vault_broadcast.env`; audit doc at `download/IBAL_COMPLETE_PLATFORM_AUDIT.md`.
+**Commits so far (transformation/v3):**
+- `0e44538` Phase 0 — reconciliation, backup, D-1 (email verification ON), D-2 (broadcaster password rotated, probes env-ified), D-5 (translate metered), CI workflow, tracker, 22 baseline shots, dev-CSP fix
+- `3515b49` Batch 1a — Lumen v2 design system (tokens.ts + kit v2 primitives + DESIGN_SYSTEM.md) + dashboard rebuilt (modules.tsx, role compositions, real data)
+- `201e7c2` Phase 4 — the whole Qurʾān (114 surahs / 6236 ayahs from Tanzil Uthmani + Saheeh International, lazy per-surah corpus, REAL Alafasy audio driving the reader's light, recents, sources named)
+- `f1ddc92` Batch 3 — migration 0016 applied to production (6 admin RPCs, notify_peer 9 kinds), Operations Center server-backed (overview/users/applications/moderation/role-picker/report door), PostCard report door
+
+**Audit findings status:** D-1 CLOSED · D-2 CLOSED · D-3 CLOSED (0016 + Ops UI) · D-4 CLOSED (report_content + Ops queue) · D-5 CLOSED · CI CLOSED (file; first run on push) · D-6 OPEN (CSP nonce — untouched) · D-7/D-8 OPEN (low) · D-9 MOOT (row retired in 0010) · D-10 LARGELY CLOSED (admin RPCs write audit) · error monitoring OPEN (operator task)
+
+**Next:** Batch 4 — content proof-of-life (first real course: orientation, exercises enrol→lesson→quiz→certificate E2E), teacher roster UI, lesson notes; then Batch 5 (wallet ledger 0017), Batch 6 (search/navigation/mobile), Batch 7 (gallery+report).
+**Environment facts for the next session:** dev server `npm run dev` (port 3000, detached via `setsid nohup`, log `/tmp/ibal-dev.log`); `.env.local` written (anon key + TURN vars, git-ignored); preview check `node skills/fullstack-dev/scripts/preview-check.mjs --log /tmp/ibal-dev.log`; Supabase management token in `scripts/vault_turn.env` (`SB`); broadcaster credentials in `scripts/vault_broadcast.env`; audit doc at `download/IBAL_COMPLETE_PLATFORM_AUDIT.md`; E2E helper `scripts/ops_e2e.mjs` (signs in via the seminar AuthSheet with vault credentials, never printing them); Qurʾān corpus regenerable via `scripts/build_quran_data.py` + `scripts/gen_quran_index.py`.
+**Known data caveats:** revelation-type labels come from the corpus source (one or two sūrahs disputed across traditions — attributed, not fabricated); recents dedup still open (audit F-2); owner rail label may show the local name until identity polish (Phase 13).

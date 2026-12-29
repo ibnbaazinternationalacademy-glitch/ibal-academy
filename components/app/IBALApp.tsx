@@ -145,7 +145,7 @@ function renderScreen(route: string, param: string | undefined) {
   if (route.startsWith("learn/course")) return <CourseDetail id={param ?? "mulk"} />;
   if (route.startsWith("learn/lesson")) return <LessonScreen id={param ?? "mulk"} />;
   if (route.startsWith("learn/quiz")) return <QuizScreen lessonId={param} />;
-  if (route.startsWith("verify")) return <VerifyScreen serial={param} />;
+  if (route.startsWith("verify")) return <VerifyScreen serial={route.split("/")[1] ?? param} />;
   if (route.startsWith("live/waiting")) return <WaitingRoom id={param} />;
   if (route.startsWith("live/room")) return <LiveClassroom id={param} />;
   if (route.startsWith("live/replay")) return <ReplayScreen />;

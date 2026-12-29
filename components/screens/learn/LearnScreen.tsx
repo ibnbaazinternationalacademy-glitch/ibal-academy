@@ -9,6 +9,8 @@ import { usePullToRefresh } from "@/components/app/gestures";
 import { CATEGORIES, COURSE_COVERS, MULK_LESSONS } from "@/lib/data";
 import { Avatar, Chip } from "@/components/ui/controls";
 import { CoverArt, EmptyState, LightBar, SearchBar, SectionTitle } from "@/components/app/kit";
+import TeacherDesk from "./TeacherDesk";
+import { can } from "@/lib/roles";
 
 /* ============================================================
    LEARN — the global learning ecosystem's front door.
@@ -55,6 +57,10 @@ export default function LearnScreen() {
     };
   });
   const nextMulk = MULK_LESSONS.find((l) => !lessonDone[l.id]);
+
+  /* the teacher's desk stands at the door for hands allowed to teach —
+      creation, my courses, rosters. Everyone else walks straight to the shelves. */
+  const mayTeach = can(user?.role, "teach") || user?.role === "admin" || user?.role === "owner";
 
   return (
     <>
@@ -168,6 +174,12 @@ export default function LearnScreen() {
 
       {/* categories */}
       <section>
+        {mayTeach && (
+          <div className="mb-2">
+            <TeacherDesk />
+          </div>
+        )}
+
         <SectionTitle kicker="ROOMS OF KNOWLEDGE" title="Discover" />
         <div className="flex flex-wrap gap-2.5">
           {CATEGORIES.map((c) => (
