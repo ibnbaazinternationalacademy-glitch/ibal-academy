@@ -11,7 +11,7 @@ import NoorWhisper from "@/components/lumen/NoorWhisper";
 import MiniPlayer from "@/components/app/MiniPlayer";
 import ConnectionVeil from "@/components/app/ConnectionVeil";
 import CelebrationHost from "@/components/lumen/CelebrationHost";
-import { Screen, Toaster } from "./kit";
+import { Screen, Toaster, ConfirmHost } from "./kit";
 import { useEdgeSwipeBack } from "@/components/app/gestures";
 import { NoorDot } from "@/components/noor/NoorOrb";
 
@@ -322,6 +322,7 @@ function Root() {
       <NoorOverlay />
       <NoorWhisper />
       <Toaster />
+      <ConfirmHost />
       <MiniPlayer />
       <ConnectionVeil />
       <CelebrationHost />

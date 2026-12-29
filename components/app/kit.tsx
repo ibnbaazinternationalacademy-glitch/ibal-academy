@@ -733,3 +733,507 @@ export function SearchBar({ placeholder, onOpen }: { placeholder: string; onOpen
     </button>
   );
 }
+
+/* ============================================================
+   LUMEN v2 · THE SECOND GENERATION PRIMITIVES
+   The furniture above is the founding set; what follows is the
+   formal v2 layer — menus, confirmations, segments, meters,
+   tables, upload doors, data-viz — the pieces the whole
+   transformation builds with. Same laws: tokens, not literals;
+   44px touch targets; focus visible; reduced motion honored.
+   ============================================================ */
+
+import { Check, ChevronDown, UploadCloud, X } from "lucide-react";
+
+/* ---- Badge · the small honest label ---------------------------
+   Tones carry meaning: noor=brand moment, ok=verified, live=on air,
+   warn=the amber of honest simulation, quiet=metadata. */
+export function Badge({
+  children, tone = "quiet", dot = false,
+}: {
+  children: React.ReactNode;
+  tone?: "quiet" | "noor" | "ok" | "live" | "warn" | "ai";
+  dot?: boolean;
+}) {
+  const color =
+    tone === "noor" ? "var(--noor)" :
+    tone === "ok" ? "var(--ok)" :
+    tone === "live" ? "var(--live)" :
+    tone === "warn" ? "var(--warn)" :
+    tone === "ai" ? "var(--aura-ice)" :
+    "var(--l-40)";
+  return (
+    <span
+      className="mono inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.6rem] tracking-[0.14em] uppercase"
+      style={{ borderColor: "color-mix(in srgb, " + color + " 34%, transparent)", color, background: "color-mix(in srgb, " + color + " 7%, transparent)" }}
+    >
+      {dot && <span className="h-1.5 w-1.5 rounded-full" style={{ background: color }} aria-hidden />}
+      {children}
+    </span>
+  );
+}
+
+/* ---- StatusDot · presence in one pixel of light ---------------- */
+export function StatusDot({ tone = "ok", pulse = false }: { tone?: "ok" | "live" | "warn" | "quiet"; pulse?: boolean }) {
+  const color = tone === "ok" ? "var(--ok)" : tone === "live" ? "var(--live)" : tone === "warn" ? "var(--warn)" : "var(--l-20)";
+  return (
+    <span className="relative inline-flex h-2 w-2" aria-hidden>
+      <span className="h-2 w-2 rounded-full" style={{ background: color }} />
+      {pulse && <span className="absolute inset-0 rounded-full" style={{ background: color, animation: "breathe 2.6s var(--ease-breathe) infinite" }} />}
+    </span>
+  );
+}
+
+/* ---- Kbd · the keyboard's own voice ---------------------------- */
+export function Kbd({ children }: { children: React.ReactNode }) {
+  return (
+    <kbd className="mono rounded-md border border-[var(--l-10)] bg-[var(--s-2)] px-1.5 py-0.5 text-[0.6rem] text-[var(--l-60)]">{children}</kbd>
+  );
+}
+
+/* ---- Divider · the quiet rule ---------------------------------- */
+export function Divider({ className = "" }: { className?: string }) {
+  return <div className={`hairline ${className}`} role="separator" aria-orientation="horizontal" />;
+}
+
+/* ---- Segmented · one choice, in one breath ----------------------
+   An ARIA radiogroup rendered as joined segments; arrow keys walk,
+   the light rides the chosen segment. */
+export function Segmented<T extends string>({
+  value, onChange, options, ariaLabel, size = "md",
+}: {
+  value: T;
+  onChange: (v: T) => void;
+  options: { value: T; label: string; icon?: React.ReactNode }[];
+  ariaLabel: string;
+  size?: "sm" | "md";
+}) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label={ariaLabel}
+      className="glass glass--veil inline-flex items-center gap-1 rounded-full p-1"
+      onKeyDown={(e) => {
+        const idx = options.findIndex((o) => o.value === value);
+        if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); onChange(options[(idx + 1) % options.length].value); }
+        if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); onChange(options[(idx - 1 + options.length) % options.length].value); }
+      }}
+    >
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <button
+            key={o.value}
+            role="radio"
+            aria-checked={on}
+            onClick={() => onChange(o.value)}
+            className={`mono inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-4 tracking-[0.12em] uppercase transition-all ${size === "sm" ? "text-[0.6rem]" : "text-[0.64rem]"} ${
+              on ? "bg-[rgba(239,230,209,0.12)] text-[var(--noor)]" : "text-[var(--l-40)] hover:text-[var(--l-80)]"
+            }`}
+          >
+            {o.icon}
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ---- Menu · a small door of choices ------------------------------
+   Escape closes, arrows walk, Enter chooses, focus returns. A menu
+   is not a Sheet: it hovers its trigger, it never steals the page. */
+export function Menu({
+  trigger, items, align = "end", ariaLabel,
+}: {
+  trigger: (p: { open: boolean; toggle: () => void; ref: React.Ref<HTMLButtonElement> }) => React.ReactNode;
+  items: { label: string; icon?: React.ReactNode; onSelect: () => void; tone?: "default" | "danger" }[];
+  align?: "start" | "end";
+  ariaLabel: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => {
+      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { setOpen(false); btnRef.current?.focus(); }
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const els = Array.from(wrapRef.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]") ?? []);
+        const i = els.indexOf(document.activeElement as HTMLButtonElement);
+        const next = e.key === "ArrowDown" ? (i + 1) % els.length : (i - 1 + els.length) % els.length;
+        els[next]?.focus();
+      }
+    };
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onKey); };
+  }, [open]);
+  return (
+    <div ref={wrapRef} className="relative inline-flex">
+      {trigger({ open, toggle: () => setOpen((v) => !v), ref: btnRef })}
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            role="menu"
+            aria-label={ariaLabel}
+            initial={{ opacity: 0, y: -6, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.98, transition: { duration: 0.16, ease: EASE.swift } }}
+            transition={{ duration: DUR.swift, ease: EASE.rise }}
+            className={`glass glass--prism grain absolute top-[calc(100%+8px)] z-[70] min-w-[190px] overflow-hidden rounded-[var(--r-md)] p-1.5 ${align === "end" ? "right-0" : "left-0"}`}
+            style={{ boxShadow: "var(--elev-3)" }}
+          >
+            {items.map((it) => (
+              <button
+                key={it.label}
+                role="menuitem"
+                tabIndex={-1}
+                onClick={() => { setOpen(false); it.onSelect(); }}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpen(false); it.onSelect(); } }}
+                className={`flex min-h-[40px] w-full items-center gap-2.5 rounded-[var(--r-xs)] px-3 text-left text-[0.82rem] transition-colors focus-visible:outline-none focus-visible:bg-[rgba(255,255,255,0.06)] ${
+                  it.tone === "danger" ? "text-[var(--live)] hover:bg-[color-mix(in_srgb,var(--live)_9%,transparent)]" : "text-[var(--l-80)] hover:bg-[rgba(255,255,255,0.06)]"
+                }`}
+              >
+                {it.icon}
+                {it.label}
+              </button>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+/* ---- the confirmation law ---------------------------------------
+   A destructive act is never one tap. useConfirm returns a ask()
+   that resolves a promise — the host renders the one true dialog. */
+type ConfirmSpec = { title: string; body?: string; danger?: boolean; confirmLabel?: string; cancelLabel?: string };
+let confirmAsk: ((s: ConfirmSpec) => Promise<boolean>) | null = null;
+export function useConfirm() {
+  return (spec: ConfirmSpec) => confirmAsk?.(spec) ?? Promise.resolve(false);
+}
+export function ConfirmHost() {
+  const [spec, setSpec] = useState<ConfirmSpec | null>(null);
+  const [resolveRef, setResolveRef] = useState<((v: boolean) => void) | null>(null);
+  useEffect(() => {
+    confirmAsk = (s: ConfirmSpec) =>
+      new Promise<boolean>((resolve) => { setSpec(s); setResolveRef(() => resolve); });
+    return () => { confirmAsk = null; };
+  }, []);
+  const close = (v: boolean) => { resolveRef?.(v); setSpec(null); setResolveRef(null); };
+  return (
+    <AnimatePresence>
+      {spec && (
+        <motion.div
+          className="fixed inset-0 z-[70] flex items-center justify-center p-5"
+          initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+          transition={{ duration: DUR.swift }}
+        >
+          <button className="absolute inset-0 bg-black/60 backdrop-blur-sm" aria-label="Cancel" tabIndex={-1} onClick={() => close(false)} />
+          <motion.div
+            role="alertdialog" aria-modal="true" aria-label={spec.title}
+            initial={{ y: 20, opacity: 0, scale: 0.98 }} animate={{ y: 0, opacity: 1, scale: 1 }} exit={{ y: 12, opacity: 0, transition: { duration: 0.18, ease: EASE.swift } }}
+            transition={{ duration: DUR.glide, ease: EASE.rise }}
+            className="glass glass--prism grain relative w-full max-w-[400px] rounded-[var(--r-lg)] p-6"
+            style={{ boxShadow: "var(--elev-3)" }}
+          >
+            <h3 className="serif text-[1.3rem] text-[var(--l-100)]">{spec.title}</h3>
+            {spec.body && <p className="mt-2.5 text-[0.9rem] leading-[1.65] text-[var(--l-60)]">{spec.body}</p>}
+            <div className="mt-6 flex gap-3">
+              <button onClick={() => close(false)} className="mono min-h-[44px] flex-1 rounded-full border border-[var(--l-10)] text-[0.66rem] tracking-[0.16em] text-[var(--l-80)] uppercase transition-colors hover:bg-[rgba(255,255,255,0.05)]">
+                {spec.cancelLabel ?? "Keep it"}
+              </button>
+              <button
+                onClick={() => close(true)}
+                autoFocus
+                className="mono min-h-[44px] flex-1 rounded-full text-[0.66rem] tracking-[0.16em] uppercase transition-transform active:scale-[0.98]"
+                style={spec.danger
+                  ? { background: "color-mix(in srgb, var(--live) 22%, transparent)", color: "var(--live)", border: "1px solid color-mix(in srgb, var(--live) 40%, transparent)" }
+                  : { background: "var(--noor)", color: "#101015" }}
+              >
+                {spec.confirmLabel ?? "Do it"}
+              </button>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+/* ---- Meter · the honest bar --------------------------------------
+   A determinate measure of anything real: progress, capacity,
+   attendance. The label states what is measured — a meter without
+   a label is decoration, and decoration lies. */
+export function Meter({
+  value, max = 100, label, sublabel, tone = "noor", className = "",
+}: {
+  value: number; max?: number; label?: string; sublabel?: string;
+  tone?: "noor" | "ok" | "live" | "ai" | "warn"; className?: string;
+}) {
+  const color = tone === "ok" ? "var(--ok)" : tone === "live" ? "var(--live)" : tone === "ai" ? "var(--aura-ice)" : tone === "warn" ? "var(--warn)" : "var(--noor)";
+  const pct = Math.max(0, Math.min(100, (value / Math.max(1, max)) * 100));
+  return (
+    <div className={className} role="meter" aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.round(value)} aria-label={label}>
+      {(label || sublabel) && (
+        <div className="mb-2 flex items-baseline justify-between gap-3">
+          {label && <span className="mono text-[0.62rem] tracking-[0.16em] text-[var(--l-40)] uppercase">{label}</span>}
+          {sublabel && <span className="mono text-[0.62rem] text-[var(--l-60)]">{sublabel}</span>}
+        </div>
+      )}
+      <div className="h-1.5 overflow-hidden rounded-full bg-[rgba(255,255,255,0.07)]">
+        <motion.div
+          className="h-full rounded-full"
+          style={{ background: `linear-gradient(90deg, color-mix(in srgb, ${color} 55%, transparent), ${color})` }}
+          initial={{ width: 0 }}
+          animate={{ width: pct + "%" }}
+          transition={{ duration: 0.8, ease: EASE.rise }}
+        />
+      </div>
+    </div>
+  );
+}
+
+/* ---- Sparkline · the shape of a week ------------------------------
+   SVG, no library, no gridlines: a number's breathing made visible.
+   Values are real; the line never invents a trend it wasn't given. */
+export function Sparkline({
+  values, w = 120, h = 34, tone = "noor", ariaLabel,
+}: {
+  values: number[]; w?: number; h?: number; tone?: "noor" | "ai" | "live" | "ok"; ariaLabel?: string;
+}) {
+  const color = tone === "ai" ? "var(--aura-ice)" : tone === "live" ? "var(--live)" : tone === "ok" ? "var(--ok)" : "var(--noor)";
+  const vs = values.length ? values : [0, 0];
+  const max = Math.max(...vs, 1);
+  const step = w / Math.max(1, vs.length - 1);
+  const pts = vs.map((v, i) => `${(i * step).toFixed(1)},${(h - 3 - (v / max) * (h - 6)).toFixed(1)}`);
+  const path = "M" + pts.join(" L");
+  const id = useId().replace(/:/g, "");
+  return (
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} role="img" aria-label={ariaLabel} className="overflow-visible">
+      <defs>
+        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={color} stopOpacity="0.25" />
+          <stop offset="100%" stopColor={color} stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <path d={`${path} L${w},${h} L0,${h} Z`} fill={`url(#${id})`} />
+      <path d={path} fill="none" stroke={color} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx={pts[pts.length - 1].split(",")[0]} cy={pts[pts.length - 1].split(",")[1]} r="2.4" fill={color} />
+    </svg>
+  );
+}
+
+/* ---- BarSeries · seven honest columns ----------------------------- */
+export function BarSeries({
+  values, labels, tone = "noor", ariaLabel,
+}: {
+  values: number[]; labels?: string[]; tone?: "noor" | "ai" | "ok"; ariaLabel?: string;
+}) {
+  const color = tone === "ai" ? "var(--aura-ice)" : tone === "ok" ? "var(--ok)" : "var(--noor)";
+  const max = Math.max(...values, 1);
+  return (
+    <div role="img" aria-label={ariaLabel} className="flex items-end gap-1.5" style={{ height: 56 }}>
+      {values.map((v, i) => (
+        <div key={i} className="flex flex-1 flex-col items-center gap-1.5">
+          <motion.div
+            className="w-full rounded-t-[4px]"
+            style={{ background: `linear-gradient(180deg, ${color}, color-mix(in srgb, ${color} 30%, transparent))` }}
+            initial={{ height: 0 }} animate={{ height: Math.max(3, (v / max) * 44) }}
+            transition={{ duration: 0.6, ease: EASE.rise, delay: i * 0.04 }}
+          />
+          {labels?.[i] && <span className="mono text-[0.52rem] text-[var(--l-20)]">{labels[i]}</span>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ---- DataTable · the desk, not the spreadsheet ---------------------
+   Sticky header, honest empties, rows that breathe on hover; on
+   mobile it keeps its columns but loosens its voice. Columns carry
+   the alignment they were born with. */
+export function DataTable<T>({
+  rows, cols, keyOf, empty, onRowClick,
+}: {
+  rows: T[];
+  cols: { key: string; head: string; cell: (r: T) => React.ReactNode; align?: "start" | "end" | "center"; width?: string }[];
+  keyOf: (r: T) => string;
+  empty?: React.ReactNode;
+  onRowClick?: (r: T) => void;
+}) {
+  if (!rows.length && empty) return <>{empty}</>;
+  return (
+    <div className="glass glass--veil overflow-hidden rounded-[var(--r-md)]" style={{ boxShadow: "var(--elev-1)" }}>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[480px] border-collapse text-left">
+          <thead>
+            <tr>
+              {cols.map((c) => (
+                <th key={c.key} scope="col" style={{ width: c.width }}
+                    className={`mono sticky top-0 z-10 whitespace-nowrap border-b border-[var(--l-06)] bg-[rgba(10,10,14,0.9)] px-4 py-3 text-[0.6rem] tracking-[0.16em] text-[var(--l-40)] uppercase ${c.align === "end" ? "text-right" : c.align === "center" ? "text-center" : ""}`}>
+                  {c.head}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr
+                key={keyOf(r)}
+                onClick={onRowClick ? () => onRowClick(r) : undefined}
+                className={`transition-colors ${onRowClick ? "cursor-pointer" : ""} hover:bg-[rgba(255,255,255,0.03)] ${i % 2 ? "bg-[rgba(255,255,255,0.012)]" : ""}`}
+              >
+                {cols.map((c) => (
+                  <td key={c.key} className={`px-4 py-3 text-[0.86rem] text-[var(--l-80)] ${c.align === "end" ? "text-right" : c.align === "center" ? "text-center" : ""}`}>
+                    {c.cell(r)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+/* ---- UploadWell · the door files walk through ----------------------
+   Drag, drop, or tap. The well states what it accepts and what it
+   costs (size) — no hidden limits, no silent failures. */
+export function UploadWell({
+  accept, maxSizeMb, onFile, label, hint, currentName,
+}: {
+  accept: string; maxSizeMb: number; onFile: (f: File) => void;
+  label: string; hint?: string; currentName?: string | null;
+}) {
+  const [drag, setDrag] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const take = (f: File | undefined) => {
+    if (!f) return;
+    if (maxSizeMb && f.size > maxSizeMb * 1024 * 1024) { setErr(`That file is ${ (f.size / 1048576).toFixed(1) } MB — the door carries up to ${maxSizeMb} MB.`); return; }
+    setErr(null);
+    onFile(f);
+  };
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => inputRef.current?.click()}
+        onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
+        onDragLeave={() => setDrag(false)}
+        onDrop={(e) => { e.preventDefault(); setDrag(false); take(e.dataTransfer.files?.[0]); }}
+        className={`flex min-h-[96px] w-full flex-col items-center justify-center gap-2 rounded-[var(--r-md)] border border-dashed px-6 py-6 transition-all ${
+          drag ? "border-[var(--noor)] bg-[rgba(239,230,209,0.05)]" : "border-[var(--l-10)] hover:border-[var(--l-20)] hover:bg-[rgba(255,255,255,0.02)]"
+        }`}
+      >
+        <UploadCloud size={20} strokeWidth={1.5} color={drag ? "var(--noor)" : "var(--l-40)"} />
+        <span className="mono text-[0.62rem] tracking-[0.16em] text-[var(--l-60)] uppercase">{label}</span>
+        <span className="text-[0.72rem] text-[var(--l-40)]">{hint ?? `Up to ${maxSizeMb} MB — drag it here or tap`}</span>
+        {currentName && <span className="mono max-w-full truncate text-[0.62rem] text-[var(--noor)]">{currentName}</span>}
+      </button>
+      <input ref={inputRef} type="file" accept={accept} className="hidden" onChange={(e) => take(e.target.files?.[0])} aria-hidden />
+      {err && <p className="mt-2 text-[0.76rem] text-[var(--live)]" role="alert">{err}</p>}
+    </div>
+  );
+}
+
+/* ---- ActionTile · the dashboard's quick hand ----------------------- */
+export function ActionTile({
+  icon, label, sub, onClick, tone = "noor",
+}: {
+  icon: React.ReactNode; label: string; sub?: string;
+  onClick: () => void; tone?: "noor" | "ai" | "live";
+}) {
+  const color = tone === "ai" ? "var(--aura-ice)" : tone === "live" ? "var(--live)" : "var(--noor)";
+  return (
+    <button
+      onClick={onClick}
+      className="glass glass--veil group flex min-h-[92px] flex-col justify-between rounded-[var(--r-md)] p-4 text-left transition-all duration-300 hover:bg-[rgba(255,255,255,0.05)] active:scale-[0.99]"
+      style={{ boxShadow: "var(--elev-1)" }}
+    >
+      <span className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--r-sm)] transition-transform duration-300 group-hover:scale-105"
+            style={{ background: `color-mix(in srgb, ${color} 10%, transparent)`, color }}>
+        {icon}
+      </span>
+      <span>
+        <span className="block text-[0.88rem] text-[var(--l-100)]">{label}</span>
+        {sub && <span className="mono mt-0.5 block text-[0.6rem] tracking-[0.12em] text-[var(--l-40)] uppercase">{sub}</span>}
+      </span>
+    </button>
+  );
+}
+
+/* ---- NotifRow · one record of one event ---------------------------- */
+export function NotifRow({
+  icon, title, body, ts, unread = false, onClick, onDismiss,
+}: {
+  icon?: React.ReactNode; title: string; body?: string; ts: string;
+  unread?: boolean; onClick?: () => void; onDismiss?: () => void;
+}) {
+  return (
+    <div
+      onClick={onClick}
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={onClick ? (e) => { if (e.key === "Enter") onClick(); } : undefined}
+      className={`group relative flex min-h-[56px] items-start gap-3.5 rounded-[var(--r-md)] px-4 py-3.5 transition-colors ${
+        onClick ? "cursor-pointer hover:bg-[rgba(255,255,255,0.03)]" : ""
+      } ${unread ? "bg-[rgba(239,230,209,0.045)]" : ""}`}
+    >
+      {unread && <span className="absolute top-4 left-1.5 h-1.5 w-1.5 rounded-full bg-[var(--noor)]" aria-label="unread" />}
+      {icon && <span className="mt-0.5 shrink-0 text-[var(--l-60)]">{icon}</span>}
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline justify-between gap-3">
+          <span className={`truncate text-[0.88rem] ${unread ? "text-[var(--l-100)]" : "text-[var(--l-80)]"}`}>{title}</span>
+          <span className="mono shrink-0 text-[0.58rem] text-[var(--l-20)]">{ts}</span>
+        </span>
+        {body && <span className="mt-1 line-clamp-2 block text-[0.78rem] leading-[1.55] text-[var(--l-40)]">{body}</span>}
+      </span>
+      {onDismiss && (
+        <button onClick={(e) => { e.stopPropagation(); onDismiss(); }} aria-label="Dismiss"
+                className="mt-0.5 shrink-0 rounded-full p-1 text-[var(--l-20)] opacity-0 transition-opacity group-hover:opacity-100 hover:text-[var(--l-80)] focus-visible:opacity-100">
+          <X size={13} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+/* ---- Tooltip · the whisper on hover ---------------------------------
+   CSS-only on desktop pointers; a touch screen never shows it —
+   the label travels with the control instead. */
+export function Tooltip({ label, children, side = "top" }: { label: string; children: React.ReactNode; side?: "top" | "bottom" }) {
+  return (
+    <span className="group/tt relative inline-flex">
+      {children}
+      <span
+        role="tooltip"
+        className={`glass glass--veil pointer-events-none absolute left-1/2 z-[80] -translate-x-1/2 whitespace-nowrap rounded-[var(--r-xs)] px-2.5 py-1.5 text-[0.66rem] text-[var(--l-80)] opacity-0 transition-opacity duration-200 group-hover/tt:opacity-100 group-focus-within/tt:opacity-100 ${side === "top" ? "bottom-[calc(100%+6px)]" : "top-[calc(100%+6px)]"}`}
+        style={{ boxShadow: "var(--elev-2)" }}
+      >
+        {label}
+      </span>
+    </span>
+  );
+}
+
+/* ---- FocusRing · the visible keyboard light --------------------------
+   Wrap any interactive canvas that draws its own focus state. */
+export function FocusRing({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  return (
+    <div className={`focus-visible:rounded-[var(--r-sm)] focus-visible:outline-none focus-visible:[box-shadow:var(--focus-ring)] ${className}`}>
+      {children}
+    </div>
+  );
+}
+
+/* the check the confirm dialog and menus reach for */
+export { Check, ChevronDown };

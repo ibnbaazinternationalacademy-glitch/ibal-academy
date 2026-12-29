@@ -75,6 +75,28 @@
   --dur-rise: 0.55s;
   --dur-cinematic: 0.85s;
 
+  /* ---- SPACE · the 4px breath (Lumen v2) ---------------------------
+     Layout speaks this scale or the Tailwind equivalents of the
+     same numbers — arbitrary pixel padding is a review finding. */
+  --sp-1: 4px;  --sp-2: 8px;   --sp-3: 12px; --sp-4: 16px;
+  --sp-5: 20px; --sp-6: 24px;  --sp-8: 32px; --sp-10: 40px;
+  --sp-12: 48px; --sp-16: 64px; --sp-20: 80px; --sp-24: 96px;
+
+  /* ---- ELEVATION · shadow as light (Lumen v2) ----------------------
+   Shadows are the memory of a light source above the canvas —
+   cool, large, quiet. A card never casts a hard small shadow. */
+  --elev-1: 0 1px 2px rgba(0,0,0,0.35), 0 6px 18px rgba(0,0,0,0.22);
+  --elev-2: 0 2px 6px rgba(0,0,0,0.40), 0 14px 34px rgba(0,0,0,0.30);
+  --elev-3: 0 4px 12px rgba(0,0,0,0.45), 0 24px 60px rgba(0,0,0,0.38);
+  --elev-4: 0 8px 24px rgba(0,0,0,0.55), 0 40px 90px rgba(0,0,0,0.45);
+
+  /* ---- FOCUS · the keyboard's own light (Lumen v2) ----------------- */
+  --focus-ring: 0 0 0 2px var(--s-abyss), 0 0 0 4px rgba(239, 230, 209, 0.55);
+
+  /* ---- ARABIC · the measured script (Lumen v2) --------------------- */
+  --t-ayah: clamp(1.5rem, 2.6vw, 2.1rem);
+  --t-ayah-lg: clamp(1.9rem, 3.4vw, 2.9rem);
+
   /* ---- GLASS TOKENS · the material itself is themeable ------------
      Every glass literal in this sheet maps 1:1 to a token, so a
      theme re-lights the same material instead of replacing it.
