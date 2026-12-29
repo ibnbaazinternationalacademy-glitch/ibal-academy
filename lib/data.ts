@@ -10,6 +10,7 @@
 
 export * from "@/lib/data-core";
 export * from "@/lib/data/quran";
+export * from "@/lib/data/quran-index";
 export * from "@/lib/data/conversations";
 export * from "@/lib/data/learn";
 export * from "@/lib/data/ops";

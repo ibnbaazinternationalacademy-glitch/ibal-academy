@@ -20,7 +20,7 @@ import { pullHifz, putHifz, patchHifz, type HifzItem } from "@/lib/cloud";
 
 export default function QuranScreen() {
   const { go, user, toast } = useIBAL();
-  const [filter, setFilter] = useState<"All" | "Ready">("All");
+  const [filter, setFilter] = useState<"All" | "Meccan" | "Medinan">("All");
   const [hifz, setHifz] = useState<HifzItem[] | null>(null);
   const [adding, setAdding] = useState(false);
   const [addSurah, setAddSurah] = useState("67");
@@ -38,7 +38,7 @@ export default function QuranScreen() {
     return () => { alive = false; };
   }, [user?.id]);
 
-  const list = filter === "Ready" ? SURAHS.filter((s) => s.ready) : SURAHS;
+  const list = filter === "All" ? SURAHS : SURAHS.filter((s) => s.revelationType === filter);
 
   const addToPlan = async () => {
     const n = Number(addSurah);
@@ -187,8 +187,8 @@ export default function QuranScreen() {
         <SectionTitle
           kicker="THE CHAPTERS · 114"
           title="Read"
-          action={filter === "All" ? "Typeset only" : "Show all"}
-          onAction={() => setFilter(filter === "All" ? "Ready" : "All")}
+          action={filter === "All" ? "Meccan first" : filter === "Meccan" ? "Medinan" : "Show all"}
+          onAction={() => setFilter(filter === "All" ? "Meccan" : filter === "Meccan" ? "Medinan" : "All")}
         />
         <div className="grid gap-2.5 sm:grid-cols-2">
           {list.map((s, i) => (
@@ -205,23 +205,19 @@ export default function QuranScreen() {
               <div className="min-w-0 flex-1">
                 <p className="flex min-w-0 items-center gap-2.5 text-[1rem] font-medium text-[var(--l-100)]">
                   <span className="min-w-0 truncate">{s.name}</span>
-                  {s.ready ? (
-                    <span className="mono flex shrink-0 items-center gap-1.5 rounded-full border border-[rgba(157,184,162,0.4)] px-2.5 py-0.5 text-[0.5rem] tracking-[0.14em] text-[var(--ok)]">
-                      <Check size={9} /> TYPESET
-                    </span>
-                  ) : (
-                    <span className="mono shrink-0 rounded-full border border-[var(--l-10)] px-2.5 py-0.5 text-[0.5rem] tracking-[0.14em] text-[var(--l-20)]">SOON</span>
-                  )}
+                  <span className="mono shrink-0 rounded-full border px-2.5 py-0.5 text-[0.5rem] tracking-[0.14em]" style={{ borderColor: "rgba(157,184,162,0.4)", color: "var(--ok)" }}>
+                    {s.revelationType.toUpperCase()}
+                  </span>
                 </p>
                 <p className="mono mt-1 truncate text-[0.56rem] tracking-[0.16em] text-[var(--l-40)]">{s.en.toUpperCase()} · {s.ayahs} ĀYĀT · JUZʾ {s.juz}</p>
               </div>
               <span className="ar shrink-0 text-[1.4rem] text-[var(--l-80)]">{s.ar}</span>
-              {s.ready && <Play size={13} color="var(--noor)" className="shrink-0" />}
+              <Play size={13} color="var(--noor)" className="shrink-0 opacity-0 transition-opacity group-hover:opacity-100" />
             </motion.button>
           ))}
         </div>
         <p className="mono mt-5 text-center text-[0.56rem] tracking-[0.18em] text-[var(--l-20)]">
-          THREE SURAHS TYPESET IN FULL · RECITATION GUIDE · TAFSĪR ON EVERY ĀYAH · NOOR LISTENS TO YOUR HIFZ
+          114 SURAHS IN FULL · TANZIL UTHMANI · SAHEEH INTERNATIONAL · ALAFASY RECITATION
         </p>
       </section>
       </div>
