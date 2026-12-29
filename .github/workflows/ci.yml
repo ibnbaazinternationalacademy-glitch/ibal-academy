@@ -1,0 +1,50 @@
+# IBAL CONTINUOUS INTEGRATION — the gate that runs itself.
+#
+# The release gate was always `tsc clean + lint 0/0 + unit green + build
+# green`. This workflow runs it on every push and PR so a regression is
+# caught by the machine, not by a human at deploy time. It never deploys:
+# production deploys stay a deliberate, human act (RELEASE_RUNBOOK.md).
+
+name: CI
+
+on:
+  push:
+    branches: [main, "transformation/**"]
+  pull_request:
+    branches: [main, "transformation/**"]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: typecheck · lint · unit · build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck (must print nothing)
+        run: npx tsc --noEmit
+
+      - name: Lint (0 errors, 0 warnings)
+        run: npm run lint
+
+      - name: Unit tests
+        run: npx vitest run
+
+      - name: Production build
+        run: npm run build
+        env:
+          # a build without cloud env must succeed — the honest local
+          # study is a supported posture, and CI has no secrets by design
+          NEXT_PUBLIC_SUPABASE_URL: ""
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ""

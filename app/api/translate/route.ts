@@ -23,6 +23,34 @@ export const dynamic = "force-dynamic";
 
 const KNOWN = new Set(["en", "ar"]);
 
+/* the per-IP budget — the same honest law /api/turn holds. A proxy
+   that forwards text to a paid engine is an abuse amplifier the day
+   an engine is configured; the budget exists BEFORE that day, so
+   enabling TRANSLATE_URL never opens an unmetered relay. */
+const CALLS_PER_WINDOW = 20;
+const WINDOW_MS = 10 * 60 * 1000;
+const callLog = new Map<string, number[]>();
+
+function budgetLeft(ip: string): boolean {
+  const now = Date.now();
+  const stamps = (callLog.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
+  if (stamps.length >= CALLS_PER_WINDOW) {
+    callLog.set(ip, stamps);
+    return false;
+  }
+  stamps.push(now);
+  callLog.set(ip, stamps);
+  return true;
+}
+
+function clientIp(req: NextRequest): string {
+  return (
+    req.headers.get("x-real-ip") ??
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+    "unknown"
+  );
+}
+
 export async function GET() {
   const url = process.env.TRANSLATE_URL;
   return NextResponse.json({
@@ -38,6 +66,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { error: "no translation engine is configured — set TRANSLATE_URL" },
       { status: 501 },
+    );
+  }
+  if (!budgetLeft(clientIp(req))) {
+    return NextResponse.json(
+      { error: "the translation door is resting — too many calls from this address; try again later" },
+      { status: 429, headers: { "retry-after": "600" } },
     );
   }
   let body: { text?: string; to?: string; from?: string };

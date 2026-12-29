@@ -1,3 +1,4 @@
+import secrets
 """
 HOSTILE EXPERIMENT 04 — Route sweep + console forensics + localStorage audit.
 Every route is visited fresh; console errors and page errors are captured;
@@ -9,7 +10,7 @@ from playwright.sync_api import sync_playwright
 
 BASE = os.environ.get("AUDIT_BASE", "http://localhost:3111")
 TS = str(int(time.time()))
-ACCT = {"email": f"sweep-{TS}@example.com", "pass": "AuditProbe123!", "name": "Imran Sweep"}
+ACCT = {"email": f"sweep-{TS}@example.com", "pass": secrets.token_urlsafe(12), "name": "Imran Sweep"}
 
 NEXT_WORDS = ["continue", "next", "begin the journey", "enter ibal", "done", "skip",
               "not now", "start", "keep", "arrive", "open", "ready", "sign up", "create"]

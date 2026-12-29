@@ -1,3 +1,4 @@
+import secrets
 """
 HOSTILE EXPERIMENT 05 — Mobile-class pass (390×844) over the pillars.
 Onboarding on a phone-class screen, then the five pillars: overflow,
@@ -8,7 +9,7 @@ from playwright.sync_api import sync_playwright
 
 BASE = os.environ.get("AUDIT_BASE", "http://localhost:3111")
 TS = str(int(time.time()))
-ACCT = {"email": f"mobile-{TS}@example.com", "pass": "AuditProbe123!", "name": "Layla M"}
+ACCT = {"email": f"mobile-{TS}@example.com", "pass": secrets.token_urlsafe(12), "name": "Layla M"}
 
 NEXT_WORDS = ["continue", "next", "begin the journey", "enter ibal", "done", "skip",
               "not now", "start", "keep", "arrive", "open", "ready", "sign up", "create"]

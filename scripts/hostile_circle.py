@@ -1,3 +1,4 @@
+import secrets
 """
 HOSTILE EXPERIMENT 03 — The Circle, all verbs, two hands.
 A posts → B comments on it → B reacts → A sees both.
@@ -9,8 +10,8 @@ from playwright.sync_api import sync_playwright
 
 BASE = os.environ.get("AUDIT_BASE", "http://localhost:3111")
 TS = str(int(time.time()))
-A = {"email": f"circ-a-{TS}@example.com", "pass": "AuditProbe123!", "name": "Sumayya Karim"}
-B = {"email": f"circ-b-{TS}@example.com", "pass": "AuditProbe456!", "name": "Yasmin Ali"}
+A = {"email": f"circ-a-{TS}@example.com", "pass": secrets.token_urlsafe(12), "name": "Sumayya Karim"}
+B = {"email": f"circ-b-{TS}@example.com", "pass": secrets.token_urlsafe(12), "name": "Yasmin Ali"}
 MARK = f"CIRCLE-COMMENT-TARGET-{TS}"
 
 NEXT_WORDS = ["continue", "next", "begin the journey", "enter ibal", "done", "skip",

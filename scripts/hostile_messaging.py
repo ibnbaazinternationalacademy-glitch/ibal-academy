@@ -1,3 +1,4 @@
+import secrets
 """
 HOSTILE EXPERIMENT 02 — Messaging between two real accounts.
 A searches the directory for B, opens a DM, sends two letters.
@@ -10,8 +11,8 @@ from playwright.sync_api import sync_playwright
 
 BASE = os.environ.get("AUDIT_BASE", "http://localhost:3111")
 TS = str(int(time.time()))
-ACCT_A = {"email": f"dma-{TS}@example.com", "pass": "AuditProbe123!", "name": "Hafsa Nur"}
-ACCT_B = {"email": f"dmb-{TS}@example.com", "pass": "AuditProbe456!", "name": "Musa Adeyemi"}
+ACCT_A = {"email": f"dma-{TS}@example.com", "pass": secrets.token_urlsafe(12), "name": "Hafsa Nur"}
+ACCT_B = {"email": f"dmb-{TS}@example.com", "pass": secrets.token_urlsafe(12), "name": "Musa Adeyemi"}
 WORD_A = f"SALAM-FROM-A-{TS}"
 WORD_B = f"WAALAIKUM-SALAM-FROM-B-{TS}"
 

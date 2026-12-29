@@ -30,8 +30,12 @@ def enter_app(pg):
         if cand.nth(i).is_visible():
             cand.nth(i).click(timeout=6000); break
     pg.wait_for_selector("input[type=email]", timeout=8000)
-    pg.fill("input[type=email]", "Ibnbaazinternationalacademy@gmail.com")
-    pg.fill("input[type=password]", "IBNBAAZAcademy123")
+    host_email = os.environ.get("HOST_EMAIL", "")
+    host_pass = os.environ.get("HOST_PASS", "")
+    if not host_email or not host_pass:
+        raise SystemExit("The probe needs the host account: HOST_EMAIL=... HOST_PASS=... python3 " + __file__)
+    pg.fill("input[type=email]", host_email)
+    pg.fill("input[type=password]", host_pass)
     pg.get_by_text("SIGN IN", exact=True).last.click()
     pg.wait_for_timeout(9000)
 

@@ -12,17 +12,16 @@ const ok = (name, cond, extra = "") => {
   if (!cond) failures++;
 };
 
-/* QA identities: env first (the promoted probe account), the old
-   constants only as fallback. The pre-0012 accounts were swept by
-   0012's honest-start law; post-migration runs mint a fresh QA
-   teacher (signup + owner SQL promotion) and pass it here. */
+/* QA identities live ONLY in the environment (CI secrets or the
+   operator's shell). No credential constant ships in this file —
+   a probe that needs an account asks the environment, fail-fast. */
 const TEACHER = {
-  email: process.env.QA_TEACHER_EMAIL ?? "ibalqa.teacher1224@gmail.com",
-  password: process.env.QA_TEACHER_PASS ?? "ProbeTeacher!9z",
+  email: process.env.QA_TEACHER_EMAIL ?? "",
+  password: process.env.QA_TEACHER_PASS ?? "",
 };
 const STUDENT = {
-  email: process.env.QA_STUDENT_EMAIL ?? "ibalqa.student1224@gmail.com",
-  password: process.env.QA_STUDENT_PASS ?? "ProbeStudent!7z",
+  email: process.env.QA_STUDENT_EMAIL ?? "",
+  password: process.env.QA_STUDENT_PASS ?? "",
 };
 
 // --- identity ---
