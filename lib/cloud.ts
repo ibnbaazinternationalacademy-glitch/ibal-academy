@@ -1943,3 +1943,206 @@ export async function deleteLiveNote(noteId: string): Promise<boolean> {
   const { error } = await db.from("live_notes").delete().eq("id", noteId);
   return !error;
 }
+
+/* ============================================================
+   THE OPERATIONS DOORS — 0016's admin authority, in the client's
+   hands. Every door returns { ok } and lets the SERVER refuse:
+   the RPCs check is_admin() and write the audit log themselves.
+   The client grants nothing — it asks, the platform answers.
+   ============================================================ */
+
+export type PlatformOverview = {
+  hands: number;
+  by_role: Record<string, number>;
+  by_status: Record<string, number>;
+  pending_applications: number;
+  open_reports: number;
+  courses: number;
+  lessons: number;
+  enrollments: number;
+  certificates: number;
+  posts: number;
+  reels: number;
+  groups: number;
+  messages: number;
+  live_sessions_open: number;
+  audit_recent: { id: string; actor: string; action: string; target: string | null; at: string }[];
+};
+
+export async function pullPlatformOverview(): Promise<{ ov: PlatformOverview | null; ok: boolean }> {
+  const db = await supabase();
+  if (!db) return { ov: null, ok: false };
+  try {
+    const { data, error } = await db.rpc("platform_overview");
+    if (error || !data) return { ov: null, ok: false };
+    return { ov: data as PlatformOverview, ok: true };
+  } catch {
+    return { ov: null, ok: false };
+  }
+}
+
+/* the real roster — the admin's own REST read, authorized by the
+   profiles_update_admin RLS family (0011). Email never lives on the
+   profile table; the handle is the directory's name. */
+export type AdminProfile = {
+  id: string;
+  handle: string;
+  name: string;
+  initials: string;
+  role: string;
+  status: string;
+  verified: boolean;
+  country: string | null;
+  joined: string;
+};
+
+export async function pullAdminProfiles(): Promise<{ people: AdminProfile[]; ok: boolean }> {
+  const db = await supabase();
+  if (!db) return { people: [], ok: false };
+  try {
+    const { data, error } = await db
+      .from("profiles")
+      .select("id, handle, name, initials, role, status, verified, country, created_at")
+      .order("created_at", { ascending: false })
+      .limit(200);
+    if (error || !data) return { people: [], ok: false };
+    return {
+      people: data.map((r: Record<string, unknown>) => ({
+        id: String(r.id),
+        handle: String(r.handle ?? ""),
+        name: String(r.name ?? r.handle ?? "—"),
+        initials: String(r.initials ?? "—"),
+        role: String(r.role ?? "student"),
+        status: String(r.status ?? "active"),
+        verified: !!r.verified,
+        country: (r.country as string | null) ?? null,
+        joined: String(r.created_at ?? ""),
+      })),
+      ok: true,
+    };
+  } catch {
+    return { people: [], ok: false };
+  }
+}
+
+export async function adminSetRole(userId: string, role: string): Promise<{ ok: boolean; error?: string; from?: string; to?: string }> {
+  const db = await supabase();
+  if (!db) return { ok: false, error: "cloud-not-configured" };
+  const { data, error } = await db.rpc("admin_set_role", { p_user: userId, p_role: role });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, from: data?.from, to: data?.to };
+}
+
+export async function adminSetStatus(userId: string, status: string): Promise<{ ok: boolean; error?: string }> {
+  const db = await supabase();
+  if (!db) return { ok: false, error: "cloud-not-configured" };
+  const { error } = await db.rpc("admin_set_status", { p_user: userId, p_status: status });
+  return error ? { ok: false, error: error.message } : { ok: true };
+}
+
+export async function adminReviewApplication(applicationId: string, decision: "approved" | "declined", note?: string): Promise<{ ok: boolean; error?: string; elevatedTo?: string }> {
+  const db = await supabase();
+  if (!db) return { ok: false, error: "cloud-not-configured" };
+  const { data, error } = await db.rpc("admin_review_application", { p_application: applicationId, p_decision: decision, p_note: note ?? null });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, elevatedTo: data?.elevated_to };
+}
+
+export type ContentReportRow = {
+  id: string;
+  kind: string;
+  targetId: string;
+  reason: string;
+  excerpt: string | null;
+  state: string;
+  reporterId: string;
+  createdAt: string;
+};
+
+export async function pullContentReports(): Promise<{ reports: ContentReportRow[]; ok: boolean }> {
+  const db = await supabase();
+  if (!db) return { reports: [], ok: false };
+  try {
+    const { data, error } = await db
+      .from("content_reports")
+      .select("id, kind, target_id, reason, excerpt, state, reporter_id, created_at")
+      .order("created_at", { ascending: false })
+      .limit(100);
+    if (error || !data) return { reports: [], ok: false };
+    return {
+      reports: data.map((r: Record<string, unknown>) => ({
+        id: String(r.id),
+        kind: String(r.kind),
+        targetId: String(r.target_id),
+        reason: String(r.reason),
+        excerpt: (r.excerpt as string | null) ?? null,
+        state: String(r.state),
+        reporterId: String(r.reporter_id),
+        createdAt: String(r.created_at),
+      })),
+      ok: true,
+    };
+  } catch {
+    return { reports: [], ok: false };
+  }
+}
+
+export async function adminResolveReport(reportId: string, state: "reviewing" | "resolved" | "dismissed", note?: string): Promise<{ ok: boolean; error?: string }> {
+  const db = await supabase();
+  if (!db) return { ok: false, error: "cloud-not-configured" };
+  const { error } = await db.rpc("admin_resolve_report", { p_report: reportId, p_state: state, p_note: note ?? null });
+  return error ? { ok: false, error: error.message } : { ok: true };
+}
+
+/* the door every signed-in hand holds — report anything reportable */
+export async function reportContent(kind: string, targetId: string, reason: string, excerpt?: string): Promise<{ ok: boolean; duplicate?: boolean; error?: string }> {
+  const db = await supabase();
+  if (!db) return { ok: false, error: "cloud-not-configured" };
+  const { data, error } = await db.rpc("report_content", { p_kind: kind, p_target: targetId, p_reason: reason.slice(0, 1000), p_excerpt: excerpt ?? null });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, duplicate: !!data?.duplicate };
+}
+
+/* the applications queue as the server holds it — admin's REST read,
+   authorized by the applications_select_reviewer RLS */
+export type ServerApplicationRow = {
+  id: string;
+  applicantId: string;
+  handle: string;
+  kind: string;
+  institutionName: string | null;
+  note: string | null;
+  status: string;
+  createdAt: string;
+};
+
+export async function pullServerApplications(): Promise<{ apps: ServerApplicationRow[]; ok: boolean }> {
+  const db = await supabase();
+  if (!db) return { apps: [], ok: false };
+  try {
+    const { data, error } = await db
+      .from("applications")
+      .select("id, applicant_id, kind, institution_name, note, status, created_at, profiles!applications_applicant_id_fkey(handle)")
+      .order("created_at", { ascending: false })
+      .limit(100);
+    if (error || !data) return { apps: [], ok: false };
+    return {
+      apps: data.map((r: Record<string, unknown>) => {
+        const prof = r.profiles as Record<string, unknown> | null;
+        return {
+          id: String(r.id),
+          applicantId: String(r.applicant_id),
+          handle: String(prof?.handle ?? ""),
+          kind: String(r.kind),
+          institutionName: (r.institution_name as string | null) ?? null,
+          note: (r.note as string | null) ?? null,
+          status: String(r.status),
+          createdAt: String(r.created_at),
+        };
+      }),
+      ok: true,
+    };
+  } catch {
+    return { apps: [], ok: false };
+  }
+}

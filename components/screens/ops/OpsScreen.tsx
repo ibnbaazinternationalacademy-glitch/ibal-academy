@@ -6,6 +6,11 @@ import {Activity, AlertTriangle, Ban, Building2, CheckCircle2, Clock, Layers, Me
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL, type Application } from "@/lib/store";
 import { isCloudConfigured } from "@/lib/supabase";
+import {
+  pullPlatformOverview, pullAdminProfiles, pullContentReports, pullServerApplications,
+  adminSetStatus, adminSetRole, adminReviewApplication, adminResolveReport,
+  type PlatformOverview, type AdminProfile, type ContentReportRow, type ServerApplicationRow,
+} from "@/lib/cloud";
 import { FLAG_LABELS, MOD_QUEUE, PLATFORM_INSTITUTIONS, PLATFORM_USERS, type ModReport, type PlatformUser } from "@/lib/data";
 import { can, APPLICATION_REVIEW_CAP } from "@/lib/roles";
 import { Avatar, Chip } from "@/components/ui/controls";
@@ -85,11 +90,81 @@ export default function OpsScreen({ initialTab = "overview" }: { initialTab?: Ta
   const [tab, setTab] = useState<Tab>(first);
   const [users, setUsers] = useState<PlatformUser[]>(PLATFORM_USERS);
   const [queue, setQueue] = useState<ModReport[]>(MOD_QUEUE);
+  const [serverApps, setServerApps] = useState<Application[]>([]);
   const [query, setQuery] = useState("");
+
+  useEffect(() => {
+    if (tab !== "users" || !can(role, "platform.users")) return;
+    let alive = true;
+    void (async () => {
+      const r = await pullAdminProfiles();
+      if (alive && r.ok) {
+        setUsers(r.people.map((p: AdminProfile) => ({
+          id: p.id,
+          name: p.handle,
+          ar: "",
+          initials: p.initials,
+          role: (p.role as PlatformUser["role"]) ?? "student",
+          email: "", // the directory carries handles, not addresses — the platform does not read inboxes
+          institution: null,
+          joined: p.joined,
+          lastSeen: "",
+          status: (p.status as PlatformUser["status"]) ?? "active",
+          courses: 0,
+          flags: 0,
+        })));
+      }
+    })();
+    return () => { alive = false; };
+  }, [tab, role]);
+
+  useEffect(() => {
+    if (tab !== "moderation") return;
+    let alive = true;
+    void (async () => {
+      const r = await pullContentReports();
+      if (alive && r.ok) {
+        setQueue(r.reports.map((rep: ContentReportRow) => ({
+          id: rep.id,
+          kind: (rep.kind as ModReport["kind"]) ?? "post",
+          what: rep.kind,
+          who: "a signed-in hand",
+          against: rep.targetId.slice(0, 8),
+          reason: rep.reason,
+          priority: "normal" as const,
+          state: (rep.state as ModReport["state"]) ?? "open",
+          when: rep.createdAt,
+          excerpt: rep.excerpt ?? undefined,
+        })));
+      }
+    })();
+    return () => { alive = false; };
+  }, [tab]);
+
+  useEffect(() => {
+    if (tab !== "applications") return;
+    let alive = true;
+    void (async () => {
+      const r = await pullServerApplications();
+      if (alive && r.ok) {
+        setServerApps(r.apps.map((a: ServerApplicationRow) => ({
+          id: a.id,
+          userId: a.applicantId,
+          userName: a.handle || "a hand on the platform",
+          kind: (a.kind as Application["kind"]) ?? "teacher",
+          institutionName: a.institutionName,
+          note: a.note ?? undefined,
+          submittedAt: new Date(a.createdAt).getTime(),
+          status: (a.status as Application["status"]) ?? "pending",
+        })));
+      }
+    })();
+    return () => { alive = false; };
+  }, [tab]);
 
   /* ---- confirmations — nothing serious acts on one click ---- */
   const [confirm, setConfirm] = useState<{
-    kind: "user" | "mod" | "institution" | "application" | "broadcast";
+    kind: "user" | "user-role" | "mod" | "institution" | "application" | "broadcast";
     id: string;
     title: string;
     action: string;
@@ -103,7 +178,7 @@ export default function OpsScreen({ initialTab = "overview" }: { initialTab?: Ta
 
   const closeConfirm = () => { setConfirm(null); setConfirmText(""); };
 
-  const runConfirm = () => {
+  const runConfirm = async () => {
     if (!confirm) return;
     /* capability re-checked at the moment of execution — the same law
        the database enforces. The UI grants nothing on its own. */
@@ -120,28 +195,42 @@ export default function OpsScreen({ initialTab = "overview" }: { initialTab?: Ta
     if (confirm.kind === "user") {
       const target = users.find((u) => u.id === confirm.id);
       if (target) {
+        /* THE SERVER DECIDES — the RPC checks is_admin() and writes the
+           audit log itself. The browser only asked. */
         const next: Record<string, PlatformUser["status"]> = {
           freeze: "frozen", suspend: "suspended", ban: "banned", restore: "active", delete: "banned",
         };
-        const honestDetail = confirm.action === "delete"
-          ? "account closed — content purge scheduled per retention policy"
-          : confirm.detail;
-        setUsers((us) => us.map((u) => (u.id === confirm.id ? { ...u, status: next[confirm.action] } : u)));
-        audit(`account ${confirm.action}`, target.name, honestDetail);
-        toast(`Recorded — ${target.name}: ${confirm.action}. The audit trail holds it.`, "noor");
-        pushNotif({
-          category: "moderation", priority: "high", kind: "flag",
-          title: `Account ${confirm.action} — ${target.name}`,
-          body: honestDetail,
-          time: "NOW", link: "ops",
-        });
+        const serverStatus = next[confirm.action];
+        const r = await adminSetStatus(target.id, serverStatus);
+        if (r.ok) {
+          setUsers((us) => us.map((u) => (u.id === confirm.id ? { ...u, status: serverStatus } : u)));
+          toast(`The platform recorded it — ${target.name}: ${serverStatus}. The server's audit holds the row.`, "noor");
+        } else {
+          toast(`The server refused — ${r.error ?? "the door answered no"}`, "live");
+        }
+      }
+    } else if (confirm.kind === "user-role") {
+      const target = users.find((u) => u.id === confirm.id);
+      if (target) {
+        const r = await adminSetRole(target.id, confirm.action);
+        if (r.ok) {
+          setUsers((us) => us.map((u) => (u.id === confirm.id ? { ...u, role: confirm.action as PlatformUser["role"] } : u)));
+          toast(`The platform granted it — ${target.name} carries ${confirm.action} now. The server's audit holds the row.`, "noor");
+        } else {
+          toast(`The server refused — ${r.error ?? "the door answered no"}`, "live");
+        }
       }
     } else if (confirm.kind === "mod") {
       const rep = queue.find((r) => r.id === confirm.id);
       if (rep) {
-        setQueue((qs) => qs.map((r) => (r.id === confirm.id ? { ...r, state: confirm.action === "resolve" ? "resolved" : "reviewing" } : r)));
-        audit(`report ${confirm.action}`, `${rep.kind}: ${rep.what}`, confirm.detail);
-        toast(`Recorded — the report ${confirm.action === "resolve" ? "closes" : "moves to review"}.`, "noor");
+        const state = confirm.action === "resolve" ? "resolved" : "reviewing";
+        const r = await adminResolveReport(rep.id, state);
+        if (r.ok) {
+          setQueue((qs) => qs.map((x) => (x.id === confirm.id ? { ...x, state: state as ModReport["state"] } : x)));
+          toast(`Recorded on the server — the report ${state}.`, "noor");
+        } else {
+          toast(`The server refused — ${r.error ?? "the door answered no"}`, "live");
+        }
       }
     } else if (confirm.kind === "institution") {
       const inst = PLATFORM_INSTITUTIONS.find((i) => i.id === confirm.id);
@@ -150,13 +239,19 @@ export default function OpsScreen({ initialTab = "overview" }: { initialTab?: Ta
         toast(`Recorded — ${inst.name} now carries the verified light.`, "noor");
       }
     } else if (confirm.kind === "application" && confirm.payload) {
-      const ok = reviewApplication(confirm.payload.id, confirm.action === "approve" ? "approved" : "declined", confirm.note);
-      if (ok) {
-        toast(confirm.action === "approve"
-          ? `Recorded — ${confirm.payload.userName} enters as ${confirm.payload.kind === "institution" ? "an institution owner" : confirm.payload.kind}. The bell and the audit carry it.`
-          : `Recorded — the application returns with your note. The audit carries it.`, "noor");
+      /* approval elevates on the SERVER (0016): the reviewer's browser
+         never grants a role — the platform does */
+      const serverId = confirm.payload.id;
+      const decision = confirm.action === "approve" ? "approved" as const : "declined" as const;
+      const r = await adminReviewApplication(serverId, decision, confirm.note);
+      if (r.ok) {
+        reviewApplication(confirm.payload.id, decision, confirm.note);
+        toast(decision === "approved"
+          ? `The platform approved it — ${confirm.payload.userName} enters as ${r.elevatedTo && r.elevatedTo !== "none" ? r.elevatedTo : confirm.payload.kind}. The server's audit carries the row.`
+          : `The platform recorded the return — the server's audit carries it.`, "noor");
+        setServerApps((apps) => apps.map((a) => (a.id === serverId ? { ...a, status: decision } : a)));
       } else {
-        toast("The review refused this hand", "ok");
+        toast(`The server refused — ${r.error ?? "the door answered no"}`, "live");
       }
     } else if (confirm.kind === "broadcast") {
       pushNotif({ category: "system", priority: "high", kind: "system", title: "Platform announcement", body: confirm.note ?? "", time: "NOW", link: "home" });
@@ -212,16 +307,22 @@ export default function OpsScreen({ initialTab = "overview" }: { initialTab?: Ta
           {tab === "users" && <UsersPanel users={users} query={query} setQuery={setQuery} onAct={(u, a) => setConfirm({
             kind: "user", id: u.id, action: a, cap: "platform.users",
             title: `${a.charAt(0).toUpperCase() + a.slice(1)} — ${u.name}`,
-            detail: `${a} on ${u.name} (${u.email})`,
+            detail: `${a} on ${u.name} — the server checks the authority and writes the audit row`,
             requireText: a === "ban" || a === "delete" ? u.name.split(" ")[0].toUpperCase() : undefined,
-          })} />}
+          })}
+          onRole={(u, r) => setConfirm({
+            kind: "user-role", id: u.id, action: r, cap: "platform.users",
+            title: `Set role — ${u.name}`,
+            detail: `Grant ${r.toUpperCase()} to ${u.name}. The platform notifies them and writes the audit; only another administrator may lower what this grants.`,
+          })}
+          selfId={user?.id ?? null} />}
           {tab === "institutions" && <ProvisioningNote />}
           {tab === "institutions" && <InstitutionsPanel onVerify={(inst) => setConfirm({
             kind: "institution", id: inst.id, action: "verify", cap: "platform.users",
             title: `Verify — ${inst.name}`,
             detail: `Verify institution ${inst.name}; documents reviewed`,
           })} />}
-          {tab === "applications" && <ApplicationsPanel applications={applications} onReview={(app, decision) => setConfirm({
+          {tab === "applications" && <ApplicationsPanel applications={serverApps.length ? serverApps : applications} onReview={(app, decision) => setConfirm({
             kind: "application", id: app.id, action: decision, payload: app, cap: APPLICATION_REVIEW_CAP,
             title: `${decision === "approve" ? "Approve" : "Return"} — ${app.userName}`,
             detail: decision === "approve"
@@ -400,7 +501,18 @@ function Overview() {
   const [fcp, setFcp] = useState<number | null>(null);
   const [uptimeSec, setUpTimeSec] = useState(0);
   const [sessionErrors, setSessionErrors] = useState(0);
+  const [overview, setOverview] = useState<PlatformOverview | null>(null);
   const cloud = isCloudConfigured();
+
+  /* the server's own aggregates — one call, real numbers, no theater */
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const r = await pullPlatformOverview();
+      if (alive && r.ok) setOverview(r.ov);
+    })();
+    return () => { alive = false; };
+  }, []);
 
   useEffect(() => {
     try {
@@ -437,9 +549,42 @@ function Overview() {
         ))}
       </div>
 
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {(() => {
+          const roleSummary = overview
+            ? Object.entries(overview.by_role ?? {}).map(([k, v]) => k + " " + v).join(" · ") || "—"
+            : "";
+          return [
+          { icon: Users, n: overview ? String(overview.hands) : "—", l: overview ? "HANDS · " + roleSummary : "HANDS · GATHERING" },
+          { icon: Layers, n: overview ? String(overview.courses) : "—", l: overview ? `COURSES · ${overview.lessons} LESSONS · ${overview.enrollments} SEATS` : "COURSES · GATHERING" },
+          { icon: ShieldCheck, n: overview ? String(overview.open_reports) : "—", l: overview ? `OPEN REPORTS · ${overview.pending_applications} APPLICATIONS WAIT` : "REPORTS · GATHERING" },
+          { icon: Activity, n: overview ? String(overview.live_sessions_open) : "—", l: "HALLS OPEN NOW" },
+          ].map((sv) => (
+          <div key={sv.l} className="glass glass--veil grain rounded-[var(--r-md)] p-5">
+            <sv.icon size={15} strokeWidth={1.6} color="var(--noor)" />
+            <p className="serif mt-3 text-[1.35rem] leading-none text-[var(--l-100)]">{sv.n}</p>
+            <p className="mono mt-2 text-[0.54rem] tracking-[0.14em] text-[var(--l-40)]">{sv.l}</p>
+          </div>
+          ));
+        })()}
+      </div>
+
+      {overview && (overview.audit_recent?.length ?? 0) > 0 && (
+        <div className="glass glass--veil rounded-[var(--r-md)] p-5">
+          <p className="kicker !text-[0.54rem]">THE AUDIT TRAIL — THE SERVER&apos;S OWN LAST WORDS</p>
+          <div className="mt-3 flex flex-col gap-1.5">
+            {overview.audit_recent.slice(0, 6).map((a) => (
+              <p key={a.id} className="mono text-[0.6rem] tracking-[0.1em] text-[var(--l-40)]">
+                {new Date(a.at).toLocaleString("en", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).toUpperCase()} · {(a.action ?? "unknown").toUpperCase()} · {(a.actor ?? "system").toUpperCase()}
+              </p>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="glass glass--veil rounded-[var(--r-md)] p-5">
         <p className="text-[0.86rem] leading-[1.7] text-[var(--l-60)]">
-          Platform-wide metrics — uptime, active sessions, storage, regional load — are measured by the server, not the browser. They arrive through the operations API; until it is wired, the terminal below probes what is genuinely reachable from here.
+          The numbers above are the server&apos;s own aggregates (the platform_overview door, 0016) — no invented metrics. Device-side measures (first paint, session errors) stay below, honest about being this browser&apos;s truth only.
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <Terminal size={15} color="var(--noor)" />
@@ -466,12 +611,14 @@ function TerminalButton() {
 /* ---- USERS — the directory and its serious acts --------------- */
 
 function UsersPanel({
-  users, query, setQuery, onAct,
+  users, query, setQuery, onAct, onRole, selfId,
 }: {
   users: PlatformUser[];
   query: string;
   setQuery: (q: string) => void;
   onAct: (u: PlatformUser, a: UserAction) => void;
+  onRole: (u: PlatformUser, role: string) => void;
+  selfId: string | null;
 }) {
   const q = query.trim().toLowerCase();
   const list = q
@@ -511,7 +658,8 @@ function UsersPanel({
                     </span>
                   </div>
                   <p className="mono mt-1 text-[0.54rem] tracking-[0.12em] text-[var(--l-40)]">
-                    {u.role.toUpperCase()} · {u.email.toUpperCase()} · JOINED {u.joined.toUpperCase()} · SEEN {u.lastSeen.toUpperCase()}
+                    {u.role.toUpperCase()} · JOINED {u.joined.toUpperCase()}{u.lastSeen ? ` · SEEN ${u.lastSeen.toUpperCase()}` : " · THE DIRECTORY CARRIES NO LAST-SEEN (PRIVACY)"}
+
                   </p>
                 </div>
                 <div className="mono shrink-0 text-right text-[0.54rem] tracking-[0.12em] text-[var(--l-40)]">
@@ -525,6 +673,18 @@ function UsersPanel({
                 </p>
               )}
               <div className="mt-4 flex flex-wrap gap-2">
+                {u.id !== selfId && (
+                  <select
+                    value={u.role}
+                    onChange={(e) => onRole(u, e.target.value)}
+                    aria-label={`Role for ${u.name}`}
+                    className="mono min-h-[38px] rounded-full border border-[var(--l-10)] bg-transparent px-3.5 text-[0.54rem] tracking-[0.14em] text-[var(--l-60)] outline-none"
+                  >
+                    {["student", "teacher", "staff", "moderator", "admin"].map((r) => (
+                      <option key={r} value={r}>{r.toUpperCase()}</option>
+                    ))}
+                  </select>
+                )}
                 {acts.map((a) => (
                   <button
                     key={a.id}

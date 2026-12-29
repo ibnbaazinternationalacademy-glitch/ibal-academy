@@ -5,6 +5,8 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { BadgeCheck, Bookmark, Check, Heart, MessageCircle, MoreHorizontal, Music2, Send, Share2 } from "lucide-react";
 import { EASE, DUR } from "@/lib/motion";
 import { useIBAL } from "@/lib/store";
+import { reportContent } from "@/lib/cloud";
+import { useConfirm } from "@/components/app/kit";
 import { getMedia } from "@/lib/media";
 import { revokeURL } from "@/lib/vault";
 import { Avatar } from "@/components/ui/controls";
@@ -24,6 +26,7 @@ export default function PostCard({ post, onProfile }: { post: Post; onProfile?: 
   const { saved, toggleSave, likes, toggleLike, comments, removeMyPost, go, toast, user } = useIBAL();
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [shared, setShared] = useState(false);
+  const askConfirm = useConfirm();
   const [menuOpen, setMenuOpen] = useState(false);
   const [mediaBurst, setMediaBurst] = useState(0);
   const lastTap = useRef(0);
@@ -107,6 +110,27 @@ export default function PostCard({ post, onProfile }: { post: Post; onProfile?: 
                   />
                 )}
                 <MenuItem label="Not interested" onClick={() => { setMenuOpen(false); toast("Noted — the Circle will quiet this thread", "ok"); }} />
+                {user && !user.guest && (
+                  <MenuItem
+                    label="Report this post"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      void (async () => {
+                        const ok = await askConfirm({
+                          title: "Report this post?",
+                          body: "A report carries your name and goes to the platform's moderators. False reporting is itself a reportable act.",
+                          confirmLabel: "Send report",
+                          danger: true,
+                        });
+                        if (!ok) return;
+                        const r = await reportContent("post", post.id, "Reported from the Circle — the reporter may add context in Ops.", post.body.slice(0, 200));
+                        toast(r.ok
+                          ? (r.duplicate ? "Your report already stands — the moderators hold it" : "The report reached the platform's moderators")
+                          : `The report could not be sent — ${r.error ?? "the door answered no"}`, r.ok ? "ok" : "live");
+                      })();
+                    }}
+                  />
+                )}
               </motion.div>
             )}
           </div>
